@@ -291,17 +291,18 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on("listening", () => {
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  console.log(`Studio ${MODE} page: ${url}`);
+  console.log(`Waiting for the answer (closes itself after ${TIMEOUT_MIN} min)...`);
+  if (!NO_OPEN) {
+    const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
+    try { spawn(opener, [url], { stdio: "ignore", detached: true }).unref(); } catch {}
+  }
+});
 function listen(port, tries = 20) {
   server.once("error", (e) => (e.code === "EADDRINUSE" && tries > 0 ? listen(port + 1, tries - 1) : (console.error(e.message), process.exit(1))));
-  server.listen(port, "127.0.0.1", () => {
-    const url = `http://127.0.0.1:${port}/`;
-    console.log(`Studio ${MODE} page: ${url}`);
-    console.log(`Waiting for the answer (closes itself after ${TIMEOUT_MIN} min)...`);
-    if (!NO_OPEN) {
-      const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
-      try { spawn(opener, [url], { stdio: "ignore", detached: true }).unref(); } catch {}
-    }
-  });
+  server.listen(port, "127.0.0.1");
 }
 listen(PORT);
 setTimeout(() => { if (!finished) { console.log("Timed out with no answer."); process.exit(2); } }, TIMEOUT_MIN * 60 * 1000).unref?.();
