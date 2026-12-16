@@ -4,32 +4,143 @@ export const REPO = "Ad1-tya/video-studio";
 export const INSTALL = `npx skills@latest add ${REPO}`;
 
 export const nav = [
-  ["Get started", ["index", "setup"]],
-  ["Before you build", ["storyboard", "inspo", "music"]],
+  ["Get started", ["index", "setup", "start"]],
+  ["Before you build", ["brand", "storyboard", "inspo", "music"]],
   ["Building the video", ["make-video"]],
-  ["Reviewing", ["review", "taste"]],
+  ["Reviewing", ["review", "feedback", "taste"]],
   ["Your taste", ["learn-taste"]],
   ["Workflows", ["launch-video", "footage-to-reel", "every-format", "teach-your-taste"]],
 ];
 
 export const pages = {
+  start: {
+    title: "Start",
+    skill: "/start",
+    lead: "The guided way in. Say what video you want and Claude takes you through every step, stopping wherever you should decide.",
+    body: `
+## When to use it
+
+Whenever you start a new video, especially if you don't know the other skills yet. You don't even have to type it: asking for a video in plain words starts the same flow.
+
+\`\`\`text
+/start
+\`\`\`
+
+\`\`\`text
+make a 30 second launch video for https://your-product.com
+\`\`\`
+
+## What it does
+
+1. **Brief.** A small page opens with a few questions: what it is, which brand, type, format, length, sound, footage. You can also pick up an earlier project from there.
+2. **Brand.** If the brand has no approved kit yet, it runs [/brand](brand.html) and shows you the brand board to approve.
+3. **Story and script.** It runs [/storyboard](storyboard.html), you pick a direction, and you approve the final script line by line.
+4. **Music and look.** [/music](music.html) and, when the look isn't settled yet, [/inspo](inspo.html).
+5. **Build.** [/make-video](make-video.html).
+6. **Review.** [/review](review.html) checks every render before you see it.
+7. **Your feedback.** [/feedback](feedback.html) opens the video with a timeline you comment on. Claude fixes every note and brings back the next version.
+
+## The pages
+
+Each hand-off is a small local page in the browser: the brief, the brand board, the script and the video review. When you press the button, your answer goes straight back to Claude and the page closes the loop. It needs Node, which the studio setup installs.
+
+Rather stay in the terminal? Say so and Claude asks the same questions in chat.
+`,
+  },
+  brand: {
+    title: "Brand",
+    skill: "/brand",
+    lead: "Every video stays on brand. Give it a website, a PDF or a brand guideline, and approve what it found before anything is made.",
+    body: `
+## When to use it
+
+Before the first video for a brand. [/start](start.html) runs it for you when a brand has no approved kit.
+
+\`\`\`text
+/brand https://your-product.com
+\`\`\`
+
+\`\`\`text
+/brand "Brand guidelines 2025.pdf"
+\`\`\`
+
+## What it reads
+
+- **A website:** the real computed colours, fonts, sizes and corner radii from the live pages, the logo from the header, and a few lines of copy for the voice. It also notes whether the brand uses gradients at all.
+- **A PDF or brand guideline:** the named colours, the type hierarchy, logo rules and tone of voice, as written. When the guideline and the website disagree, the guideline wins and you're told where.
+- **A Figma file:** its colour and type variables, and the logo.
+
+It never guesses a value. If something can't be found, it says so.
+
+## What you get
+
+\`brands/<brand>/\` with:
+
+- \`brand.json\`: colours with their roles, fonts, type scale, logos, shapes, patterns, motion and voice, read by every build
+- \`BRAND.md\`: the same in words, plus notes for video: background, captions, end card, how the logo moves
+- the fonts, logos and pattern images it found
+
+## You approve it
+
+A brand board opens: colour swatches you can correct in place, type specimens in the real fonts, the logo on light and dark, patterns, motion and voice, each with room for a note. Approve it, or send changes and it comes back fixed. The storyboard doesn't start on a draft brand.
+`,
+  },
+  feedback: {
+    title: "Feedback",
+    skill: "/feedback",
+    lead: "Give notes the way an editor wants them: on the timeline. Click a moment or drag across a range, write what's wrong, and send it all at once.",
+    body: `
+## When to use it
+
+After every new version. Claude offers it when it shows you a render.
+
+\`\`\`text
+/feedback
+\`\`\`
+
+\`\`\`text
+/feedback Output/launch-9x16-v3.mp4
+\`\`\`
+
+## The review page
+
+- The video with a timeline of thumbnails, and the storyboard's beats underneath.
+- **Click** the timeline to comment on a moment. **Drag** across it to comment on a range.
+- Every comment shows as a marker. Click a timecode to jump back to it; edit or delete any note.
+- Last round's notes sit greyed out underneath, so you can check they were fixed.
+- Keys: Space plays, C comments here, I and O mark a range, arrows seek, Shift and arrows step one frame.
+- **Send feedback** sends every note to Claude in one batch. Sending with no comments means approved.
+
+Your comments are kept if you refresh. If the page can't reach Claude, it copies the notes as text so you can paste them into the chat.
+
+## What happens next
+
+1. Claude matches each note to its beat and lists what it will change, one line per note.
+2. It fixes them all in one pass, renders the next version and runs [/review](review.html).
+3. It shows the new version with what changed for each note, and offers the page again.
+4. Once you're happy, [/learn-taste](learn-taste.html) turns the notes into rules, so you don't give the same one twice.
+`,
+  },
   index: {
     title: "Overview",
     lead: "A set of Claude Code skills that take a website or an idea to a finished, checked video, and learn your taste as you go.",
     body: `
 Most people who try to make videos with AI skip the boring parts: the story, the music licence, the check before it ships. The result looks like every other AI video.
 
-video-studio is the boring parts, written down. Seven skills that follow the same order a good editor does, plus a taste file that remembers what you liked and what you didn't.
+video-studio is the boring parts, written down. Ten skills that follow the same order a good editor does, plus a taste file that remembers what you liked and what you didn't. Type /start, or just ask for a video, and it walks you through them.
 
 ## The skills
 
 | Skill | What it does |
 |---|---|
+| [/start](start.html) | The guided way in: a short brief, then every step in order |
+| [/brand](brand.html) | Reads your website, PDF or brand guideline into a brand kit you approve |
 | [/storyboard](storyboard.html) | Website or idea in, three story directions out. You pick one, it writes a timed beat sheet |
 | [/inspo](inspo.html) | Turns your references into a one-page style brief |
 | [/music](music.html) | Finds a royalty-free track, avoids Content ID, lands the song's ending on the end card |
 | [/make-video](make-video.html) | Builds and renders with ffmpeg, Remotion or HyperFrames |
 | [/review](review.html) | Checks every frame, the loudness and your taste before anyone sees it |
+| [/feedback](feedback.html) | A review page with a timeline: comment on moments and ranges, send them all at once |
 | [/taste](taste.html) | Loads your rules before work, or grades a cut against them |
 | [/learn-taste](learn-taste.html) | Turns your feedback into rules that stick |
 

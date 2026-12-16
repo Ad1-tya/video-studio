@@ -1,0 +1,45 @@
+---
+name: feedback
+description: Open a video review page for a render: the user plays it, clicks the timeline to comment on a moment or drags across it to comment on a range, then presses Send feedback and every note comes back to Claude in one batch. Claude then maps each note to a beat, fixes them, renders the next version and reviews it. Use when the user types /feedback, wants to give notes on a video, or after showing a new version.
+argument-hint: "[video file, default: the newest render] [--project Projects/<slug>]"
+---
+
+# /feedback
+
+Timestamps beat descriptions. "The caption at 0:07 sits too low" is one fix; "the middle feels off" is three
+guesses. This page gets the first kind.
+
+## 1. Open the page
+Pick the video: the file the user named, else the newest render in `Output/` for the current project.
+Run, from the studio folder, **in the background** (Bash `run_in_background`):
+```bash
+node <skills>/start/ui/studio.mjs feedback Output/<file>.mp4 --project Projects/<slug>
+```
+(`<skills>` is the folder holding the studio skills; the page lives in the `/start` skill.) It opens the
+browser; with the desktop app use `--no-open` and open the printed URL in the browser pane. Then tell the user
+in one line: click the timeline for a moment, drag for a range, press Send feedback when done.
+
+What the page has: the player, a timeline with thumbnails, the storyboard's beats under it (from
+`script.json`), markers for every comment, the comment list (click a timecode to jump, edit, delete), last round's
+notes greyed out for reference, an overall notes box, and keys (Space play, C comment, I/O range, arrows seek,
+Shift+arrows one frame). Comments survive a refresh until they are sent.
+
+If the page can't open (remote machine, no browser) or the user would rather type: ask for notes as
+`0:07 caption too low` / `0:18-0:23 too slow` lines in chat and treat them the same way. If the Send button fails,
+the page copies everything as text so the user can paste it.
+
+## 2. When the feedback arrives
+The server prints the notes and saves `Projects/<slug>/feedback/<video>-<time>.json` (and `.md`).
+1. Read every note. Map each to its beat and to the code or edit that makes that moment (scene, layer, cut).
+2. Reply with a short plan: one line per note, what you'll change. Ask only if a note can be read two ways in a
+   way that matters; otherwise pick the likely reading and say so.
+3. Fix all of them in one pass. Notes about taste ("too slow", "too much text") also check the rest of the video
+   for the same problem.
+4. Render the next version (bump `-v<N>`), run `/review`, then show it with one line per note saying what changed.
+5. Offer `/feedback` on the new version. A send with no comments means approved.
+6. After the round, offer `/learn-taste` so general notes become rules for next time.
+
+## Sharing with someone else
+The page runs on the user's machine. To collect notes from a client or teammate, send them the video and ask them
+for timestamped notes, or, where the claude-artifacts connector is available, publish a review page as an
+artifact with a `db` capability and read their comments back with the db tools.

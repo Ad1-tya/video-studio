@@ -14,6 +14,21 @@ run `/learn-taste` it becomes `taste/<you>.md`, and from then on your own feedba
 Rules marked **HARD** must pass in `/review`. Scopes: `[general]` applies everywhere, `[type: X]` only to that kind
 of video.
 
+## General craft
+These hold for every video and every brand.
+- **No AI slop.** Copy reads like a person wrote it for this product: no hype words (seamless, unlock, elevate,
+  supercharge, game-changer), no "it's not just X, it's Y", no stacked rhetorical questions, no em-dash drama, no
+  claims without a fact. `[general]` HARD
+  Why: generic generated copy is the fastest way to make a video look like every other AI video.
+- **Cut taglines, helper text and secondary labels.** If a screen needs them to make sense, fix the layout (a
+  clearer moment, a bigger number, a cut), don't add words. `[general]` HARD
+- **No gradients unless the brand calls for them.** Flat brand colours; no glows, radial backdrops, glassy blurs
+  or gradient text. Only when the brand kit says `gradients: true`. `[general]` HARD
+- **Everything on brand.** Only the brand's colours, fonts, shapes and voice, taken from its approved kit
+  (`/brand`). No stock looks, default fonts or effects the brand doesn't use. `[general]` HARD
+- **Approve the brand and the script before building.** The user sees the final brand and every on-screen and
+  spoken line, and says yes, before anything renders. `[general]` HARD
+
 ## Story and pacing
 - **Punchy, not slow. No dead zones.** Every second has motion or a line. `[general]` HARD
   Why: a 48 s launch cut felt slow and full of dead air; the approved cut was 27.7 s.
@@ -39,7 +54,6 @@ of video.
 - **No periods anywhere in on-screen text.** Commas are fine. `[general]` HARD
 - **Headings only: no eyebrows, no small text, no descriptions or buttons** that crowd the frame. `[general]` HARD
 - **Nothing cropped or cut off.** Text that moves along a line stays centred. `[general]` HARD
-- **A question or secondary line sits smaller, below the main line.** `[general]`
 - **Real names and titles only, checked against the website or repo.** Never guess. `[general]` HARD
 
 ## Captions
@@ -98,7 +112,8 @@ of video.
 
 ## Credits, titles, end cards
 - **Opening credits: a "Starring" card, then "Name as Role"**, using real roles from the company site. `[type: mockumentary]`
-- **End card: logo, one-line tagline under the lockup, URL.** `[general]`
+- **End card: logo and URL.** Add a line under the lockup only when it is the brand's own line, never a made-up
+  tagline. `[general]`
 
 ## Talking-head videos
 - **Never lay cards over the raw room footage.** Cut the presenter out onto the brand background with quiet motion

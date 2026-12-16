@@ -4,7 +4,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$HOME/.claude/skills"
-for s in storyboard music inspo make-video review learn-taste taste; do
+for s in start brand storyboard music inspo make-video review feedback learn-taste taste; do
   dest="$HOME/.claude/skills/$s"
   if [ -e "$dest" ] && [ ! -L "$dest" ]; then echo "skip $s: $dest exists and is not a link"; continue; fi
   ln -sfn "$ROOT/skills/$s" "$dest" && echo "linked /$s"

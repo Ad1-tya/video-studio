@@ -39,7 +39,7 @@ fi
 
 say "Linking the studio skills into .claude/skills"
 mkdir -p .claude/skills
-for s in storyboard music inspo make-video review learn-taste taste; do
+for s in start brand storyboard music inspo make-video review feedback learn-taste taste; do
   [ -e ".claude/skills/$s" ] || ln -s "../../skills/$s" ".claude/skills/$s"
 done
 
@@ -49,4 +49,4 @@ mkdir -p taste
 [ -n "$(ls taste | grep -v TEMPLATE.md || true)" ] || echo "  Tip: run /learn-taste after your first feedback round to create taste/<you>.md"
 
 "$ROOT/scripts/doctor.sh"
-say "Done. Open this folder in Claude Code (terminal or VS Code) and type /storyboard"
+say "Done. Open this folder in Claude Code (terminal or VS Code) and type /start"
