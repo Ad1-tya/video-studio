@@ -665,3 +665,6 @@ body:not(:has(.actions, .fb-foot)) .toast { bottom: 1.25rem; }
 /* Until the first timed comment, the empty Comments lane says what it's for. */
 .lane-hint { display: grid; place-items: center; font-size: 0.8125rem; color: var(--fg-3); pointer-events: none; }
 .lane-hint[hidden] { display: none; }
+.inline-icon { display: inline-flex; vertical-align: -0.1875rem; margin-right: 0.25rem; }
+.inline-icon svg { width: 0.875rem; height: 0.875rem; }
+.empty-state .empty-line:nth-of-type(2):has(.inline-icon) { margin-bottom: 0.5rem; }

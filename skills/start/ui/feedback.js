@@ -375,7 +375,9 @@ try {
         return card;
       }) : [h("div", { class: "empty-state" },
         h("div", { class: "empty-icon" }, icons.comment()),
-        h("p", { class: "empty-title" }, "No comments yet"),
+        // On a new version with earlier rounds, say so, and point at where the old notes are.
+        h("p", { class: "empty-title" }, history.length ? `No comments on ${versionOf(data.video)} yet` : "No comments yet"),
+        history.length ? h("p", { class: "empty-line" }, h("span", { class: "inline-icon" }, icons.history()), `Your notes on ${versionOf(history[0].video)} are under the history icon.`) : null,
         h("p", { class: "empty-line" }, "Pause the video where something's off and type."),
         h("p", { class: "empty-line" }, "Or drag across the Comments lane to comment on a stretch."))]),
     );
