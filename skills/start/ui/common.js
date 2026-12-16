@@ -117,6 +117,7 @@ const svg = (d) => {
   return el;
 };
 export const icons = {
+  comment: () => svg('<path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>'),
   close: () => svg('<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'),
   history: () => svg('<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.8v2.6h2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 5v3.2l2 1.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'),
   back: () => svg('<path d="M10 3.5L5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'),

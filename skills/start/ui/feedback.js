@@ -373,7 +373,11 @@ try {
         card.addEventListener("mouseenter", () => setHover(c.id));
         card.addEventListener("mouseleave", () => setHover(null));
         return card;
-      }) : [h("p", { class: "empty" }, "No comments yet.")]),
+      }) : [h("div", { class: "empty-state" },
+        h("div", { class: "empty-icon" }, icons.comment()),
+        h("p", { class: "empty-title" }, "No comments yet"),
+        h("p", { class: "empty-line" }, "Pause the video where something's off and type."),
+        h("p", { class: "empty-line" }, "Or drag across the Comments lane to comment on a stretch."))]),
     );
   }
   // History: every earlier round, newest first. A note that wasn't fixed can be added to this version again.
