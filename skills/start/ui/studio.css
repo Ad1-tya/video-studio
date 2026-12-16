@@ -668,3 +668,11 @@ body:not(:has(.actions, .fb-foot)) .toast { bottom: 1.25rem; }
 .inline-icon { display: inline-flex; vertical-align: -0.1875rem; margin-right: 0.25rem; }
 .inline-icon svg { width: 0.875rem; height: 0.875rem; }
 .empty-state .empty-line:nth-of-type(2):has(.inline-icon) { margin-bottom: 0.5rem; }
+/* Toasts, placement final: fixed to the top right of the window, just under the top bar, rising into place. */
+.toast, body:not(:has(.actions, .fb-foot)) .toast { top: 5.25rem; bottom: auto; left: auto; right: 1.25rem; translate: 0 12px; }
+.toast.on { translate: 0 0; }
+.toast.off { translate: 0 6px; }
+.toast-close { top: 50%; right: 0.5rem; translate: 0 -50%; width: 1.5rem; height: 1.5rem; opacity: 0.45; }
+.toast-close:hover { opacity: 0.9; background: none; }
+.toast { padding-right: 2.5rem; }
+@media (max-width: 40rem) { .toast, body:not(:has(.actions, .fb-foot)) .toast { left: 1rem; right: 1rem; top: 4.75rem; } }
