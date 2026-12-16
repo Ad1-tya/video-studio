@@ -140,8 +140,9 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 3rem 0; }
 .fb { overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
 .fb-main { display: grid; min-height: 0; }
 @media (min-width: 64rem) { .fb-main { grid-template-columns: minmax(0, 1fr) 24rem; } }
-.stage { min-width: 0; display: grid; grid-template-rows: 1fr auto; min-height: 0; padding: 1.5rem 2rem 0; gap: 1rem; }
+.stage { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; min-height: 0; padding: 1.5rem 2rem 0; gap: 1rem; }
 .player { position: relative; min-height: 0; display: grid; place-items: center; background: var(--bg-2); border-radius: var(--radius); overflow: hidden; cursor: pointer; }
+@media (max-width: 63.99rem) { .fb-main { grid-template-rows: max-content max-content; overflow-y: auto; } .stage { grid-template-rows: max-content max-content; } .player { height: min(52vw, 45vh); } }
 .player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .controls { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .timecode { font-variant-numeric: tabular-nums; color: var(--fg-2); min-width: 9rem; }
