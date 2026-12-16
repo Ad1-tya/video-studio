@@ -628,3 +628,34 @@ select.input { appearance: none; cursor: pointer; padding-right: 2.5rem; backgro
 .empty-title { margin: 0; color: var(--fg); font-weight: 500; }
 .empty-line { margin: 0; font-size: 0.875rem; line-height: 1.25rem; max-width: 16rem; }
 @media (max-width: 63.99rem) { .empty-state { padding-bottom: 1.5rem; } }
+
+/* ---------- toasts, final: bottom right, rise into place, × to dismiss */
+.toast {
+  position: fixed; z-index: 50; top: auto; left: auto; right: 1.25rem; bottom: 6rem;
+  display: flex; align-items: center; gap: 0.75rem; min-width: 15rem; max-width: 22rem;
+  padding: 0.75rem 2.75rem 0.75rem 1rem;
+  background: var(--bg-inverse); color: var(--fg-inverse); border-radius: var(--r);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.18);
+  font-size: 0.9375rem; line-height: 1.375rem;
+  opacity: 0; translate: 0 14px; scale: 0.97; transform: none; pointer-events: auto;
+  transition: opacity 0.22s var(--ease), translate 0.32s cubic-bezier(0.22, 1.2, 0.36, 1), scale 0.32s var(--ease);
+}
+.toast.on { opacity: 1; translate: 0 0; scale: 1; }
+.toast.off { opacity: 0; translate: 0 8px; scale: 0.98; transition-duration: 0.18s; }
+.toast-msg { flex: 1; }
+.toast-action { appearance: none; border: 0; border-radius: var(--r-sm); padding: 0.25rem 0.625rem; background: rgb(127 127 127 / 0.2); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.toast-action:hover { background: rgb(127 127 127 / 0.32); }
+.toast-close { appearance: none; position: absolute; top: 0.375rem; right: 0.375rem; width: 1.5rem; height: 1.5rem; display: grid; place-items: center; border: 0; border-radius: 4px; background: none; color: inherit; opacity: 0.5; cursor: pointer; }
+.toast-close:hover { opacity: 1; background: rgb(127 127 127 / 0.18); }
+.toast-close svg { width: 0.75rem; height: 0.75rem; }
+.toast-action:active, .toast-close:active { scale: 0.95; }
+body:not(:has(.actions, .fb-foot)) .toast { bottom: 1.25rem; }
+@media (max-width: 40rem) { .toast { left: 1rem; right: 1rem; max-width: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { translate: none; scale: none; } }
+/* Toasts rise from the bottom centre, in the free space between the bottom bar's left and right ends,
+   so they never cover the comment box or the main buttons. */
+.toast { left: 50%; right: auto; bottom: 1rem; translate: -50% 14px; }
+.toast.on { translate: -50% 0; }
+.toast.off { translate: -50% 8px; }
+body:not(:has(.actions, .fb-foot)) .toast { bottom: 1.25rem; }
+@media (max-width: 40rem) { .toast { left: 1rem; right: 1rem; translate: 0 14px; } .toast.on { translate: 0 0; } .toast.off { translate: 0 8px; } .actions ~ .toast, .fb ~ .toast { bottom: 9rem; } }

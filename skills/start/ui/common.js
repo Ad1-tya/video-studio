@@ -62,27 +62,40 @@ export function bar(left, ...right) {
   return h("header", { class: "bar" }, h("div", { class: "left" }, left, ...right), themeToggle());
 }
 
-export function toast(msg) {
-  let t = $(".toast");
-  if (!t) document.body.append((t = h("div", { class: "toast", role: "status" })));
-  t.textContent = msg;
-  t.classList.remove("has-action");
-  t.classList.add("on");
-  clearTimeout(t._h);
-  t._h = setTimeout(() => t.classList.remove("on"), 1800);
+/*
+ * Toasts: a small card at the bottom right that rises into place, with a × to dismiss it and an optional
+ * action (such as Undo). Hovering it holds it open. A new toast replaces the one showing.
+ */
+let toastEl = null;
+let toastTimer = null;
+function showToast(msg, action, ms) {
+  if (toastEl) toastEl.remove();
+  const close = h("button", { class: "toast-close", type: "button", "aria-label": "Dismiss" }, svg('<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'));
+  const el = h("div", { class: "toast", role: "status", "aria-live": "polite" },
+    h("span", { class: "toast-msg" }, msg),
+    action ? h("button", { class: "toast-action", type: "button" }, action.label) : null,
+    close);
+  const dismiss = () => {
+    clearTimeout(toastTimer);
+    el.classList.remove("on");
+    el.classList.add("off");
+    setTimeout(() => el.remove(), 220);
+    if (toastEl === el) toastEl = null;
+  };
+  close.addEventListener("click", dismiss);
+  if (action) el.querySelector(".toast-action").addEventListener("click", () => { dismiss(); action.fn(); });
+  const arm = () => { clearTimeout(toastTimer); toastTimer = setTimeout(dismiss, ms); };
+  el.addEventListener("mouseenter", () => clearTimeout(toastTimer));
+  el.addEventListener("mouseleave", arm);
+  document.body.append(el);
+  toastEl = el;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("on")));
+  arm();
 }
+export function toast(msg) { showToast(msg, null, 2400); }
 
-/** A toast with one action, such as "Comment deleted · Undo". Stays a little longer so there's time to press it. */
-export function toastAction(msg, label, fn, ms = 5000) {
-  let t = $(".toast");
-  if (!t) document.body.append((t = h("div", { class: "toast", role: "status" })));
-  const btn = h("button", { class: "toast-action", type: "button" }, label);
-  btn.addEventListener("click", () => { t.classList.remove("on", "has-action"); fn(); });
-  t.replaceChildren(h("span", {}, msg), btn);
-  t.classList.add("on", "has-action");
-  clearTimeout(t._h);
-  t._h = setTimeout(() => t.classList.remove("on", "has-action"), ms);
-}
+/** A toast with one action, such as "Comment deleted · Undo". Stays longer so there's time to press it. */
+export function toastAction(msg, label, fn, ms = 6000) { showToast(msg, { label, fn }, ms); }
 
 export function sentScreen(title, line, copyText) {
   const app = $("#app");
