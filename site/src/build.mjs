@@ -27,6 +27,10 @@ function md(src) {
     const l = L[i];
     if (!l.trim()) { i++; continue; }
     let m;
+    if ((m = l.match(/^!\[([^\]]*)\]\(([^ )]+)(?: "([^"]*)")?\)$/))) {
+      out += `<figure><img src="${esc(m[2])}" alt="${esc(m[1])}" loading="lazy">${m[3] ? `<figcaption>${esc(m[3])}</figcaption>` : ""}</figure>`;
+      i++; continue;
+    }
     if (/^::: step /.test(l)) {
       let items = "";
       while (i < L.length && (m = L[i].match(/^::: step (\d+) (\S+) \| (.+)$/))) {
@@ -94,19 +98,22 @@ ${wf}${md(p.body)}
 }
 
 function overviewPicture() {
-  // The flow drawn as an editing timeline: three tracks, clips in order, a playhead.
+  // The flow drawn as an editing timeline: four tracks, clips in order, a playhead.
   const clips = [
-    ["V1", 0, 22, "/storyboard", "story"],
-    ["V1", 22, 20, "/inspo", "look"],
-    ["V1", 42, 30, "/make-video", "build"],
-    ["V1", 72, 18, "/review", "check"],
-    ["A1", 22, 20, "/music", "sound"],
-    ["T1", 2, 17, "/taste", "taste"],
-    ["T1", 73, 26, "/learn-taste", "taste"],
+    ["U1", 1, 14, "/start", "build"],
+    ["U1", 85, 14, "/feedback", "check"],
+    ["V1", 1, 14, "/brand", "story"],
+    ["V1", 16, 22, "/storyboard", "story"],
+    ["V1", 39, 13, "/inspo", "look"],
+    ["V1", 53, 30, "/make-video", "build"],
+    ["A1", 39, 44, "/music", "sound"],
+    ["T1", 1, 14, "/taste", "taste"],
+    ["T1", 66, 17, "/learn-taste", "taste"],
+    ["T1", 85, 14, "/review", "check"],
   ];
   return `<figure class="tl" aria-label="The video-studio flow drawn as an editing timeline"><div class="tlin">
 <div class="tc">${[0, 5, 10, 15, 20, 25, 30].map((s) => `<span style="left:${(s / 30) * 100}%">0:${String(s).padStart(2, "0")}</span>`).join("")}</div>
-${["V1", "A1", "T1"].map((t) => `<div class="row"><b>${t === "V1" ? "Picture" : t === "A1" ? "Sound" : "Taste"}</b><div class="lane">${clips
+${["U1", "V1", "A1", "T1"].map((t) => `<div class="row"><b>${{ U1: "You", V1: "Picture", A1: "Sound", T1: "Taste" }[t]}</b><div class="lane">${clips
     .filter((c) => c[0] === t)
     .map((c) => `<a class="c ${c[4]}" href="#${c[3].slice(1)}" style="left:${c[1]}%;width:${c[2]}%"><span>${c[3]}</span></a>`)
     .join("")}</div></div>`).join("")}

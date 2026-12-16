@@ -4,13 +4,10 @@ export const REPO = "Ad1-tya/video-studio";
 export const INSTALL = `npx skills@latest add ${REPO}`;
 
 export const nav = [
-  ["Get started", ["index", "setup", "start"]],
-  ["Before you build", ["brand", "storyboard", "inspo", "music"]],
-  ["Building the video", ["make-video"]],
-  ["Reviewing", ["review", "feedback", "taste"]],
-  ["Your taste", ["learn-taste"]],
-  ["Workflows", ["launch-video", "footage-to-reel", "every-format", "teach-your-taste"]],
-];
+  ["Get started", ["index", "setup"]],
+  ["Examples", ["launch-video", "footage-to-reel", "every-format", "teach-your-taste"]],
+  ["Skills", ["start", "brand", "storyboard", "inspo", "music", "make-video", "review", "feedback", "taste", "learn-taste"]],
+]
 
 export const pages = {
   start: {
@@ -32,19 +29,11 @@ make a 30 second launch video for https://your-product.com
 
 ## What it does
 
-1. **Brief.** A small page opens with a few questions: what it is, which brand, type, format, length, sound, footage. You can also pick up an earlier project from there.
-2. **Brand.** If the brand has no approved kit yet, it runs [/brand](brand.html) and shows you the brand board to approve.
-3. **Story and script.** It runs [/storyboard](storyboard.html), you pick a direction, and you approve the final script line by line.
-4. **Music and look.** [/music](music.html) and, when the look isn't settled yet, [/inspo](inspo.html).
-5. **Build.** [/make-video](make-video.html).
-6. **Review.** [/review](review.html) checks every render before you see it.
-7. **Your feedback.** [/feedback](feedback.html) opens the video with a timeline you comment on. Claude fixes every note and brings back the next version.
+First it checks that the tools it needs are installed, and offers to install anything that's missing. It runs every other skill in order and stops wherever you should decide: the brief, the brand, the script and your notes on each version. The [overview](index.html) walks through each step with the page you'll see.
 
-## The pages
+![The brief page](images/start.webp "Brief")
 
-Each hand-off is a small local page in the browser: the brief, the brand board, the script and the video review. When you press the button, your answer goes straight back to Claude and the page closes the loop. It needs Node, which the studio setup installs.
-
-Rather stay in the terminal? Say so and Claude asks the same questions in chat.
+You can jump in anywhere ("just cut this footage") and it starts at the step that fits. Rather stay in the terminal? Say so and Claude asks the same questions in chat.
 `,
   },
   brand: {
@@ -82,6 +71,8 @@ It never guesses a value. If something can't be found, it says so.
 
 ## You approve it
 
+![The brand board](images/brand.webp "Brand board")
+
 A brand board opens: colour swatches you can correct in place, type specimens in the real fonts, the logo on light and dark, patterns, motion and voice, each with room for a note. Approve it, or send changes and it comes back fixed. The storyboard doesn't start on a draft brand.
 `,
   },
@@ -104,6 +95,8 @@ After every new version. Claude offers it when it shows you a render.
 
 ## The review page
 
+![The feedback page](images/feedback.webp "Feedback")
+
 - The video with a timeline of thumbnails, and the storyboard's beats underneath.
 - **Click** the timeline to comment on a moment. **Drag** across it to comment on a range.
 - Every comment shows as a marker. Click a timecode to jump back to it; edit or delete any note.
@@ -123,40 +116,67 @@ Your comments are kept if you refresh. If the page can't reach Claude, it copies
   },
   index: {
     title: "Overview",
-    lead: "A set of Claude Code skills that take a website or an idea to a finished, checked video, and learn your taste as you go.",
+    lead: "Claude Code skills that turn a website or an idea into a finished video, and learn what you like as you go.",
     body: `
-Most people who try to make videos with AI skip the boring parts: the story, the music licence, the check before it ships. The result looks like every other AI video.
-
-video-studio is the boring parts, written down. Ten skills that follow the same order a good editor does, plus a taste file that remembers what you liked and what you didn't. Type /start, or just ask for a video, and it walks you through them.
-
-## The skills
-
-| Skill | What it does |
-|---|---|
-| [/start](start.html) | The guided way in: a short brief, then every step in order |
-| [/brand](brand.html) | Reads your website, PDF or brand guideline into a brand kit you approve |
-| [/storyboard](storyboard.html) | Website or idea in, three story directions out. You pick one, it writes a timed beat sheet |
-| [/inspo](inspo.html) | Turns your references into a one-page style brief |
-| [/music](music.html) | Finds a royalty-free track, avoids Content ID, lands the song's ending on the end card |
-| [/make-video](make-video.html) | Builds and renders with ffmpeg, Remotion or HyperFrames |
-| [/review](review.html) | Checks every frame, the loudness and your taste before anyone sees it |
-| [/feedback](feedback.html) | A review page with a timeline: comment on moments and ranges, send them all at once |
-| [/taste](taste.html) | Loads your rules before work, or grades a cut against them |
-| [/learn-taste](learn-taste.html) | Turns your feedback into rules that stick |
-
 ## Start here
 
-New to it? Follow [Setup](setup.html), then the [Launch video from a website](launch-video.html) workflow.
+You only need one command. Install the skills, open Claude Code in any folder and type:
+
+\`\`\`text
+/start
+\`\`\`
+
+Or just say what you want, like "make a 30 second launch video for my app". Claude takes it from there, one step at a time, and a small page opens in your browser whenever you need to decide something.
+
+## What happens
+
+**1. You fill in a short brief.** What it is, which brand, the format and the length. Pick up an earlier project from the same page.
+
+![The brief page](images/start.webp "Brief")
+
+**2. You check the brand.** Claude reads your website, PDF or brand guideline and shows what it found: colours, type, logo, patterns and voice. Correct anything in place, then approve it.
+
+![The brand board](images/brand.webp "Brand board")
+
+**3. You approve the script.** Claude offers three story directions. Once you pick one, every on-screen line and every voice line comes back to you. Edit any of them directly.
+
+![The script page](images/script.webp "Script")
+
+**4. Claude builds it.** Music, motion, sound and every format. Each render is checked frame by frame before you see it.
+
+**5. You give notes on the timeline.** Click a moment or drag across a range, write what's wrong and send it all at once. The next version comes back with every note fixed.
+
+![The feedback page](images/feedback.webp "Feedback")
+
+## It starts with my taste
+
+Out of the box it works the way I make launch films: short and punchy, few words on screen, flat brand colours, soft UI sounds and music whose ending lands on the end card. That's months of my own notes, written down as rules.
+
+Every note you give replaces my rules with yours, one at a time. After a few videos it's your taste, not mine. See [Teach Claude your taste](teach-your-taste.html).
+
+## Going deeper
+
+Every step is also a skill you can run on its own, like [/brand](brand.html) for a new brand kit or [/feedback](feedback.html) on any video. The [examples](launch-video.html) show common jobs end to end.
 `,
   },
 
   setup: {
     title: "Setup",
-    lead: "Clone the studio, run one script, open it in Claude Code.",
+    lead: "Add the skills with one command, or clone the full studio with every tool they use.",
     body: `
-## Option 1: the full studio (recommended)
+## Quick install: just the skills
 
-Gets you the skills, the tools they use, and the folder layout.
+Run it in your project. Claude Code picks the skills up next session.
+
+\`\`\`bash
+${INSTALL}
+\`\`\`
+
+Then type \`/start\`. Before anything else it checks for the tools the skills use (ffmpeg, whisper.cpp, Node, Python and yt-dlp) and offers to install whatever is missing. Anything you already have is left alone. On a Mac it uses [Homebrew](https://brew.sh); install that first if you don't have it.
+
+## Full studio: skills and tools
+
+The skills, every tool they use, and the folder layout.
 
 \`\`\`bash
 git clone https://github.com/${REPO} my-studio
@@ -164,31 +184,23 @@ cd my-studio
 ./scripts/setup.sh
 \`\`\`
 
-Setup installs ffmpeg, whisper.cpp, Node 22, Python 3.12 and yt-dlp with Homebrew, downloads the English speech model, installs the Remotion starter and links the skills into \`.claude/skills\`. Add \`--full\` for the multilingual speech model and community motion-design skills.
+Installs whatever is missing of ffmpeg, whisper.cpp, Node 22, Python 3.12 and yt-dlp with Homebrew, downloads the English whisper model, sets up the Remotion starter and links the skills into \`.claude/skills\`. It's safe to run again: anything already installed is skipped. Add \`--full\` for the multilingual model and community motion-design skills.
 
-Then open the folder in Claude Code, in the terminal or in VS Code, and type \`/storyboard\`.
+Then open the folder in Claude Code and type \`/start\`, or just say what video you want.
 
-## Option 2: just the skills
-
-Already have your own tools? Add the skills to any project:
-
-\`\`\`bash
-${INSTALL}
-\`\`\`
-
-## Check everything works
+## Check that everything works
 
 \`\`\`bash
 ./scripts/doctor.sh
 \`\`\`
 
-## The folders
+## Where things go
 
 \`\`\`text
 Assets/            your raw footage, never modified
 Projects/<slug>/   one folder per video: storyboard.md, music/, build scripts
-Output/            finished renders: <project>-<ratio>-v<N>.mp4
-brands/<brand>/    colours, fonts, logo for each brand
+Output/            finished videos: <project>-<ratio>-v<N>.mp4
+brands/<brand>/    colours, fonts and logo for each brand
 taste/             your taste file
 STUDIO.md          your folders, tools and delivery defaults
 \`\`\`
@@ -198,7 +210,7 @@ STUDIO.md          your folders, tools and delivery defaults
   storyboard: {
     title: "Storyboard",
     skill: "/storyboard",
-    lead: "Agree on one story before anything is rendered. A storyboard is cheap to change; a render is not.",
+    lead: "Agree on one story before anything renders. A storyboard is cheap to change; a render isn't.",
     body: `
 ## When to use it
 
@@ -214,11 +226,11 @@ At the start of every video. Give it a website, an idea or a folder of footage.
 
 ## What it does
 
-1. Reads the site or the idea, and the real names, numbers and features. It never invents them.
+1. Reads the site or idea and pulls the real names, numbers and features. It never invents them.
 2. Runs it through **StoryBrand**: the viewer is the hero, the product is the guide, the plan has three steps.
-3. Runs a **copy pass**: one idea per line, the viewer's words, nothing the picture already says.
+3. Does a copy pass: one idea per line, in the viewer's words, nothing the picture already says.
 4. Offers **three directions**, each with a hook, structure, tone, why it works and the risk.
-5. You pick one, or mix them. It writes a **beat sheet** with timings, on-screen text, voice, sound and the bridge into the next beat.
+5. You pick one, or mix them. It writes a **beat sheet**: timings, on-screen text, voice, sound and the bridge into the next beat.
 6. It hands back the **final brand and script** to approve. A page shows the brand's colours and fonts and every beat's on-screen text and voice: edit any line in place, leave a note on a beat, then approve. Nothing is built until you do. Prefer the terminal? It posts the script as a numbered list instead.
 
 ## Options
@@ -229,6 +241,8 @@ At the start of every video. Give it a website, an idea or a folder of footage.
 | genre | calm-premium, punchy, documentary, comedy, cinematic, kinetic-type |
 | ratio | 9x16, 4x5, 16x9 |
 | length | 6s, 15s, 30s, 60s |
+
+![The script page](images/script.webp "Script")
 
 ## What you get
 
@@ -289,11 +303,11 @@ A fitted track, a beat map, and a \`music-credits.txt\` entry with the licence a
   "make-video": {
     title: "Make Video",
     skill: "/make-video",
-    lead: "Build in passes: timing, then picture, then sound, then finish.",
+    lead: "Builds in passes: timing, then picture, then sound, then finish.",
     body: `
 ## When to use it
 
-When the storyboard is picked and the music fits.
+Once the storyboard is picked and the music fits.
 
 \`\`\`text
 /make-video launch-film 9x16 draft
@@ -301,15 +315,15 @@ When the storyboard is picked and the music fits.
 
 ## What it does
 
-- Probes every source and reads clip names, which often carry instructions like "use last few seconds".
+- Probes every source and reads clip names, which often carry notes like "use last few seconds".
 - Transcribes speech with whisper.cpp when cuts or captions depend on words.
-- Picks the tool: **ffmpeg** for footage, **Remotion** or **HyperFrames** for motion graphics, both when you need titles over footage.
-- Builds in passes: a rough animatic locked to the beat map, then picture, then sound cleanup and mix, then grain and finish.
+- Picks the tool: **ffmpeg** for footage, **Remotion** or **HyperFrames** for motion graphics, both for titles over footage.
+- Builds in passes: an animatic locked to the beat map, then picture, then sound cleanup and mix, then grain and finish.
 - Lays out each ratio on its own. 9:16 is never a crop of 16:9.
 
 ## What you get
 
-\`Output/<project>-<ratio>-v<N>.mp4\`. The version number goes up on every change and nothing is overwritten. Next, [/review](review.html) runs before you see it, then [/feedback](feedback.html) opens it for your notes.
+\`Output/<project>-<ratio>-v<N>.mp4\`. The version goes up on every change and nothing is overwritten. [/review](review.html) runs before you see it, then [/feedback](feedback.html) opens it for your notes.
 
 It won't start without a script you approved in [/storyboard](storyboard.html), and it only uses the approved brand: its colours, fonts and shapes, with flat colour unless the brand uses gradients.
 `,

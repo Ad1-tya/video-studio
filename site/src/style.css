@@ -125,3 +125,5 @@ h1{padding-right:0}
 .stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0;white-space:normal}.stack td:first-child{font-weight:600}
 }
 @media(prefers-reduced-motion:reduce){.ph2{animation:none;opacity:0}.c,.side{transition:none}}
+
+figure{margin:1.5rem 0}figure img{width:100%;border:1px solid rgba(127,127,127,.25);border-radius:6px;display:block}figcaption{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;opacity:.6;margin-top:.5rem}
