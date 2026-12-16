@@ -101,6 +101,7 @@ After every new version. Claude offers it when it shows you a render.
 - **Drag for a stretch.** Drag across the Comments lane to comment on a range, and pull its edges to adjust it. Edges snap to the playhead.
 - **Notes on the whole video.** Press the × on the time tag and the note is about the whole video instead.
 - **Two lanes.** The top lane is the video with a ruler and the script's beats as diamonds; it only moves the playhead. The lane below holds every comment as a numbered block.
+- **Numbered as you write.** The newest comment sits at the top of the list, and each one keeps its number on the timeline.
 - **Fix as you go.** Select a comment to edit it in place, trim or move its block, or delete it (with Undo). Cmd+Z undoes any change.
 - **Earlier rounds** sit behind the history icon, newest first, so you can check they were fixed and add a note again.
 - **Send feedback** sends every note to Claude in one batch. Sending with no comments means approved.
