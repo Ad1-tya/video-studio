@@ -1,8 +1,11 @@
-import { h, getData, submit, bar, sentScreen, fail, fmt, fileUrl, toast, $ } from "./common.js";
+import { h, getData, submit, bar, sentScreen, fail, fmt, fileUrl, toast, toastAction, addNote, icons, $ } from "./common.js";
 
 /*
- * Review a render: play it, click the timeline to comment on a moment, drag across it to comment on a range.
- * Keys: Space play/pause, ←/→ 1 s (Shift: 1 frame), I / O set range in and out, C comment here, Esc clear.
+ * Review a render. The timeline has two lanes:
+ *   Video     the thumbnails. Click or drag to move through the video. It never creates a comment.
+ *   Comments  click to comment on a moment, drag for a range. Every comment sits here as a pin or a block;
+ *             clicking one selects it in the list on the right, and hovering a comment in the list lights it here.
+ * Keys: Space play/pause, ←/→ 1 s (Shift: 1 frame), C comment at the playhead, I / O mark a range, Esc clear.
  * Comments are kept in localStorage until sent, so a refresh loses nothing.
  */
 const FPS = 30;
@@ -11,178 +14,498 @@ try {
   const data = await getData();
   const app = $("#app");
   const KEY = `studio-feedback:${data.video}`;
+  const versionOf = (v) => (v || "").split("/").pop().replace(/\.[^.]+$/, "").match(/v\d+$/)?.[0] || "an earlier version";
+  const history = data.history || [];
+  let showHistory = false;
   let comments = JSON.parse(localStorage.getItem(KEY) || "[]");
-  let sel = null; // {t, t2?}
+  let sel = null; // the moment or range the next comment is about: {t, t2?}
   let activeId = null;
-  let editingId = null;
-  const save = () => localStorage.setItem(KEY, JSON.stringify(comments));
+  let hoverId = null;
+  let enterId = null;
+  let wholeVideo = false; // the × on the time tag: this note is about the whole video, until the playhead moves // the comment just added, so it (and its pin) can animate in once
+    // Every change to the comments is a step you can undo with Cmd/Ctrl+Z (and redo with Shift).
+    let last = JSON.stringify(comments);
+    const undoStack = [], redoStack = [];
+    const save = () => {
+      const now = JSON.stringify(comments);
+      if (now === last) return;
+      undoStack.push(last); redoStack.length = 0; last = now;
+      localStorage.setItem(KEY, now);
+    };
+    const restore = (from, to) => {
+      if (!from.length) return false;
+      to.push(last); last = from.pop();
+      comments = JSON.parse(last);
+      localStorage.setItem(KEY, last);
+      if (!comments.some((c) => c.id === activeId)) activeId = null;
+      drawPins(); drawList();
+      return true;
+    };
 
   const video = h("video", { src: fileUrl(data.video), preload: "auto", playsinline: true });
   let duration = data.duration || 0;
-  video.addEventListener("loadedmetadata", () => { duration = video.duration || duration; drawRuler(); drawMarks(); drawBeats(); });
+  video.addEventListener("loadedmetadata", () => { duration = video.duration || duration; drawAll(); });
 
   /* ---------- timeline */
-  const ruler = h("div", { class: "ruler" });
-  const strip = h("div", { class: "strip" }, ...(data.thumbs || []).map((src) => h("img", { src, alt: "" })));
-  const beatsRow = h("div", { class: "beats-row" });
-  const marks = h("div", { class: "marks" });
-  const playhead = h("div", { class: "playhead" });
-  const selection = h("div", { class: "selection", hidden: true });
-  const timeline = h("div", { class: "timeline" }, ruler, strip, beatsRow, marks, selection, playhead);
   const pct = (t) => `${(100 * t) / (duration || 1)}%`;
-  const timeAt = (x) => {
-    const r = strip.getBoundingClientRect();
+  const ruler = h("div", { class: "ruler" });
+  const strip = h("div", { class: "strip", title: "Drag to move through the video" }, ...(data.thumbs || []).map((src) => h("img", { src, alt: "" })));
+  const pins = h("div", { class: "pins" });
+  const ghost = h("div", { class: "cursor-line", hidden: true }, h("span", {}));
+  // A range you've dragged but not commented on yet: its edges can be pulled to adjust it before you write.
+  const selection = h("div", { class: "selection", hidden: true },
+    h("i", { class: "sel-handle l", "data-sel-edge": "l", title: "Drag to adjust the start" }),
+    h("i", { class: "sel-handle r", "data-sel-edge": "r", title: "Drag to adjust the end" }));
+  const laneHint = h("span", { class: "lane-hint" }, "Drag here to comment on a stretch, or use + for a moment");
+  const lane = h("div", { class: "lane", role: "group", "aria-label": "Comments on the timeline" }, laneHint, selection, pins, ghost);
+  const playhead = h("div", { class: "playhead" });
+  // The whole Video track (ruler, frames, beats) moves the playhead: click a second on the ruler to jump there.
+  // A time box follows the pointer over the video track, and rides on the playhead while you drag it.
+  const scrubTip = h("div", { class: "cursor-line scrub-line", hidden: true }, h("span", {}));
+  const videoTrack = h("div", { class: "track scrub" }, ruler, strip, scrubTip);
+  const headTime = h("span", { class: "head-time" });
+  const tracks = h("div", { class: "tracks" },
+    h("div", { class: "track-name" }, "Video"), videoTrack,
+    h("div", { class: "track-name" }, "Comments"), h("div", { class: "track" }, lane),
+    h("div", { class: "playhead-wrap" }, playhead));
+  playhead.append(headTime);
+  // While adjusting a range, the playhead stays where you left it, and edges snap to it when they get close,
+  // so you can park the playhead on a frame and pull an edge onto it.
+  const snapToHead = (t) => {
+    const r = lane.getBoundingClientRect();
+    const px = Math.abs(t - video.currentTime) / (duration || 1) * r.width;
+    return px <= 8 ? video.currentTime : t;
+  };
+  const restTimers = new WeakMap();
+  const rest = (line) => {
+    line.classList.remove("rest");
+    clearTimeout(restTimers.get(line));
+    restTimers.set(line, setTimeout(() => line.classList.add("rest"), 500));
+  };
+  const timeAt = (x, el = strip) => {
+    const r = el.getBoundingClientRect();
     return Math.max(0, Math.min(duration, ((x - r.left) / r.width) * duration));
   };
+  const order = (a, b) => (a.t ?? -1) - (b.t ?? -1);
+  const timed = () => comments.filter((c) => c.t != null);
+  // A small frame from the video at the comment's time, so each card shows the moment it's about.
+  const frameAt = (t) => {
+    const th = data.thumbs || [];
+    if (t == null || !th.length || !duration) return null;
+    return th[Math.max(0, Math.min(th.length - 1, Math.floor((t / duration) * th.length)))];
+  };
+  const thumb = (c) => {
+    const src = frameAt(c.t);
+    return h("div", { class: `thumb${src ? "" : " none"}` }, src ? h("img", { src, alt: "" }) : icons.film(), h("span", { class: "n" }, c.n ?? ""));
+  };
+  const span = (c) => (c.t == null ? "Whole video" : c.t2 != null ? `${fmt(c.t)} – ${fmt(c.t2)}` : fmt(c.t));
   const beatAt = (t) => (data.beats || []).find((b) => t >= b.start && t < b.end)?.id;
 
   function drawRuler() {
     if (!duration) return;
-    const step = duration > 120 ? 30 : duration > 40 ? 10 : 5;
+    // A ruler: a tick every second (fewer on long videos), a taller tick with a label on every major step.
+    const major = duration > 120 ? 30 : duration > 40 ? 10 : 5;
+    const minor = duration > 120 ? 5 : duration > 40 ? 2 : 1;
     ruler.replaceChildren();
-    for (let t = 0; t <= duration + 0.01; t += step) ruler.append(h("span", { style: { left: pct(t) } }, fmt(t, false)));
+    for (let t = 0; t <= duration + 0.001; t += minor) {
+      const isMajor = Math.abs(t / major - Math.round(t / major)) < 1e-6;
+      ruler.append(h("i", { class: isMajor ? "major" : "", style: { left: pct(t) } }));
+      if (isMajor) ruler.append(h("span", { style: { left: pct(t) } }, fmt(t, false)));
+    }
+    // Beats from the script: a small diamond on the ruler where each one starts. Hover for which beat it is.
+    for (const b of data.beats || []) {
+      ruler.append(h("em", { class: "beat-mark", style: { left: pct(b.start) }, "data-tip": `Beat ${b.id}${b.onScreen ? ` · ${b.onScreen}` : ""}`, "aria-label": `Beat ${b.id}` }));
+    }
   }
-  function drawBeats() {
-    beatsRow.replaceChildren(...(data.beats || []).map((b) => h("span", { style: { left: pct(b.start), width: `calc(${pct(b.end - b.start)} - 2px)` }, title: b.onScreen || b.voice || "" }, `${b.id}`)));
-    beatsRow.hidden = !(data.beats || []).length;
+  function drawBeats() {}
+  // Comments that overlap in time go on separate rows, so no block hides another.
+  function rows() {
+    const ends = [];
+    const out = new Map();
+    for (const c of timed().sort(order)) {
+      const end = (c.t2 ?? c.t) + Math.max(0.6, duration * 0.02);
+      let r = ends.findIndex((e) => e <= c.t);
+      if (r === -1) { r = ends.length; ends.push(end); } else ends[r] = end;
+      out.set(c.id, r);
+    }
+    return { out, n: Math.max(1, ends.length) };
   }
-  function drawMarks() {
-    marks.replaceChildren(...comments.map((c) => {
-      const m = h("button", { class: `mark${c.t2 != null ? " range" : ""}${c.id === activeId ? " active" : ""}`, title: `${fmt(c.t)} ${c.text}`, style: { left: pct(c.t), ...(c.t2 != null ? { width: pct(c.t2 - c.t) } : {}) } });
-      m.addEventListener("click", () => focusComment(c.id));
-      return m;
+  function drawPins() {
+    const { out, n } = rows();
+    // The lane is as tall as the frames. One row fills it, two split it in half, three in thirds; from four rows on
+    // the lane scrolls so nothing gets too thin to read.
+    lane.style.setProperty("--rows", String(n));
+    lane.style.setProperty("--rows-visible", String(Math.min(n, 3)));
+    laneHint.hidden = timed().length > 0 || !!sel;
+    pins.replaceChildren(...timed().map((c) => {
+      const range = c.t2 != null;
+      const row = out.get(c.id);
+      const el = h("button", {
+        type: "button",
+        "data-id": c.id,
+        class: `pin${c.id === enterId ? " enter" : ""}${range ? " range" : ""}${c.id === activeId ? " active" : ""}${c.id === hoverId ? " hover" : ""}`,
+        title: `${range ? `${fmt(c.t)}–${fmt(c.t2)}` : fmt(c.t)}  ${c.text}`,
+        style: { left: pct(c.t), top: `calc(${row} * var(--row-h) + 3px)`, ...(range ? { width: pct(c.t2 - c.t) } : {}) },
+      }, h("span", {}, String(number(c))),
+        // The selected comment can be moved (drag it) or trimmed (drag an edge). A moment can only be moved.
+        ...(c.id === activeId && range ? [h("i", { class: "handle l", "data-edge": "l" }), h("i", { class: "handle r", "data-edge": "r" })] : []));
+      el.addEventListener("mouseenter", () => setHover(c.id));
+      el.addEventListener("mouseleave", () => setHover(null));
+      return el;
     }));
   }
+  const number = (c) => [...comments].sort(order).findIndex((x) => x.id === c.id) + 1;
   function drawSelection() {
     selection.hidden = !sel;
+    laneHint.hidden = timed().length > 0 || !!sel;
     if (!sel) return;
     const a = sel.t, b = sel.t2 ?? sel.t;
+    selection.classList.toggle("point", sel.t2 == null);
     selection.style.left = pct(Math.min(a, b));
-    selection.style.width = sel.t2 != null ? pct(Math.abs(b - a)) : "2px";
+    selection.style.width = sel.t2 != null ? pct(Math.abs(b - a)) : "";
   }
-  const tick = () => { playhead.style.left = `calc(${pct(video.currentTime)})`; time.textContent = `${fmt(video.currentTime)} / ${fmt(duration)}`; requestAnimationFrame(tick); };
+  const drawAll = () => { drawRuler(); drawBeats(); drawPins(); drawList(); drawSelection(); updateComposer(); };
+  let lastT = -1;
+  const tick = () => {
+    if (video.currentTime !== lastT) { lastT = video.currentTime; if (!sel) { wholeVideo = false; updateComposer(); } }
+    playhead.style.left = pct(video.currentTime); headTime.textContent = fmt(video.currentTime); time.textContent = `${fmt(video.currentTime)} / ${fmt(duration)}`; requestAnimationFrame(tick); };
 
-  // Click = a moment. Drag = a range.
+  // Video lane: scrub only.
+  let scrubbing = false;
+  videoTrack.addEventListener("pointerdown", (e) => { videoTrack.setPointerCapture(e.pointerId); scrubbing = true; tracks.classList.add("scrubbing"); scrubTip.hidden = true; video.pause(); video.currentTime = timeAt(e.clientX); });
+  videoTrack.addEventListener("pointermove", (e) => {
+    const t = timeAt(e.clientX);
+    if (scrubbing) { video.currentTime = t; return; }
+    scrubTip.hidden = false; scrubTip.style.left = pct(t); scrubTip.firstChild.textContent = fmt(t); rest(scrubTip);
+  });
+  videoTrack.addEventListener("pointerleave", () => (scrubTip.hidden = true));
+  videoTrack.addEventListener("pointerup", () => { scrubbing = false; tracks.classList.remove("scrubbing"); });
+
+  // Comments lane: click = a moment, drag = a range. A ghost line shows where a click would land.
   let drag = null;
-  strip.addEventListener("pointerdown", (e) => {
-    strip.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, t: timeAt(e.clientX) };
+  lane.addEventListener("pointermove", (e) => {
+    const t = timeAt(e.clientX, lane);
+    ghost.hidden = false;
+    ghost.style.left = pct(t);
+    ghost.firstChild.textContent = fmt(t);
+    if (!drag) { rest(ghost); return; }
+    ghost.classList.add("rest");
+    if (drag.selEdge) {
+      const MIN = 0.2;
+      const tt = snapToHead(t);
+      if (drag.selEdge === "l") sel.t = Math.max(0, Math.min(sel.t2 - MIN, tt));
+      else sel.t2 = Math.min(duration, Math.max(sel.t + MIN, tt));
+      ghost.firstChild.textContent = `${fmt(sel.t)} – ${fmt(sel.t2)}`;
+      drawSelection(); updateComposer();
+      return;
+    }
+    if (drag.edit) {
+      const c = drag.edit, dt = t - drag.t, MIN = 0.2;
+      if (drag.mode === "move") {
+        const len = (drag.t2 ?? drag.t1) - drag.t1;
+        c.t = +Math.max(0, Math.min(duration - len, drag.t1 + dt)).toFixed(2);
+        if (c.t2 != null) c.t2 = +(c.t + len).toFixed(2);
+      } else if (drag.mode === "l") c.t = +Math.max(0, Math.min(c.t2 - MIN, snapToHead(drag.t1 + dt))).toFixed(2);
+      else c.t2 = +Math.min(duration, Math.max(c.t + MIN, snapToHead(drag.t2 + dt))).toFixed(2);
+      drag.moved = drag.moved || Math.abs(e.clientX - drag.x) > 3;
+      const el = pins.querySelector(`[data-id="${c.id}"]`);
+      if (el) { el.style.left = pct(c.t); if (c.t2 != null) el.style.width = pct(c.t2 - c.t); }
+      ghost.firstChild.textContent = c.t2 != null ? `${fmt(c.t)} – ${fmt(c.t2)}` : fmt(c.t);
+      return;
+    }
+    if (Math.abs(e.clientX - drag.x) > 4) {
+      sel = { t: Math.min(drag.t, t), t2: Math.max(drag.t, t) };
+      drawSelection();
+      video.currentTime = t;
+    }
+  });
+  lane.addEventListener("pointerleave", () => (ghost.hidden = true));
+  lane.addEventListener("pointerdown", (e) => {
+    lane.setPointerCapture(e.pointerId);
+    // Pulling an edge of the range you just drew adjusts it; pressing anywhere else starts a new one.
+    const selEdge = e.target.dataset?.selEdge;
+    if (selEdge && sel?.t2 != null) { drag = { x: e.clientX, selEdge }; video.pause(); return; }
+    // A press on a pin that doesn't move selects that comment; one that moves still draws a new range.
+    drag = { x: e.clientX, t: timeAt(e.clientX, lane), pin: e.target.closest(".pin")?.dataset.id };
     video.pause();
+    // Pressing the selected comment's block (or an edge of it) moves or trims it instead of drawing a new range.
+    const picked = drag.pin && Number(drag.pin) === activeId && comments.find((c) => c.id === activeId);
+    if (picked) {
+      Object.assign(drag, { edit: picked, mode: e.target.dataset.edge || "move", t1: picked.t, t2: picked.t2 });
+      lane.classList.add("editing-pin");
+      return;
+    }
     video.currentTime = drag.t;
   });
-  strip.addEventListener("pointermove", (e) => {
+  lane.addEventListener("pointerup", (e) => {
     if (!drag) return;
-    const t = timeAt(e.clientX);
-    if (Math.abs(e.clientX - drag.x) > 4) { sel = { t: Math.min(drag.t, t), t2: Math.max(drag.t, t) }; drawSelection(); video.currentTime = t; }
-  });
-  strip.addEventListener("pointerup", (e) => {
-    if (!drag) return;
-    if (Math.abs(e.clientX - drag.x) <= 4) sel = { t: drag.t };
+    if (drag.selEdge) { drag = null; input.focus(); return; }
+    if (drag.edit) {
+      const c = drag.edit;
+      lane.classList.remove("editing-pin");
+      if (c.t != null) c.beat = beatAt(c.t);
+      drag = null;
+      save(); drawPins(); drawList();
+      return;
+    }
+    const still = Math.abs(e.clientX - drag.x) <= 4;
+    if (still && drag.pin) { const id = Number(drag.pin); drag = null; focusComment(id, true); return; }
+    if (still || (sel?.t2 != null && sel.t2 - sel.t < 0.15)) {
+      // A plain click on the lane only moves the playhead. Use the "+" on the playhead to comment on that moment.
+      drag = null; sel = null; activeId = null;
+      drawSelection(); drawPins(); drawList(); updateComposer();
+      return;
+    }
     drag = null;
-    drawSelection();
-    updateComposer();
+    activeId = null;
+    drawSelection(); drawPins(); drawList(); updateComposer();
     input.focus();
   });
 
+  // Clicking anywhere that isn't a comment (or its pin) lets go of the selected one.
+  // Working on the timeline never takes the cursor out of the comment box: if you were typing, you still are.
+  let typing = false;
+  tracks.addEventListener("pointerdown", () => { typing = document.activeElement === input; }, true);
+  // (Picking a comment on the lane is different: that selects the comment, so the keyboard goes to it.)
+  tracks.addEventListener("pointerup", () => { if (typing) setTimeout(() => { if (activeId == null) input.focus({ preventScroll: true }); }); typing = false; }, true);
+  // A drawn range lives while you work on the timeline or write about it; clicking anywhere else drops it.
+  document.addEventListener("pointerdown", (e) => {
+    if (sel && !e.target.closest(".tracks, .compose-box")) { sel = null; drawSelection(); updateComposer(); }
+  }, true);
+  document.addEventListener("pointerdown", (e) => {
+    if (activeId == null || e.target.closest(".comment, .pin, .tools, .track.scrub, .controls")) return;
+    activeId = null;
+    for (const el of list.querySelectorAll(".comment.active")) el.classList.remove("active");
+    drawPins();
+  }, true);
+
   /* ---------- player */
-  const playBtn = h("button", { class: "btn small", type: "button", onclick: () => toggle() }, "Play");
+  const playBtn = h("button", { class: "play", type: "button", "aria-label": "Play", title: "Play (Space)", onclick: () => toggle() }, icons.play());
   const time = h("span", { class: "timecode" }, "0:00.0");
-  const toggle = () => (video.paused ? video.play() : video.pause());
-  video.addEventListener("play", () => (playBtn.textContent = "Pause"));
-  video.addEventListener("pause", () => (playBtn.textContent = "Play"));
+  const toggle = () => (video.paused ? video.play().catch(() => {}) : video.pause());
+  const bigPlay = h("div", { class: "big-play", "aria-hidden": "true" }, icons.play());
+  video.addEventListener("play", () => { playBtn.replaceChildren(icons.pause()); playBtn.setAttribute("aria-label", "Pause"); player.classList.add("playing"); });
+  // Pausing usually means "something's wrong here": put the cursor in the comment box, ready to type.
+  video.addEventListener("pause", () => { if (!scrubbing && !document.querySelector(".editing")) setTimeout(() => input.focus({ preventScroll: true })); });
+  video.addEventListener("pause", () => { playBtn.replaceChildren(icons.play()); playBtn.setAttribute("aria-label", "Play"); player.classList.remove("playing"); });
   video.addEventListener("timeupdate", () => {
-    // Highlight comments under the playhead while it plays.
+    if (video.paused) return;
     const t = video.currentTime;
     const hit = comments.find((c) => (c.t2 != null ? t >= c.t && t <= c.t2 : Math.abs(t - c.t) < 0.4));
     const id = hit?.id ?? null;
-    if (id !== activeId && !video.paused) { activeId = id; drawMarks(); drawList(); }
+    if (id !== activeId) { activeId = id; drawPins(); drawList(); }
   });
-  const player = h("div", { class: "player", onclick: () => toggle() }, video);
+  const player = h("div", { class: "player", onclick: () => toggle() }, video, bigPlay);
 
-  /* ---------- comments */
+  // Sound and full screen sit at the right of the play row, like any player.
+  const muteBtn = h("button", { class: "icon-ctl", type: "button", title: "Mute (M)", "aria-label": "Mute" }, icons.sound());
+  const syncMute = () => { muteBtn.replaceChildren(video.muted ? icons.muted() : icons.sound()); muteBtn.setAttribute("aria-label", video.muted ? "Unmute" : "Mute"); muteBtn.title = video.muted ? "Unmute (M)" : "Mute (M)"; };
+  muteBtn.addEventListener("click", () => { video.muted = !video.muted; syncMute(); });
+  const fullBtn = h("button", { class: "icon-ctl", type: "button", title: "Full screen (F)", "aria-label": "Full screen" }, icons.full());
+  const goFull = () => (document.fullscreenElement ? document.exitFullscreen() : (player.requestFullscreen?.() ?? video.webkitEnterFullscreen?.()));
+  fullBtn.addEventListener("click", goFull);
+  // Shortcuts live behind one key icon: hover or click it to see them, so they're there without crowding the row.
+  const keysPop = h("div", { class: "keys-pop", role: "tooltip" },
+    ...[["Space", "Play or pause"], ["C", "Write a comment"], ["I  O", "Mark a range"], ["← →", "Move 1 second"], ["Shift ← →", "Move 1 frame"], ["M", "Mute"], ["F", "Full screen"], ["Delete", "Delete the selected comment"], ["⌘ Z", "Undo a comment change"]]
+      .map(([k, v]) => h("div", {}, h("span", { class: "kbd" }, ...k.split("  ").map((x) => h("b", {}, x))), h("span", {}, v))));
+  const keysBtn = h("button", { class: "icon-ctl keys", type: "button", "aria-label": "Keyboard shortcuts", "aria-expanded": "false" }, icons.keys(), keysPop);
+  keysBtn.addEventListener("click", () => { const open = !keysBtn.classList.contains("open"); keysBtn.classList.toggle("open", open); keysBtn.setAttribute("aria-expanded", String(open)); });
+
+  /* ---------- comments list */
   const list = h("div", { class: "comments" });
   const count = h("span", { class: "type-label" });
+  const sideTitle = h("h2", { class: "side-title" }, "Comments");
+  // History of earlier rounds sits behind one icon at the right of the header.
+  const historyBtn = h("button", { class: "tool", type: "button", title: "Notes on earlier versions", "aria-label": "Notes on earlier versions", hidden: !history.length }, icons.history());
+  // One button at the right toggles history: the clock opens it (and stays lit), an × in the same spot closes it.
+  const setHistory = (on) => {
+    showHistory = on;
+    historyBtn.classList.toggle("on", on);
+    historyBtn.replaceChildren(on ? icons.close() : icons.history());
+    historyBtn.title = on ? "Close earlier versions" : "Notes on earlier versions";
+    historyBtn.setAttribute("aria-label", historyBtn.title);
+    historyBtn.setAttribute("aria-pressed", String(on));
+    sideTitle.textContent = on ? "Previous versions" : "Comments";
+    count.hidden = on;
+    document.querySelector(".composer")?.toggleAttribute("hidden", on);
+    drawList();
+  };
+  historyBtn.addEventListener("click", () => setHistory(!showHistory));
+  function setHover(id) {
+    if (hoverId === id) return;
+    hoverId = id;
+    for (const el of pins.children) el.classList.toggle("hover", el.dataset.id === String(id));
+    for (const el of list.querySelectorAll(".comment")) el.classList.toggle("hover", el.id === `c${id}`);
+  }
   function drawList() {
-    comments.sort((a, b) => a.t - b.t);
+    comments.sort(order);
     count.textContent = comments.length ? String(comments.length) : "";
-    const prev = data.previous?.comments || [];
+    if (showHistory) return drawHistory();
     list.replaceChildren(
-      ...(comments.length ? comments.map((c) => {
-        const tc = h("button", { class: "tc", type: "button", onclick: () => { video.currentTime = c.t; activeId = c.id; drawMarks(); drawList(); } }, c.t2 != null ? `${fmt(c.t)}–${fmt(c.t2)}` : fmt(c.t));
-        const text = editingId === c.id
-          ? (() => { const t = h("textarea", { class: "textarea", rows: 2 }, c.text); t.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); c.text = t.value.trim() || c.text; editingId = null; save(); drawList(); } if (e.key === "Escape") { editingId = null; drawList(); } }); setTimeout(() => t.focus()); return t; })()
-          : h("div", { class: "text", ondblclick: () => { editingId = c.id; drawList(); } }, c.text);
-        return h("div", { class: `comment${c.id === activeId ? " active" : ""}`, id: `c${c.id}` },
-          h("div", { class: "top" }, h("div", { class: "row", style: { gap: ".5rem" } }, tc, c.beat ? h("span", { class: "type-label" }, `Beat ${c.beat}`) : null),
-            h("div", { class: "row", style: { gap: 0 } },
-              h("button", { class: "icon-btn", type: "button", title: "Edit", onclick: () => { editingId = c.id; drawList(); } }, "Edit"),
-              h("button", { class: "icon-btn", type: "button", title: "Delete", onclick: () => { comments = comments.filter((x) => x.id !== c.id); save(); drawMarks(); drawList(); } }, "Delete"))),
-          text);
-      }) : [h("p", { class: "empty" }, "Click the timeline for a moment, drag for a range")]),
-      ...(prev.length ? [h("p", { class: "type-label", style: { marginTop: "2rem" } }, `Last round · ${data.previous.video?.split("/").pop() || ""}`),
-        ...prev.map((c) => h("div", { class: "comment prev" }, h("div", { class: "top" }, h("span", { class: "tc" }, c.t2 != null ? `${fmt(c.t)}–${fmt(c.t2)}` : fmt(c.t))), h("div", { class: "text" }, c.text)))] : []),
+      ...(comments.length ? comments.map((c, i) => {
+        // Editing happens in place: the same text becomes editable, so nothing moves.
+        const text = h("div", { class: "text", spellcheck: "true" }, c.text);
+        const startEdit = () => {
+          markActive(c.id);
+          text.contentEditable = "plaintext-only";
+          text.classList.add("editing");
+          text.focus();
+          getSelection().selectAllChildren(text); getSelection().collapseToEnd();
+        };
+        const stopEdit = (keep) => {
+          text.contentEditable = "false";
+          text.classList.remove("editing");
+          if (keep) { c.text = text.innerText.trim() || c.text; save(); }
+          text.textContent = c.text;
+        };
+        text.addEventListener("dblclick", (e) => { e.stopPropagation(); startEdit(); });
+        text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); stopEdit(true); } if (e.key === "Escape") stopEdit(false); });
+        text.addEventListener("blur", () => text.classList.contains("editing") && stopEdit(true));
+        const card = h("div", { class: `comment${c.id === enterId ? " enter" : ""}${c.id === activeId ? " active" : ""}${c.id === hoverId ? " hover" : ""}`, id: `c${c.id}` },
+          h("div", { class: "body" },
+          h("div", { class: "top" },
+            h("div", { class: "when" }, h("span", { class: "num" }, String(i + 1)), h("span", { class: "time" }, span(c)), c.beat ? h("span", { class: "beat-tag" }, `Beat ${c.beat}`) : null),
+            h("div", { class: "tools" },
+              h("button", { class: "tool", type: "button", title: "Edit", "aria-label": "Edit comment", onclick: (e) => { e.stopPropagation(); startEdit(); } }, icons.edit()),
+              h("button", { class: "tool", type: "button", title: "Delete", "aria-label": "Delete comment", onclick: (e) => { e.stopPropagation(); deleteComment(c.id); } }, icons.trash()))),
+          text));
+        card.addEventListener("click", (e) => { if (activeId !== c.id && !e.target.closest("button, .editing")) focusComment(c.id, false); });
+        card.addEventListener("mouseenter", () => setHover(c.id));
+        card.addEventListener("mouseleave", () => setHover(null));
+        return card;
+      }) : [h("p", { class: "empty" }, "No comments yet.")]),
     );
   }
-  function focusComment(id) {
+  // History: every earlier round, newest first. A note that wasn't fixed can be added to this version again.
+  function drawHistory() {
+    list.replaceChildren(
+      ...history.flatMap((r) => [
+        h("p", { class: "type-label prev-head" }, `Your notes on ${versionOf(r.video)}`),
+        ...r.comments.map((c) => h("div", { class: "comment prev" },
+          h("div", { class: "body" },
+            h("div", { class: "top" },
+              h("div", { class: "when" }, h("span", { class: "time" }, span(c))),
+              h("div", { class: "tools" }, h("button", { class: "tool wide", type: "button", title: "Not fixed? Add this note to this version", onclick: (e) => { e.stopPropagation(); reAdd(c); } }, icons.again(), "Add again"))),
+            h("div", { class: "text" }, c.text)))),
+        r.general ? h("div", { class: "comment prev" }, h("div", { class: "body" }, h("div", { class: "when" }, h("span", { class: "time" }, "Whole video")), h("div", { class: "text" }, r.general))) : null,
+      ]).filter(Boolean),
+    );
+  }
+  // Move the selection to another comment without redrawing the list, so an edit that's starting isn't lost.
+  function markActive(id) {
+    if (activeId === id) return;
+    activeId = id;
+    const c = comments.find((x) => x.id === id);
+    if (c && c.t != null) { video.pause(); video.currentTime = c.t; }
+    for (const el of list.querySelectorAll(".comment:not(.prev)")) {
+      el.classList.toggle("active", el.id === `c${id}`);
+      const other = el.querySelector(".text.editing");
+      if (other && el.id !== `c${id}`) other.blur();
+    }
+    for (const el of pins.children) el.classList.toggle("active", el.dataset.id === String(id));
+  }
+  // Delete from the bin icon or the Delete key; the toast offers an Undo (Cmd+Z works too).
+  function deleteComment(id) {
+    if (!comments.some((x) => x.id === id)) return;
+    comments = comments.filter((x) => x.id !== id);
+    if (activeId === id) activeId = null;
+    save(); drawPins(); drawList();
+    toastAction("Comment deleted", "Undo", () => restore(undoStack, redoStack));
+  }
+  function reAdd(c) {
+    const copy = { id: Date.now(), t: c.t, ...(c.t2 != null ? { t2: c.t2 } : {}), text: c.text, beat: beatAt(c.t) };
+    comments.push(copy); save(); activeId = copy.id; drawPins(); toast("Added to this version"); setHistory(false);
+  }
+  function focusComment(id, scroll) {
     const c = comments.find((x) => x.id === id);
     if (!c) return;
     activeId = id;
-    video.currentTime = c.t;
-    drawMarks(); drawList();
-    document.getElementById(`c${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    sel = null;
+    video.pause();
+    if (c.t != null) video.currentTime = c.t;
+    drawSelection(); drawPins(); drawList(); updateComposer();
+    if (scroll) document.getElementById(`c${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   /* ---------- composer */
-  const where = h("span", { class: "type-label" });
-  const input = h("textarea", { class: "textarea", placeholder: "What should change?" });
+  const where = h("span", { class: "at" });
+  const input = h("textarea", { class: "bare", placeholder: "What should change here?", rows: 1, "aria-label": "Comment" });
   const addBtn = h("button", { class: "btn small primary", type: "button" }, "Comment");
+  const composeBox = h("div", { class: "compose-box", onclick: (e) => e.target === composeBox && input.focus() }, where, input, addBtn);
+  // The tag says what the next comment is about: the range you dragged, else wherever the playhead is.
+  // The × turns it into a note on the whole video; moving the playhead brings the time back.
+  let tagText = "";
   function updateComposer() {
-    const s = sel || { t: video.currentTime };
-    where.textContent = s.t2 != null ? `${fmt(s.t)} – ${fmt(s.t2)}` : `At ${fmt(s.t)}`;
+    const text = sel ? (sel.t2 != null ? `${fmt(sel.t)} – ${fmt(sel.t2)}` : fmt(sel.t)) : wholeVideo ? "Whole video" : fmt(video.currentTime);
+    input.placeholder = wholeVideo && !sel ? "A note on the whole video" : "What should change here?";
+    if (text === tagText) return;
+    tagText = text;
+    where.classList.toggle("whole", wholeVideo && !sel);
+    if (wholeVideo && !sel) return where.replaceChildren(text);
+    const clear = h("button", { class: "at-clear", type: "button", title: "Make this a note on the whole video", "aria-label": "Make this a note on the whole video" }, "×");
+    clear.addEventListener("click", (e) => { e.stopPropagation(); sel = null; wholeVideo = true; drawSelection(); updateComposer(); input.focus(); });
+    where.replaceChildren(text, clear);
   }
   function add() {
     const text = input.value.trim();
     if (!text) return input.focus();
-    const s = sel || { t: video.currentTime };
-    const c = { id: Date.now(), t: +s.t.toFixed(2), ...(s.t2 != null ? { t2: +s.t2.toFixed(2) } : {}), text, beat: beatAt(s.t) };
+    const at = sel || (wholeVideo ? null : { t: video.currentTime });
+    const c = at
+      ? { id: Date.now(), t: +at.t.toFixed(2), ...(at.t2 != null ? { t2: +at.t2.toFixed(2) } : {}), text, beat: beatAt(at.t) }
+      : { id: Date.now(), t: null, text };
     comments.push(c);
+    enterId = c.id;
     save();
     input.value = "";
     sel = null;
-    drawSelection(); drawMarks(); drawList(); updateComposer();
+    activeId = c.id;
+    drawSelection(); drawPins(); drawList(); updateComposer();
+    enterId = null;
     toast("Comment added");
   }
   addBtn.addEventListener("click", add);
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } if (e.key === "Escape") { input.blur(); sel = null; drawSelection(); updateComposer(); } });
+  input.addEventListener("keydown", (e) => {
+    // With nothing typed yet, Space still plays the video, so the auto-focus never gets in the way.
+    if (e.key === " " && !input.value) { e.preventDefault(); input.blur(); toggle(); return; }
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } if (e.key === "Escape") { input.blur(); sel = null; drawSelection(); updateComposer(); } });
   input.addEventListener("focus", () => { video.pause(); updateComposer(); });
-  video.addEventListener("seeked", () => { if (!sel || (sel.t2 == null && Math.abs(sel.t - video.currentTime) > 0.05)) { if (!drag) sel = sel?.t2 != null ? sel : null; } updateComposer(); });
+
 
   /* ---------- keys */
   let rangeIn = null;
   document.addEventListener("keydown", (e) => {
-    if (e.target.matches("textarea, input")) return;
+    if (e.target.matches("textarea, input") || e.target.isContentEditable) return; // text fields keep their own undo
+    if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z")) {
+      e.preventDefault();
+      const done = e.shiftKey ? restore(redoStack, undoStack) : restore(undoStack, redoStack);
+      if (done) toast(e.shiftKey ? "Redone" : "Undone");
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && (e.key === "y" || e.key === "Y")) { e.preventDefault(); restore(redoStack, undoStack); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.key === "Delete" || e.key === "Backspace") && activeId != null) { e.preventDefault(); deleteComment(activeId); return; }
     if (e.key === " ") { e.preventDefault(); toggle(); }
     else if (e.key === "ArrowRight") { video.currentTime = Math.min(duration, video.currentTime + (e.shiftKey ? 1 / FPS : 1)); }
     else if (e.key === "ArrowLeft") { video.currentTime = Math.max(0, video.currentTime - (e.shiftKey ? 1 / FPS : 1)); }
-    else if (e.key === "i" || e.key === "I") { rangeIn = video.currentTime; sel = { t: rangeIn }; drawSelection(); updateComposer(); toast(`In ${fmt(rangeIn)}`); }
+    else if (e.key === "i" || e.key === "I") { rangeIn = video.currentTime; sel = { t: rangeIn }; drawSelection(); updateComposer(); toast(`Range starts at ${fmt(rangeIn)}`); }
     else if (e.key === "o" || e.key === "O") { if (rangeIn != null && video.currentTime > rangeIn) { sel = { t: rangeIn, t2: video.currentTime }; drawSelection(); updateComposer(); input.focus(); } }
-    else if (e.key === "c" || e.key === "C") { e.preventDefault(); video.pause(); if (!sel) sel = { t: video.currentTime }; drawSelection(); updateComposer(); input.focus(); }
-    else if (e.key === "Escape") { sel = null; rangeIn = null; drawSelection(); updateComposer(); }
+    else if (e.key === "m" || e.key === "M") { video.muted = !video.muted; syncMute(); }
+    else if (e.key === "f" || e.key === "F") { goFull(); }
+    else if (e.key === "c" || e.key === "C") { e.preventDefault(); video.pause(); sel = { t: video.currentTime }; drawSelection(); updateComposer(); input.focus(); }
+    else if (e.key === "Escape") { sel = null; rangeIn = null; activeId = null; drawSelection(); drawPins(); drawList(); updateComposer(); }
   });
 
   /* ---------- send */
-  const general = h("textarea", { class: "textarea", rows: 1, placeholder: "Overall notes" });
   const asText = () => [
     `Feedback on ${data.video}`,
-    ...comments.map((c, i) => `${i + 1}. [${c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`),
-    general.value.trim() ? `General: ${general.value.trim()}` : "",
+    ...comments.map((c, i) => `${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`),
   ].filter(Boolean).join("\n");
   const sendBtn = h("button", { class: "btn primary", type: "button" }, "Send feedback");
   sendBtn.addEventListener("click", async () => {
-    if (!comments.length && !general.value.trim() && !confirm("No comments. Send it as approved?")) return;
+    if (!comments.length && !confirm("No comments yet. Send this as approved?")) return;
     sendBtn.disabled = true;
     try {
-      await submit({ video: data.video, project: data.project, duration, comments: comments.map(({ id, ...c }) => c), general: general.value });
+      await submit({ video: data.video, project: data.project, duration, comments: comments.map(({ id, ...c }) => c), general: "" });
       const text = asText();
       localStorage.removeItem(KEY);
       sentScreen("Sent to Claude", comments.length ? `${comments.length} comment${comments.length > 1 ? "s" : ""}. Claude works through them and brings back the next version.` : "Marked as approved.", text);
@@ -200,14 +523,13 @@ try {
       h("div", { class: "fb-main" },
         h("section", { class: "stage" }, player,
           h("div", {},
-            h("div", { class: "controls" }, playBtn, time,
-              h("span", { class: "kbd" }, h("b", {}, "Space"), " play  ", h("b", {}, "C"), " comment  ", h("b", {}, "I"), " ", h("b", {}, "O"), " range  ", h("b", {}, "←"), " ", h("b", {}, "→"), " seek")),
-            timeline)),
+            h("div", { class: "controls" }, playBtn, time, h("div", { class: "ctl-right" }, keysBtn, muteBtn, fullBtn)),
+            tracks)),
         h("aside", { class: "side" },
-          h("div", { class: "side-head" }, h("h2", { class: "type-h3" }, "Comments"), count),
+          h("div", { class: "side-head" }, h("div", { class: "row", style: { gap: ".5rem" } }, sideTitle, count), historyBtn),
           list,
-          h("div", { class: "composer" }, where, input, h("div", { class: "row spread" }, h("span", { class: "kbd" }, h("b", {}, "Enter"), " to add"), addBtn)))),
-      h("footer", { class: "fb-foot" }, general, sendBtn)),
+          h("div", { class: "composer" }, composeBox))),
+      h("footer", { class: "fb-foot" }, h("p", { class: "hint grow" }, "Notes without a time are about the whole video."), sendBtn)),
   );
-  drawRuler(); drawBeats(); drawMarks(); drawList(); updateComposer(); tick();
+  drawAll(); tick();
 } catch (e) { fail(e); }

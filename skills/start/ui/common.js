@@ -37,29 +37,51 @@ export function fmt(t, precise = true) {
   return precise ? `${m}:${s.toFixed(1).padStart(4, "0")}` : `${m}:${String(Math.floor(s)).padStart(2, "0")}`;
 }
 
+/** The portfolio's switch: a circle, one half filled. It turns over, and the other theme opens out from it. */
 export function themeToggle() {
-  const label = () => (document.documentElement.dataset.theme === "paper" ? "Night" : "Paper");
-  const b = h("button", { class: "btn small", type: "button" }, label());
+  const isLight = () => document.documentElement.dataset.theme === "paper";
+  const icon = svg('<circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.5"/><path d="M10 1.75a8.25 8.25 0 0 0 0 16.5z" fill="currentColor"/>');
+  icon.setAttribute("viewBox", "0 0 20 20");
+  const b = h("button", { class: "theme", type: "button" }, icon);
+  const sync = () => { b.setAttribute("aria-label", `Switch to ${isLight() ? "dark" : "light"} mode`); b.classList.toggle("light", isLight()); };
+  sync();
   b.addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "paper" ? "night" : "paper";
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem("studio-theme", next); } catch {}
-    b.textContent = label();
+    const next = isLight() ? "night" : "paper";
+    const apply = () => { document.documentElement.dataset.theme = next; try { localStorage.setItem("studio-theme", next); } catch {} sync(); };
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || !document.startViewTransition) return apply();
+    const r = b.getBoundingClientRect();
+    document.documentElement.style.setProperty("--wipe-x", `${r.left + r.width / 2}px`);
+    document.documentElement.style.setProperty("--wipe-y", `${r.top + r.height / 2}px`);
+    document.startViewTransition(apply);
   });
   return b;
 }
 
 export function bar(left, ...right) {
-  return h("header", { class: "bar" }, h("div", { class: "left" }, left), h("div", { class: "row" }, ...right, themeToggle()));
+  return h("header", { class: "bar" }, h("div", { class: "left" }, left, ...right), themeToggle());
 }
 
 export function toast(msg) {
   let t = $(".toast");
   if (!t) document.body.append((t = h("div", { class: "toast", role: "status" })));
   t.textContent = msg;
+  t.classList.remove("has-action");
   t.classList.add("on");
   clearTimeout(t._h);
   t._h = setTimeout(() => t.classList.remove("on"), 1800);
+}
+
+/** A toast with one action, such as "Comment deleted · Undo". Stays a little longer so there's time to press it. */
+export function toastAction(msg, label, fn, ms = 5000) {
+  let t = $(".toast");
+  if (!t) document.body.append((t = h("div", { class: "toast", role: "status" })));
+  const btn = h("button", { class: "toast-action", type: "button" }, label);
+  btn.addEventListener("click", () => { t.classList.remove("on", "has-action"); fn(); });
+  t.replaceChildren(h("span", {}, msg), btn);
+  t.classList.add("on", "has-action");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove("on", "has-action"), ms);
 }
 
 export function sentScreen(title, line, copyText) {
@@ -67,6 +89,7 @@ export function sentScreen(title, line, copyText) {
   app.replaceChildren(
     h("main", { class: "done" },
       h("div", { class: "stack" },
+        h("div", { class: "tick", "aria-hidden": "true" }, "✓"),
         h("h1", { class: "type-display" }, title),
         h("p", { class: "type-lead" }, line),
         copyText ? h("button", { class: "btn", onclick: async () => { await navigator.clipboard.writeText(copyText); toast("Copied"); } }, "Copy as text") : null,
@@ -77,6 +100,67 @@ export function sentScreen(title, line, copyText) {
 
 export function fail(e) {
   $("#app").replaceChildren(h("main", { class: "error" }, h("p", { class: "type-lead" }, String(e.message || e))));
+}
+
+/** A labelled field. `opt` marks it optional; `hint` is one short line under the label. */
+export function field(label, kids, { opt = false, hint } = {}) {
+  return h("div", { class: "field" },
+    h("label", { class: "field-label" }, label, opt ? h("span", { class: "opt" }, "Optional") : null),
+    hint ? h("p", { class: "hint" }, hint) : null,
+    ...[].concat(kids));
+}
+
+const svg = (d) => {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  el.setAttribute("viewBox", "0 0 16 16"); el.setAttribute("fill", "none"); el.setAttribute("aria-hidden", "true");
+  el.innerHTML = d;
+  return el;
+};
+export const icons = {
+  close: () => svg('<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'),
+  history: () => svg('<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.8v2.6h2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 5v3.2l2 1.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'),
+  back: () => svg('<path d="M10 3.5L5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'),
+  film: () => svg('<rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M5 3v10M11 3v10M2 6.3h3M2 9.7h3M11 6.3h3M11 9.7h3" stroke="currentColor" stroke-width="1.2"/>'),
+  sound: () => svg('<path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z" fill="currentColor"/><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.7a6 6 0 0 1 0 8.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>'),
+  muted: () => svg('<path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z" fill="currentColor"/><path d="M10.5 6l3.5 4M14 6l-3.5 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>'),
+  full: () => svg('<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'),
+  keys: () => svg('<rect x="1.5" y="4" width="13" height="8.5" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M4 7h1M7.5 7h1M11 7h1M5 10h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>'),
+  edit: () => svg('<path d="M10.5 3.5l2 2L6 12H4v-2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>'),
+  trash: () => svg('<path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>'),
+  again: () => svg('<path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'),
+  minus: () => svg('<path d="M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'),
+  plus: () => svg('<path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'),
+  play: () => svg('<path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5z" fill="currentColor"/>'),
+  pause: () => svg('<rect x="3.5" y="2.5" width="3" height="11" rx=".8" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" rx=".8" fill="currentColor"/>'),
+};
+
+/** "+ Add a note": a quiet text button that swaps itself for a text box when pressed. */
+export function addNote(label, box) {
+  box.hidden = true;
+  const btn = h("button", { class: "add", type: "button" }, icons.plus(), label);
+  btn.addEventListener("click", () => { btn.hidden = true; box.hidden = false; box.focus(); });
+  return h("div", { class: "add-note" }, btn, box);
+}
+
+/** Chips where one choice is "Custom", which opens a small text box for any other value. */
+export function chipsCustom(options, { multi = false, value, placeholder = "", customLabel = "Custom" } = {}) {
+  const input = h("input", { class: "input chip-input", placeholder, hidden: true });
+  const base = chips([...options, ["__custom", customLabel]], { multi, value });
+  base.addEventListener("click", () => {
+    const on = multi ? base.get().includes("__custom") : base.get() === "__custom";
+    const was = input.hidden;
+    input.hidden = !on;
+    if (on && was) input.focus();
+  });
+  const wrap = h("div", { class: "chips" }, base, input);
+  wrap.style.alignItems = "center";
+  wrap.get = () => {
+    const v = base.get();
+    const custom = input.value.trim();
+    if (multi) return v.filter((x) => x !== "__custom").concat(v.includes("__custom") && custom ? [custom] : []);
+    return v === "__custom" ? custom : v;
+  };
+  return wrap;
 }
 
 export function chips(options, { multi = false, value = multi ? [] : "" } = {}) {

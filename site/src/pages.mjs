@@ -97,11 +97,12 @@ After every new version. Claude offers it when it shows you a render.
 
 ![The feedback page](images/feedback.webp "Feedback")
 
-- The video with a timeline of thumbnails, and the storyboard's beats underneath.
-- **Click** the timeline to comment on a moment. **Drag** across it to comment on a range.
-- Every comment shows as a marker. Click a timecode to jump back to it; edit or delete any note.
-- Last round's notes sit greyed out underneath, so you can check they were fixed.
-- Keys: Space plays, C comments here, I and O mark a range, arrows seek, Shift and arrows step one frame.
+- **Pause and type.** Pausing puts the cursor in the comment box, already set to that moment. Press Enter and the note is pinned there.
+- **Drag for a stretch.** Drag across the Comments lane to comment on a range, and pull its edges to adjust it. Edges snap to the playhead.
+- **Notes on the whole video.** Press the × on the time tag and the note is about the whole video instead.
+- **Two lanes.** The top lane is the video with a ruler and the script's beats as diamonds; it only moves the playhead. The lane below holds every comment as a numbered block.
+- **Fix as you go.** Select a comment to edit it in place, trim or move its block, or delete it (with Undo). Cmd+Z undoes any change.
+- **Earlier rounds** sit behind the history icon, newest first, so you can check they were fixed and add a note again.
 - **Send feedback** sends every note to Claude in one batch. Sending with no comments means approved.
 
 Your comments are kept if you refresh. If the page can't reach Claude, it copies the notes as text so you can paste them into the chat.
@@ -124,12 +125,35 @@ Your comments are kept if you refresh. If the page can't reach Claude, it copies
 /start
 \`\`\`
 
-## What happens next
+## What happens
 
-1. Claude matches each note to its beat and lists what it will change, one line per note.
-2. It fixes them all in one pass, renders the next version and runs [/review](review.html).
-3. It shows the new version with what changed for each note, and offers the page again.
-4. Once you're happy, [/learn-taste](learn-taste.html) turns the notes into rules, so you don't give the same one twice.
+**1. You fill in a short brief.** What it is, which brand, the format and the length, any custom size included. Pick up an earlier project from the same page.
+
+![The brief page](images/start.webp "Brief")
+
+**2. You check the brand.** Claude reads your website, PDF or brand guideline and shows what it found: colours, type, logo, patterns and voice. Correct anything in place, then approve it.
+
+![The brand board](images/brand.webp "Brand board")
+
+**3. You approve the script.** Claude offers three story directions. Once you pick one, every on-screen line and every voice line comes back to you. Edit any of them directly.
+
+![The script page](images/script.webp "Script")
+
+**4. Claude builds it.** Music, motion, sound and every format. Each render is checked frame by frame before you see it.
+
+**5. You give notes on the timeline.** Pause where something's off and type, or drag across a stretch. Send it all at once. The next version comes back with every note fixed.
+
+![The feedback page](images/feedback.webp "Feedback")
+
+## It starts with my taste
+
+Out of the box it works the way I make launch films: short and punchy, few words on screen, flat brand colours, soft UI sounds and music whose ending lands on the end card. That's months of my own notes, written down as rules.
+
+Every note you give replaces my rules with yours, one at a time. After a few videos it's your taste, not mine. See [Teach Claude your taste](teach-your-taste.html).
+
+## Going deeper
+
+Every step is also a skill you can run on its own, like [/brand](brand.html) for a new brand kit or [/feedback](feedback.html) on any video. The [examples](launch-video.html) show common jobs end to end.
 `,
   },
   index: {

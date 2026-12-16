@@ -52,6 +52,15 @@ guideline and the website disagree, the guideline wins; list the difference for 
 **Figma file**
 Read its variables and text styles with the Figma tools (colours, type, radii), and export the logo.
 
+**No source at all (just an idea)**
+Ask once, in one line, for anything they already have: a logo, a website, a screenshot, a few words on the feel.
+If there's nothing, propose a starter kit from the idea and the taste file instead of stopping:
+- 4-6 flat colours with roles (a background, an ink, one accent; gradients off), one or two Google Fonts
+  (headline and body) that fit the feel, a short voice line and 2-3 sample lines in that voice.
+- Logo: a plain wordmark of the name set in the headline font. Never invent a symbol or mark.
+- Set `"proposed": true` and `"status": "draft"`. The brand page then says it's a proposal, and the user can
+  change colours, swap fonts in a note, or drop in a real logo with "Add files".
+
 **Only a logo or a few screenshots**
 Sample colours from the images, name the closest open fonts, and mark the brand `draft` until the user confirms.
 
@@ -94,6 +103,9 @@ In a terminal-only setup, show a compact summary instead (colour names + hex, fo
 gradients yes/no, 3 voice lines) and ask the same question.
 
 When the answer comes back:
+- **Files the user added** (logos, fonts, guidelines) land in `brands/<slug>/assets/` and are listed in the answer.
+  Look at each one, add it to `brand.json` (logos, fonts) and `BRAND.md`, and read any guideline PDF the same way
+  as in step 1.
 - **Approved**: apply any inline edits, set `"status": "approved"`, update `BRAND.md`, and move on.
 - **Changes**: fix what they said (look again at the source if they say something is wrong), then show the
   page again. Don't start the storyboard on a draft brand unless the user says to.

@@ -148,14 +148,16 @@ async function pageData() {
   const projectDir = PROJECT_ARG ? abs(PROJECT_ARG) : exists(abs(`Projects/${slug}`)) ? abs(`Projects/${slug}`) : null;
   const meta = await makeThumbs(video);
   const script = projectDir ? readJson(path.join(projectDir, "script.json")) : null;
-  // Earlier rounds on other versions, so the reviewer can see what they asked for last time.
-  let previous = null;
+  // Every earlier round of notes for this project, newest first, so the reviewer can check what they asked for.
+  const history = [];
   const fbDir = projectDir ? path.join(projectDir, "feedback") : null;
   if (fbDir && exists(fbDir)) {
-    const last = fs.readdirSync(fbDir).filter((f) => f.endsWith(".json")).sort().pop();
-    if (last) previous = readJson(path.join(fbDir, last));
+    for (const f of fs.readdirSync(fbDir).filter((f) => f.endsWith(".json")).sort().reverse()) {
+      const r = readJson(path.join(fbDir, f));
+      if (r?.comments?.length || r?.general) history.push({ video: r.video || "", at: r.at || f.match(/(\d{8}-\d{6})/)?.[1] || "", comments: r.comments || [], general: r.general || "" });
+    }
   }
-  return { video: rel(video), name: path.basename(video), slug, project: projectDir ? rel(projectDir) : null, ...meta, beats: script?.beats || [], previous };
+  return { video: rel(video), name: path.basename(video), slug, project: projectDir ? rel(projectDir) : null, ...meta, beats: script?.beats || [], history };
 }
 
 /* ------------------------------------------------------------ answers */
@@ -172,12 +174,16 @@ function summarise(kind, body) {
     L.push(`# ${kind === "brand" ? "Brand" : "Script"} review: ${body.decision === "approve" ? "APPROVED" : "CHANGES REQUESTED"}`, "");
     for (const e of body.edits || []) L.push(`- Edit ${e.where}: "${e.from}" -> "${e.to}"`);
     for (const [k, v] of Object.entries(body.notes || {})) if (v?.trim()) L.push(`- Note on ${k}: ${v.trim()}`);
+    for (const r of body.removedItems || []) L.push(`- Remove ${r}`);
+    for (const c of body.removedColors || []) L.push(`- Remove colour ${c.name} ${c.hex} from brand.json and BRAND.md`);
+    for (const c of body.addedColors || []) L.push(`- New colour ${c.name || "(no name)"} ${c.hex}${c.role ? ` for ${c.role}` : ""}: add it to brand.json and BRAND.md`);
+    for (const u of body.uploads || []) L.push(`- Uploaded ${u.file}${u.label ? ` (${u.label})` : ""}: add it to brand.json and BRAND.md`);
     if (body.general?.trim()) L.push("", `General: ${body.general.trim()}`);
     return L.join("\n");
   }
   L.push(`# Feedback on ${body.video}`, "");
-  const cs = [...(body.comments || [])].sort((a, b) => a.t - b.t);
-  cs.forEach((c, i) => L.push(`${i + 1}. [${c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`));
+  const cs = [...(body.comments || [])].sort((a, b) => (a.t ?? -1) - (b.t ?? -1));
+  cs.forEach((c, i) => L.push(`${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`));
   if (body.general?.trim()) L.push("", `General: ${body.general.trim()}`);
   if (!cs.length && !body.general?.trim()) L.push("No comments: approved as is.");
   return L.join("\n");
@@ -219,10 +225,10 @@ function sendFile(req, res, file) {
   if (range) {
     const start = range[1] ? Number(range[1]) : 0;
     const end = range[2] ? Number(range[2]) : stat.size - 1;
-    res.writeHead(206, { "Content-Type": type, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Accept-Ranges": "bytes", "Content-Length": end - start + 1 });
+    res.writeHead(206, { "Cache-Control": "no-store", "Content-Type": type, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Accept-Ranges": "bytes", "Content-Length": end - start + 1 });
     fs.createReadStream(file, { start, end }).pipe(res);
   } else {
-    res.writeHead(200, { "Content-Type": type, "Content-Length": stat.size, "Accept-Ranges": "bytes" });
+    res.writeHead(200, { "Cache-Control": "no-store", "Content-Type": type, "Content-Length": stat.size, "Accept-Ranges": "bytes" });
     fs.createReadStream(file).pipe(res);
   }
 }
@@ -252,7 +258,7 @@ dataPromise.catch((e) => { console.error(String(e.message || e)); process.exit(1
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://x");
-    if (url.pathname === "/") { res.writeHead(200, { "Content-Type": TYPES[".html"] }); return res.end(html()); }
+    if (url.pathname === "/") { res.writeHead(200, { "Cache-Control": "no-store", "Content-Type": TYPES[".html"] }); return res.end(html()); }
     if (url.pathname === "/data") { res.writeHead(200, { "Content-Type": TYPES[".json"] }); return res.end(JSON.stringify({ mode: MODE, ...(await dataPromise) })); }
     if (url.pathname.startsWith("/ui/")) {
       const f = path.join(HERE, path.basename(url.pathname));
@@ -269,6 +275,21 @@ const server = http.createServer(async (req, res) => {
       const inside = (p) => p === ROOT || p.startsWith(ROOT + path.sep);
       if ((inside(f) || inside(real)) && exists(f) && fs.statSync(f).isFile()) return sendFile(req, res, f);
       res.writeHead(404); return res.end("not found");
+    }
+    if (url.pathname === "/api/upload" && req.method === "POST" && MODE === "brand") {
+      // A logo, font or other brand file dropped on the brand page. Saved in the brand's assets/ folder.
+      const OK = /\.(svg|png|jpe?g|webp|gif|pdf|ai|eps|woff2?|ttf|otf|mp4|mov)$/i;
+      const name = path.basename(url.searchParams.get("name") || "").replace(/[^\w.\- ]+/g, "").trim();
+      if (!name || !OK.test(name)) { res.writeHead(400); return res.end("That file type isn't supported here."); }
+      const chunks = []; let size = 0;
+      for await (const c of req) { size += c.length; if (size > 80 * 1024 * 1024) { res.writeHead(413); return res.end("Files up to 80 MB."); } chunks.push(c); }
+      const dir = path.join(abs(TARGET), "assets");
+      await fsp.mkdir(dir, { recursive: true });
+      let file = path.join(dir, name);
+      for (let n = 2; exists(file); n++) file = path.join(dir, name.replace(/(\.[^.]+)$/, `-${n}$1`));
+      await fsp.writeFile(file, Buffer.concat(chunks));
+      res.writeHead(200, { "Content-Type": TYPES[".json"] });
+      return res.end(JSON.stringify({ ok: true, file: path.relative(abs(TARGET), file) }));
     }
     if (url.pathname === "/api/submit" && req.method === "POST") {
       let raw = "";

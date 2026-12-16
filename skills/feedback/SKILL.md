@@ -17,12 +17,20 @@ node <skills>/start/ui/studio.mjs feedback Output/<file>.mp4 --project Projects/
 ```
 (`<skills>` is the folder holding the studio skills; the page lives in the `/start` skill.) It opens the
 browser; with the desktop app use `--no-open` and open the printed URL in the browser pane. Then tell the user
-in one line: click the timeline for a moment, drag for a range, press Send feedback when done.
+in one line: pause where something's wrong and type, or drag across the Comments lane for a stretch, then press
+Send feedback.
 
-What the page has: the player, a timeline with thumbnails, the storyboard's beats under it (from
-`script.json`), markers for every comment, the comment list (click a timecode to jump, edit, delete), last round's
-notes greyed out for reference, an overall notes box, and keys (Space play, C comment, I/O range, arrows seek,
-Shift+arrows one frame). Comments survive a refresh until they are sent.
+What the page has:
+- A player with play/pause, mute and full screen, and the keyboard shortcuts behind a key icon.
+- Two lanes. **Video** (frames, a ruler with a tick per second, the script's beats as diamonds) only moves the
+  playhead. **Comments** holds every note as a numbered block; overlapping notes share its height in rows.
+- The comment box always floats at the bottom of the list. Its time tag follows the playhead; a drag on the
+  Comments lane makes it a range (with edges you can pull, snapping to the playhead); its × makes it a note on
+  the whole video. Pausing puts the cursor in the box.
+- Notes can be selected, edited in place, trimmed or moved on the lane, and deleted (bin, or the Delete key) with
+  an Undo toast. Cmd/Ctrl+Z undoes any change.
+- Earlier rounds sit behind the history icon in the Comments header, newest first, each note with "Add again".
+- Comments survive a refresh until they are sent. Notes without a time are about the whole video (`"t": null`).
 
 If the page can't open (remote machine, no browser) or the user would rather type: ask for notes as
 `0:07 caption too low` / `0:18-0:23 too slow` lines in chat and treat them the same way. If the Send button fails,

@@ -57,7 +57,8 @@ Show where they are as a short numbered list the first time (Brief, Brand, Story
 Build, Review, Your feedback), then just do it.
 
 1. **Brief.** Run the `start` page. It asks what the video is, the brand, type, format, length, sound, footage and
-   references, and lists earlier projects to continue. It saves `Projects/<slug>/brief.json`. If the user already
+   references (format and length take custom values; sound defaults to on-screen text, since a voiceover
+   needs a voice tool such as the ElevenLabs connector), and lists earlier projects to continue. It saves `Projects/<slug>/brief.json`. If the user already
    said most of this in chat, skip the page and confirm the gaps in one message.
 2. **Brand.** An approved brand kit (`brands/<brand>/brand.json` with `"status": "approved"`, or a `BRAND.md` the
    user has used before) means skip ahead. Otherwise run `/brand` with the website, PDF or guideline from the brief.
