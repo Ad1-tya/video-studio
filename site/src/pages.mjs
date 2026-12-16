@@ -120,6 +120,24 @@ Your comments are kept if you refresh. If the page can't reach Claude, it copies
     body: `
 ## Start here
 
+\`\`\`text
+/start
+\`\`\`
+
+## What happens next
+
+1. Claude matches each note to its beat and lists what it will change, one line per note.
+2. It fixes them all in one pass, renders the next version and runs [/review](review.html).
+3. It shows the new version with what changed for each note, and offers the page again.
+4. Once you're happy, [/learn-taste](learn-taste.html) turns the notes into rules, so you don't give the same one twice.
+`,
+  },
+  index: {
+    title: "Overview",
+    lead: "Claude Code skills that turn a website or an idea into a finished video, and learn what you like as you go.",
+    body: `
+## Start here
+
 You only need one command. Install the skills, open Claude Code in any folder and type:
 
 \`\`\`text

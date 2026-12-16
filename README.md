@@ -1,5 +1,7 @@
 # video-studio
 
+**Docs and walkthrough: [designbyhalf.com/lab/video-studio](https://designbyhalf.com/lab/video-studio)**
+
 A ready-to-use video studio for Claude Code. Clone it, run one setup script, and type `/start` in Claude Code
 (terminal, desktop app or VS Code), or just say what video you want. Claude walks you through it step by step and
 takes a website or an idea all the way to finished, checked video files for Reels, TikTok, YouTube or your site.
