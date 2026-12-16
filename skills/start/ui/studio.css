@@ -685,3 +685,7 @@ body:not(:has(.actions, .fb-foot)) .toast { bottom: 1.25rem; }
 .toast-close:hover { opacity: 0.9; background: rgb(127 127 127 / 0.15); }
 .toast-close svg { width: 0.625rem; height: 0.625rem; }
 @media (max-width: 40rem) { .toast, body:not(:has(.actions, .fb-foot)) .toast { left: 1rem; right: 1rem; top: auto; bottom: 9rem; translate: 0 14px; } .toast.on { translate: 0 0; } }
+/* The × back in line with the message, centred at the toast's right end. */
+.toast { padding: 0.75rem 2.5rem 0.75rem 1rem; }
+.toast-close { top: 50%; right: 0.5rem; translate: 0 -50%; width: 1.5rem; height: 1.5rem; }
+.toast-close svg { width: 0.75rem; height: 0.75rem; }
