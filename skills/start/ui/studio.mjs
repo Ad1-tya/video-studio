@@ -91,7 +91,8 @@ function listBrands() {
     if (dirName === "Brand") add(d);
     else for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory() || e.isSymbolicLink()) add(path.join(d, e.name));
   }
-  return out.filter((b) => b.slug !== "example");
+  const seen = new Set();
+  return out.filter((b) => b.slug !== "example" && !seen.has(b.name) && seen.add(b.name));
 }
 
 function listProjects() {
