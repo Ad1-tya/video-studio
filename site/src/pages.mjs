@@ -219,6 +219,7 @@ At the start of every video. Give it a website, an idea or a folder of footage.
 3. Runs a **copy pass**: one idea per line, the viewer's words, nothing the picture already says.
 4. Offers **three directions**, each with a hook, structure, tone, why it works and the risk.
 5. You pick one, or mix them. It writes a **beat sheet** with timings, on-screen text, voice, sound and the bridge into the next beat.
+6. It hands back the **final brand and script** to approve. A page shows the brand's colours and fonts and every beat's on-screen text and voice: edit any line in place, leave a note on a beat, then approve. Nothing is built until you do. Prefer the terminal? It posts the script as a numbered list instead.
 
 ## Options
 
@@ -231,7 +232,7 @@ At the start of every video. Give it a website, an idea or a folder of footage.
 
 ## What you get
 
-\`Projects/<slug>/storyboard.md\`, ready for [/music](music.html) and [/make-video](make-video.html).
+\`Projects/<slug>/storyboard.md\` and \`script.json\` (the exact approved copy), ready for [/music](music.html) and [/make-video](make-video.html).
 `,
   },
 
@@ -308,7 +309,9 @@ When the storyboard is picked and the music fits.
 
 ## What you get
 
-\`Output/<project>-<ratio>-v<N>.mp4\`. The version number goes up on every change and nothing is overwritten. Next, [/review](review.html) runs before you see it.
+\`Output/<project>-<ratio>-v<N>.mp4\`. The version number goes up on every change and nothing is overwritten. Next, [/review](review.html) runs before you see it, then [/feedback](feedback.html) opens it for your notes.
+
+It won't start without a script you approved in [/storyboard](storyboard.html), and it only uses the approved brand: its colours, fonts and shapes, with flat colour unless the brand uses gradients.
 `,
   },
 
