@@ -19,7 +19,7 @@ claude                      # or open the folder in VS Code with the Claude Code
 Just want the skills in an existing project?
 
 ```bash
-npx skills@latest add Ad1-tya/video-studio
+npx skills@latest add designbyhalf/video-studio
 ```
 
 Then type `/start`. It checks for ffmpeg, whisper.cpp, Node, Python and yt-dlp first and offers to install whatever

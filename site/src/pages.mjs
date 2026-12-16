@@ -1,6 +1,6 @@
 // Every page of the docs site. Body is lightweight markdown, rendered by build.mjs.
 // Step blocks:  ::: step 01 /storyboard | Heading   ...markdown...   :::
-export const REPO = "Ad1-tya/video-studio";
+export const REPO = "designbyhalf/video-studio";
 export const INSTALL = `npx skills@latest add ${REPO}`;
 
 export const nav = [
