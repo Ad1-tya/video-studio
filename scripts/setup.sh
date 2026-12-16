@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup. macOS with Homebrew is the tested path; on Linux install the same tools with your package manager.
+# Setup. Safe to run again: anything already installed or downloaded is skipped. macOS with Homebrew is the tested path; on Linux install the same tools with your package manager.
 #   ./scripts/setup.sh            core tools + English whisper model + Remotion starter
 #   ./scripts/setup.sh --full     also the multilingual whisper model (~550 MB) and community motion skills
 set -euo pipefail
@@ -7,28 +7,19 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
 FULL=0; [ "${1:-}" = "--full" ] && FULL=1
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
-if [ "$(uname)" = "Darwin" ]; then
-  command -v brew >/dev/null || { echo "Install Homebrew first: https://brew.sh"; exit 1; }
-  say "Installing tools with Homebrew"
-  brew install ffmpeg-full whisper-cpp node@22 python@3.12 yt-dlp || brew install ffmpeg whisper-cpp node@22 python@3.12 yt-dlp
-else
-  say "Not macOS: install these yourself, then re-run with SKIP_TOOLS=1"
-  echo "  ffmpeg (with libass, freetype), whisper.cpp (whisper-cli), node >= 22.19, python >= 3.10, yt-dlp"
-  [ "${SKIP_TOOLS:-0}" = "1" ] || exit 1
-fi
+# Tools: installs only what's missing (the same check /start runs for people who installed just the skills).
+say "Checking tools (anything already installed is skipped)"
+bash "$ROOT/skills/start/tools.sh" install || { [ "${SKIP_TOOLS:-0}" = "1" ] || exit 1; }
 
 . "$ROOT/scripts/env.sh"
 
-say "Downloading whisper models into Tools/whisper-models"
-mkdir -p Tools/whisper-models
-HF=https://huggingface.co/ggerganov/whisper.cpp/resolve/main
-[ -f "$WHISPER_MODEL" ] || curl -L --fail -o "$WHISPER_MODEL" "$HF/ggml-base.en.bin"
 if [ $FULL = 1 ] && [ ! -f "$WHISPER_MODEL_MULTI" ]; then
-  curl -L --fail -o "$WHISPER_MODEL_MULTI" "$HF/ggml-large-v3-turbo-q5_0.bin"
+  say "Downloading the multilingual whisper model"
+  curl -L --fail -o "$WHISPER_MODEL_MULTI" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
 fi
 
 say "Installing the Remotion starter's node modules"
-( cd templates/remotion-starter && npm install --no-fund --no-audit )
+[ -d templates/remotion-starter/node_modules ] || ( cd templates/remotion-starter && npm install --no-fund --no-audit )
 
 if [ $FULL = 1 ]; then
   say "Installing community motion skills (iart-ai) into .claude/skills"

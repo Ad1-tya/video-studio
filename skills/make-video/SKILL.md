@@ -13,6 +13,8 @@ Never start without a storyboard the user has picked and a script they approved 
 - `STUDIO.md` / `CLAUDE.md`: folder layout, tool paths, environment setup (for example a `source env.sh` line that
   must run before every shell command), delivery defaults, known gotchas. Follow them exactly.
 - `/taste` in **load** mode, and the brand kit if any.
+- Tools: if ffmpeg, whisper.cpp or Node is missing, run `bash <skills>/start/tools.sh check` and offer
+  `tools.sh install` (ask first). Source the env file it prints before every shell command.
 - The beat sheet, the music beat map from `/music`, the style brief from `/inspo`.
 
 ## 1. Inputs

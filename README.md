@@ -22,6 +22,10 @@ Just want the skills in an existing project?
 npx skills@latest add Ad1-tya/video-studio
 ```
 
+Then type `/start`. It checks for ffmpeg, whisper.cpp, Node, Python and yt-dlp first and offers to install whatever
+is missing (Homebrew on macOS), so the skills alone end up just as capable as the full studio. Running
+`./scripts/setup.sh` again is safe too: anything already installed is skipped.
+
 Then in Claude Code:
 
 ```

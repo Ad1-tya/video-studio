@@ -31,6 +31,26 @@ How to run one:
 4. If the user prefers the terminal, or says `--terminal`, or the page can't open (remote machine, no browser):
    ask the same questions in chat instead. Never block on the page.
 
+## 0. Tools first
+People often install only the skills (`npx skills add`), with nothing else on their machine. Without ffmpeg,
+whisper.cpp and Node the planning steps work but nothing can be cut, transcribed or rendered, so check before the
+brief, every time a new project starts:
+
+```bash
+bash <this skill>/tools.sh check
+```
+
+- **All set:** say nothing about it and go on.
+- **Something missing:** say in one line what is missing and what it's for, and ask once: "Install them now?"
+  (installing software needs their yes). On yes run `bash <this skill>/tools.sh install` (in the background if it
+  takes long). It installs only what's missing with Homebrew, downloads the English whisper model, and writes the
+  env file. No Homebrew: send them to https://brew.sh first (it needs their password), then install.
+  On Linux it prints the package-manager commands to run.
+- They'd rather not install: carry on with brief, brand and script, and say the build needs the tools.
+
+Before every later shell command, source the env file the check prints (`scripts/env.sh` in the full studio,
+`~/.video-studio/env.sh` with the skills alone), so the right ffmpeg, Node and whisper model are used.
+
 ## The flow
 
 Show where they are as a short numbered list the first time (Brief, Brand, Story and script, Music and look,
