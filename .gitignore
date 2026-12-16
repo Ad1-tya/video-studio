@@ -1,0 +1,24 @@
+# Your media stays local
+Assets/*
+!Assets/.gitkeep
+Output/*
+!Output/.gitkeep
+!Output/_tests/
+Output/_tests/*
+!Output/_tests/.gitkeep
+Projects/*/
+!Projects/.gitkeep
+
+# Your own taste stays on your machine; only the starter and template are shared
+taste/*
+!taste/starter.md
+!taste/TEMPLATE.md
+
+# Tools and caches
+Tools/
+node_modules/
+*.nosync/
+.DS_Store
+*.zip
+scripts/env.local.sh
+.claude/settings.local.json

@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>video-studio docs</title>
+<meta name="claude:search" content="Documentation site for video-studio, a set of Claude Code skills for making short videos: storyboard, inspiration, music, build, review and a taste file that learns from feedback. A sidebar of skills and step-by-step workflow pages with copyable prompts, in a clean docs layout with an editing-timeline illustration. Similar to a developer docs site or skills handbook.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>/* VOICE everyday docs: calm, exact, a working handbook
+   IDEA an editing timeline: skills are clips on tracks, the playhead moves through them
+   PICTURE overview: the flow drawn as a 3-track timeline; workflows: a strip of numbered clips
+   COLOUR white / near-black ground, slate-tape yellow for clips, record red for the playhead
+   TYPE Inter Tight display + Inter text + JetBrains Mono for prompts
+   LAYOUT sidebar | 680px column | on-this-page; phone: top bar + slide-in sidebar, one column */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e0f);--ink:light-dark(#141414,#ededed);--mut:light-dark(#62625e,#9b9b96);--line:light-dark(#e8e8e4,#26262a);--soft:light-dark(#f6f6f3,#17171a);--tape:light-dark(#ffd23f,#e6b800);--tapeink:#1a1600;--rec:light-dark(#e5372b,#ff5a4e);--codebg:light-dark(#f6f6f3,#151518)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+code{font:500 .86em/1.4 "JetBrains Mono",ui-monospace,monospace;background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:.08em .35em;overflow-wrap:anywhere}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:56px;padding:0 max(16px,2vw);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font:700 17px/1 "Inter Tight",Inter,sans-serif;text-decoration:none;letter-spacing:-.01em}
+.brand svg{width:24px;height:24px}
+.brand rect{fill:var(--tape)}
+.brand path{fill:var(--tapeink)}
+.gh{margin-left:auto;font-size:14px;font-weight:500;text-decoration:none;padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+.gh:hover{background:var(--soft)}
+.menu{display:none;font:500 14px Inter,sans-serif;color:var(--ink);background:none;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr) 200px;max-width:1240px;margin:0 auto}
+.side{position:sticky;top:56px;align-self:start;height:calc(100vh - 56px);overflow:auto;padding:24px 16px 40px max(16px,2vw);border-right:1px solid var(--line)}
+.side .g{margin:22px 0 6px;font-size:13px;font-weight:600;color:var(--mut)}
+.side .g:first-child{margin-top:0}
+.side a{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;margin:1px 0;border-radius:7px;font-size:14.5px;text-decoration:none}
+.side a code{font-size:11.5px;color:var(--mut);background:none;border:0;padding:0}
+.side a:hover{background:var(--soft)}
+.side a[aria-current]{background:var(--soft);font-weight:600;box-shadow:inset 3px 0 0 var(--rec)}
+main{padding:40px clamp(16px,4vw,56px) 80px}
+article{max-width:680px}
+.ph{position:relative}
+.crumb{margin:0 0 6px;font-size:14px;color:var(--mut);font-weight:500}
+h1{font:700 clamp(32px,4.4vw,44px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.025em;margin:0 0 12px;text-wrap:balance;padding-right:110px}
+.lead{font-size:18px;color:var(--mut);margin:0 0 24px;text-wrap:pretty}
+.copypage{position:absolute;top:24px;right:0;font:500 13px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:36px;cursor:pointer}
+.copypage:hover,.copy:hover{background:var(--soft)}
+h2{font:650 22px/1.25 "Inter Tight",Inter,sans-serif;letter-spacing:-.015em;margin:40px 0 10px}
+h3{font:650 18px/1.3 "Inter Tight",Inter,sans-serif;margin:0 0 6px}
+p,li{text-wrap:pretty}
+ul,ol{padding-left:1.3em}
+li{margin:4px 0}
+.code{position:relative;margin:14px 0}
+pre{margin:0;overflow-x:auto;background:var(--codebg);border:1px solid var(--line);border-radius:10px;padding:14px 76px 14px 16px}
+pre code{background:none;border:0;padding:0;font-size:13.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;font-variant-ligatures:none}
+.copy{position:absolute;top:8px;right:8px;font:500 12.5px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}
+.copy.ok,.copypage.ok{border-color:var(--rec);color:var(--rec)}
+.install{margin:0 0 8px}
+.install pre{background:var(--ink);border-color:var(--ink)}
+.install pre code{color:var(--bg)}
+.install .copy{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 30%,transparent)}
+.scroll{overflow-x:auto;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{text-align:left;font-weight:600;border-bottom:1px solid var(--ink);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--line);padding:9px 10px 9px 0;vertical-align:top}
+td:first-child{white-space:nowrap}
+:focus-visible{outline:2px solid var(--rec);outline-offset:2px}
+/* timeline picture */
+.tl{margin:8px 0 32px;padding:18px 18px 14px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.tlin{position:relative}
+.tc{position:relative;height:22px;margin-left:72px;border-bottom:1px solid var(--line);font:500 11px "JetBrains Mono",monospace;color:var(--mut)}
+.tc span{position:absolute;transform:translateX(-50%);top:0}
+.tc span:first-child{transform:none}
+.tc span:last-child{transform:translateX(-100%)}
+.row{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;height:52px;border-bottom:1px dashed var(--line)}
+.row b{font-size:13px;font-weight:600;color:var(--mut)}
+.lane{position:relative;height:38px}
+.c{position:absolute;top:0;height:38px;border-radius:7px;display:flex;align-items:center;padding:0 10px;text-decoration:none;font:600 13px "JetBrains Mono",monospace;overflow:hidden;white-space:nowrap;transition:transform .2s}
+.c:hover{transform:translateY(-2px)}
+.c span{overflow:hidden;text-overflow:ellipsis}
+.story,.look,.build,.check{background:var(--tape);color:var(--tapeink);box-shadow:inset 0 -3px 0 rgba(0,0,0,.14)}
+.build{background:color-mix(in srgb,var(--tape) 78%,#ff9f1c)}
+.sound{background:var(--ink);color:var(--bg);background-image:repeating-linear-gradient(90deg,transparent 0 3px,color-mix(in srgb,var(--bg) 22%,transparent) 3px 4px)}
+.sound span{background:var(--ink);padding:2px 4px;border-radius:4px}
+.taste{background:transparent;border:1.5px solid var(--rec);color:var(--rec)}
+.ph2{position:absolute;top:0;bottom:0;left:72px;width:2px;background:var(--rec);animation:play 9s linear infinite}
+.ph2::before{content:"";position:absolute;top:-2px;left:-5px;border:6px solid transparent;border-top:8px solid var(--rec)}
+@keyframes play{from{transform:translateX(0)}to{transform:translateX(calc(var(--w,520px)))}}
+.tl figcaption{margin-top:10px;font-size:13.5px;color:var(--mut)}
+/* workflow strip */
+.strip{margin:0 0 28px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--soft);position:relative}
+.ruler{height:8px;margin-bottom:8px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 24px)}
+.track{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+.tclip{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:7px;background:var(--tape);color:var(--tapeink);text-decoration:none;font:600 13px "JetBrains Mono",monospace;box-shadow:inset 0 -3px 0 rgba(0,0,0,.14);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tclip span{font:600 11px Inter,sans-serif;opacity:.7}
+.tclip.on{outline:2px solid var(--rec);outline-offset:2px}
+/* steps */
+.steps{list-style:none;padding:0;margin:8px 0 0}
+.step{display:grid;grid-template-columns:96px minmax(0,1fr);gap:20px;padding:22px 0;border-top:1px solid var(--line)}
+.clip{display:flex;flex-direction:column;gap:6px}
+.n{font:700 30px/1 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em}
+.sk{font:500 13px "JetBrains Mono",monospace;color:var(--mut);text-decoration:none}
+.sk:hover{color:var(--rec)}
+.sb>p:last-child{margin-bottom:0}
+.pn{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:56px}
+.pn a{display:flex;flex-direction:column;padding:14px 16px;border:1px solid var(--line);border-radius:10px;text-decoration:none;font-weight:600}
+.pn a:hover{border-color:var(--ink)}
+.pn small{font-size:12.5px;font-weight:500;color:var(--mut)}
+.pn .nx{text-align:right;grid-column:2}
+.toc{position:sticky;top:56px;align-self:start;padding:40px 16px 0 8px;font-size:13.5px}
+.toc p{margin:0 0 8px;font-weight:600}
+.toc a{display:block;padding:4px 0;color:var(--mut);text-decoration:none}
+.toc a:hover{color:var(--ink)}
+@media(max-width:1100px){.wrap{grid-template-columns:240px minmax(0,1fr)}.toc{display:none}}
+@media(max-width:820px){
+.wrap{grid-template-columns:minmax(0,1fr)}
+.menu{display:block}
+.side{position:fixed;top:56px;left:0;bottom:0;width:min(300px,86vw);height:auto;z-index:15;background:var(--bg);transform:translateX(-102%);transition:transform .25s;box-shadow:0 0 0 100vmax transparent}
+body.nav .side{transform:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}
+main{padding-top:28px}
+}
+@media(max-width:600px){
+h1{padding-right:0}
+.copypage{position:static;margin:-8px 0 20px}
+.step{grid-template-columns:minmax(0,1fr);gap:8px}
+.clip{flex-direction:row;align-items:baseline;gap:10px}
+.tl{padding:14px 0 12px}
+.tlin{overflow-x:auto;padding:0 14px}
+.tlin>*{min-width:560px}
+.ph2{display:none}
+.tl figcaption{padding:0 14px}
+.track{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(9em,1fr))}
+.pn{grid-template-columns:1fr}.pn .nx{grid-column:1}
+.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0;white-space:normal}.stack td:first-child{font-weight:600}
+}
+@media(prefers-reduced-motion:reduce){.ph2{animation:none;opacity:0}.c,.side{transition:none}}
+</style></head><body>
+<header class="top"><button class="menu" type="button" aria-label="Open navigation" aria-expanded="false">Menu</button><a class="brand" href="#index"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9.2v5.6l5-2.8z"/></svg>video-studio</a>
+<a class="gh" href="https://github.com/Ad1-tya/video-studio" target="_blank" rel="noopener">GitHub</a></header>
+<div class="wrap"><aside class="side" id="side"><p class="g">Get started</p><a href="#index" data-id="index">Overview</a><a href="#setup" data-id="setup">Setup</a><p class="g">Before you build</p><a href="#storyboard" data-id="storyboard">Storyboard <code>/storyboard</code></a><a href="#inspo" data-id="inspo">Inspiration <code>/inspo</code></a><a href="#music" data-id="music">Music <code>/music</code></a><p class="g">Building the video</p><a href="#make-video" data-id="make-video">Make Video <code>/make-video</code></a><p class="g">Reviewing</p><a href="#review" data-id="review">Review <code>/review</code></a><a href="#taste" data-id="taste">Taste <code>/taste</code></a><p class="g">Your taste</p><a href="#learn-taste" data-id="learn-taste">Learn Taste <code>/learn-taste</code></a><p class="g">Workflows</p><a href="#launch-video" data-id="launch-video">Launch video from a website</a><a href="#footage-to-reel" data-id="footage-to-reel">Edit raw footage into a reel</a><a href="#every-format" data-id="every-format">One video into every format</a><a href="#teach-your-taste" data-id="teach-your-taste">Teach Claude your taste</a></aside>
+<main id="main"><article id="p-index" data-id="index" hidden>
+<header class="ph"><p class="crumb">Get started</p><h1>Overview</h1><p class="lead">A set of Claude Code skills that take a website or an idea to a finished, checked video, and learn your taste as you go.</p>
+<button class="copypage" type="button" data-page="index">Copy page</button></header>
+<figure class="tl" aria-label="The video-studio flow drawn as an editing timeline"><div class="tlin">
+<div class="tc"><span style="left:0%">0:00</span><span style="left:16.666666666666664%">0:05</span><span style="left:33.33333333333333%">0:10</span><span style="left:50%">0:15</span><span style="left:66.66666666666666%">0:20</span><span style="left:83.33333333333334%">0:25</span><span style="left:100%">0:30</span></div>
+<div class="row"><b>Picture</b><div class="lane"><a class="c story" href="#storyboard" style="left:0%;width:22%"><span>/storyboard</span></a><a class="c look" href="#inspo" style="left:22%;width:20%"><span>/inspo</span></a><a class="c build" href="#make-video" style="left:42%;width:30%"><span>/make-video</span></a><a class="c check" href="#review" style="left:72%;width:18%"><span>/review</span></a></div></div><div class="row"><b>Sound</b><div class="lane"><a class="c sound" href="#music" style="left:22%;width:20%"><span>/music</span></a></div></div><div class="row"><b>Taste</b><div class="lane"><a class="c taste" href="#taste" style="left:2%;width:17%"><span>/taste</span></a><a class="c taste" href="#learn-taste" style="left:73%;width:26%"><span>/learn-taste</span></a></div></div>
+<div class="ph2" aria-hidden="true"></div></div>
+<figcaption>Read left to right. Your feedback at the end becomes the taste the next video starts with.</figcaption></figure>
+<p>Most people who try to make videos with AI skip the boring parts: the story, the music licence, the check before it ships. The result looks like every other AI video.</p><p>video-studio is the boring parts, written down. Seven skills that follow the same order a good editor does, plus a taste file that remembers what you liked and what you didn't.</p><h2 id="the-skills">The skills</h2><div class="scroll"><table class="stack"><thead><tr><th>Skill</th><th>What it does</th></tr></thead><tbody><tr><td data-l="Skill"><a href="#storyboard">/storyboard</a></td><td data-l="What it does">Website or idea in, three story directions out. You pick one, it writes a timed beat sheet</td></tr><tr><td data-l="Skill"><a href="#inspo">/inspo</a></td><td data-l="What it does">Turns your references into a one-page style brief</td></tr><tr><td data-l="Skill"><a href="#music">/music</a></td><td data-l="What it does">Finds a royalty-free track, avoids Content ID, lands the song's ending on the end card</td></tr><tr><td data-l="Skill"><a href="#make-video">/make-video</a></td><td data-l="What it does">Builds and renders with ffmpeg, Remotion or HyperFrames</td></tr><tr><td data-l="Skill"><a href="#review">/review</a></td><td data-l="What it does">Checks every frame, the loudness and your taste before anyone sees it</td></tr><tr><td data-l="Skill"><a href="#taste">/taste</a></td><td data-l="What it does">Loads your rules before work, or grades a cut against them</td></tr><tr><td data-l="Skill"><a href="#learn-taste">/learn-taste</a></td><td data-l="What it does">Turns your feedback into rules that stick</td></tr></tbody></table></div><h2 id="start-here">Start here</h2><p>New to it? Follow <a href="#setup">Setup</a>, then the <a href="#launch-video">Launch video from a website</a> workflow.</p>
+<nav class="pn"><span></span><a class="nx" href="#setup"><small>Next</small>Setup</a></nav>
+</article>
+<article id="p-setup" data-id="setup" hidden>
+<header class="ph"><p class="crumb">Get started</p><h1>Setup</h1><p class="lead">Clone the studio, run one script, open it in Claude Code.</p>
+<button class="copypage" type="button" data-page="setup">Copy page</button></header>
+
+<h2 id="option-1-the-full-studio-recommended-">Option 1: the full studio (recommended)</h2><p>Gets you the skills, the tools they use, and the folder layout.</p><div class="code"><pre><code>git clone https://github.com/Ad1-tya/video-studio my-studio
+cd my-studio
+./scripts/setup.sh</code></pre><button class="copy" type="button" data-copy="git clone https://github.com/Ad1-tya/video-studio my-studio
+cd my-studio
+./scripts/setup.sh">Copy</button></div><p>Setup installs ffmpeg, whisper.cpp, Node 22, Python 3.12 and yt-dlp with Homebrew, downloads the English speech model, installs the Remotion starter and links the skills into <code>.claude/skills</code>. Add <code>--full</code> for the multilingual speech model and community motion-design skills.</p><p>Then open the folder in Claude Code, in the terminal or in VS Code, and type <code>/storyboard</code>.</p><h2 id="option-2-just-the-skills">Option 2: just the skills</h2><p>Already have your own tools? Add the skills to any project:</p><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div><h2 id="check-everything-works">Check everything works</h2><div class="code"><pre><code>./scripts/doctor.sh</code></pre><button class="copy" type="button" data-copy="./scripts/doctor.sh">Copy</button></div><h2 id="the-folders">The folders</h2><div class="code"><pre><code>Assets/            your raw footage, never modified
+Projects/&lt;slug&gt;/   one folder per video: storyboard.md, music/, build scripts
+Output/            finished renders: &lt;project&gt;-&lt;ratio&gt;-v&lt;N&gt;.mp4
+brands/&lt;brand&gt;/    colours, fonts, logo for each brand
+taste/             your taste file
+STUDIO.md          your folders, tools and delivery defaults</code></pre><button class="copy" type="button" data-copy="Assets/            your raw footage, never modified
+Projects/&lt;slug&gt;/   one folder per video: storyboard.md, music/, build scripts
+Output/            finished renders: &lt;project&gt;-&lt;ratio&gt;-v&lt;N&gt;.mp4
+brands/&lt;brand&gt;/    colours, fonts, logo for each brand
+taste/             your taste file
+STUDIO.md          your folders, tools and delivery defaults">Copy</button></div>
+<nav class="pn"><a href="#index"><small>Previous</small>Overview</a><a class="nx" href="#storyboard"><small>Next</small>/storyboard</a></nav>
+</article>
+<article id="p-storyboard" data-id="storyboard" hidden>
+<header class="ph"><p class="crumb">Before you build</p><h1>Storyboard</h1><p class="lead">Agree on one story before anything is rendered. A storyboard is cheap to change; a render is not.</p>
+<button class="copypage" type="button" data-page="storyboard">Copy page</button></header>
+
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when-to-use-it">When to use it</h2><p>At the start of every video. Give it a website, an idea or a folder of footage.</p><div class="code"><pre><code>/storyboard https://your-product.com type=launch ratio=9x16 length=30s</code></pre><button class="copy" type="button" data-copy="/storyboard https://your-product.com type=launch ratio=9x16 length=30s">Copy</button></div><div class="code"><pre><code>/storyboard an app that reminds students of visa deadlines, genre=punchy</code></pre><button class="copy" type="button" data-copy="/storyboard an app that reminds students of visa deadlines, genre=punchy">Copy</button></div><h2 id="what-it-does">What it does</h2><ol><li>Reads the site or the idea, and the real names, numbers and features. It never invents them.</li><li>Runs it through <strong>StoryBrand</strong>: the viewer is the hero, the product is the guide, the plan has three steps.</li><li>Runs a <strong>copy pass</strong>: one idea per line, the viewer's words, nothing the picture already says.</li><li>Offers <strong>three directions</strong>, each with a hook, structure, tone, why it works and the risk.</li><li>You pick one, or mix them. It writes a <strong>beat sheet</strong> with timings, on-screen text, voice, sound and the bridge into the next beat.</li></ol><h2 id="options">Options</h2><div class="scroll"><table class="stack"><thead><tr><th>Option</th><th>Values</th></tr></thead><tbody><tr><td data-l="Option">type</td><td data-l="Values">launch, feature, explainer, reel, mockumentary, testimonial, teaser</td></tr><tr><td data-l="Option">genre</td><td data-l="Values">calm-premium, punchy, documentary, comedy, cinematic, kinetic-type</td></tr><tr><td data-l="Option">ratio</td><td data-l="Values">9x16, 4x5, 16x9</td></tr><tr><td data-l="Option">length</td><td data-l="Values">6s, 15s, 30s, 60s</td></tr></tbody></table></div><h2 id="what-you-get">What you get</h2><p><code>Projects/&lt;slug&gt;/storyboard.md</code>, ready for <a href="#music">/music</a> and <a href="#make-video">/make-video</a>.</p>
+<nav class="pn"><a href="#setup"><small>Previous</small>Setup</a><a class="nx" href="#inspo"><small>Next</small>/inspo</a></nav>
+</article>
+<article id="p-inspo" data-id="inspo" hidden>
+<header class="ph"><p class="crumb">Before you build</p><h1>Inspiration</h1><p class="lead">Take principles from references, never their logos or layouts.</p>
+<button class="copypage" type="button" data-page="inspo">Copy page</button></header>
+
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when-to-use-it">When to use it</h2><p>After the storyboard, when the look isn't settled, or when you have a video you want to feel like.</p><div class="code"><pre><code>/inspo calm fintech launch, https://example.com/reference-video</code></pre><button class="copy" type="button" data-copy="/inspo calm fintech launch, https://example.com/reference-video">Copy</button></div><h2 id="what-it-does">What it does</h2><p>It looks at the references you give, the sites listed in your taste file and anything in <code>Assets/Reference/</code>. Videos are broken into frames so it can see cut timing and how text moves.</p><h2 id="what-you-get">What you get</h2><p>A <strong>Look</strong> section in the storyboard, about fifteen lines: type sizes relative to the frame, layout and safe areas, easing and durations, allowed and banned transitions, colour and grain, and pacing.</p>
+<nav class="pn"><a href="#storyboard"><small>Previous</small>/storyboard</a><a class="nx" href="#music"><small>Next</small>/music</a></nav>
+</article>
+<article id="p-music" data-id="music" hidden>
+<header class="ph"><p class="crumb">Before you build</p><h1>Music</h1><p class="lead">A track that fits, that won't get your video muted, and that ends when the video ends.</p>
+<button class="copypage" type="button" data-page="music">Copy page</button></header>
+
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when-to-use-it">When to use it</h2><p>Once the storyboard is picked.</p><div class="code"><pre><code>/music funk, around 115 bpm</code></pre><button class="copy" type="button" data-copy="/music funk, around 115 bpm">Copy</button></div><h2 id="what-it-does">What it does</h2><ol><li>Searches <strong>Pixabay Music</strong> (free for commercial use) for the mood in your brief and taste file.</li><li><strong>Rejects anything marked Content ID Registered</strong>, so Instagram, TikTok and YouTube won't claim it.</li><li>Shortlists three to five tracks with BPM, the drop and the ending. You pick.</li><li>Fits it: bars are taken out of the middle so <strong>the song's own ending lands on the end card</strong>, and the tempo moves by 8% or less to match the cuts.</li><li>Writes a beat map so cuts and text land on beats.</li></ol><h2 id="what-you-get">What you get</h2><p>A fitted track, a beat map, and a <code>music-credits.txt</code> entry with the licence and the date it was checked.</p>
+<nav class="pn"><a href="#inspo"><small>Previous</small>/inspo</a><a class="nx" href="#make-video"><small>Next</small>/make-video</a></nav>
+</article>
+<article id="p-make-video" data-id="make-video" hidden>
+<header class="ph"><p class="crumb">Building the video</p><h1>Make Video</h1><p class="lead">Build in passes: timing, then picture, then sound, then finish.</p>
+<button class="copypage" type="button" data-page="make-video">Copy page</button></header>
+
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when-to-use-it">When to use it</h2><p>When the storyboard is picked and the music fits.</p><div class="code"><pre><code>/make-video launch-film 9x16 draft</code></pre><button class="copy" type="button" data-copy="/make-video launch-film 9x16 draft">Copy</button></div><h2 id="what-it-does">What it does</h2><ul><li>Probes every source and reads clip names, which often carry instructions like &quot;use last few seconds&quot;.</li><li>Transcribes speech with whisper.cpp when cuts or captions depend on words.</li><li>Picks the tool: <strong>ffmpeg</strong> for footage, <strong>Remotion</strong> or <strong>HyperFrames</strong> for motion graphics, both when you need titles over footage.</li><li>Builds in passes: a rough animatic locked to the beat map, then picture, then sound cleanup and mix, then grain and finish.</li><li>Lays out each ratio on its own. 9:16 is never a crop of 16:9.</li></ul><h2 id="what-you-get">What you get</h2><p><code>Output/&lt;project&gt;-&lt;ratio&gt;-v&lt;N&gt;.mp4</code>. The version number goes up on every change and nothing is overwritten. Next, <a href="#review">/review</a> runs before you see it.</p>
+<nav class="pn"><a href="#music"><small>Previous</small>/music</a><a class="nx" href="#review"><small>Next</small>/review</a></nav>
+</article>
+<article id="p-review" data-id="review" hidden>
+<header class="ph"><p class="crumb">Reviewing</p><h1>Review</h1><p class="lead">Nobody sees a render until every frame, the sound and your taste have been checked.</p>
+<button class="copypage" type="button" data-page="review">Copy page</button></header>
+
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when-to-use-it">When to use it</h2><p>After every render, and before delivering.</p><div class="code"><pre><code>/review Output/launch-film-9x16-v3.mp4 deliver</code></pre><button class="copy" type="button" data-copy="/review Output/launch-film-9x16-v3.mp4 deliver">Copy</button></div><h2 id="what-it-checks">What it checks</h2><ul><li><strong>Specs:</strong> H.264, 30 fps, exact size, colour tags, duration matches the beat sheet.</li><li><strong>Frames:</strong> a contact sheet it actually looks at, plus a scan for blank or glitched frames.</li><li><strong>Text:</strong> spelling, real names, nothing under the app's buttons, on screen long enough to read.</li><li><strong>Sound:</strong> -14 LUFS, no clipping, no clicks at cuts, the music ends on its ending.</li><li><strong>Taste:</strong> every rule in your taste file. HARD rules must pass.</li></ul><h2 id="with-deliver-">With <code>deliver</code></h2><p>One folder per video with every ratio, a thumbnail made for each ratio, music credits, a README and zips per platform.</p>
+<nav class="pn"><a href="#make-video"><small>Previous</small>/make-video</a><a class="nx" href="#taste"><small>Next</small>/taste</a></nav>
+</article>
+<article id="p-taste" data-id="taste" hidden>
+<header class="ph"><p class="crumb">Reviewing</p><h1>Taste</h1><p class="lead">Your rules, applied before the work and checked after it.</p>
+<button class="copypage" type="button" data-page="taste">Copy page</button></header>
+
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="load-mode">Load mode</h2><p>Runs before storyboarding and building. It prints the five to ten rules that matter most for this video so you can see what will be applied.</p><div class="code"><pre><code>/taste</code></pre><button class="copy" type="button" data-copy="/taste">Copy</button></div><h2 id="check-mode">Check mode</h2><p>Grades a storyboard, a contact sheet or a video against your rules.</p><div class="code"><pre><code>/taste check Output/launch-film-9x16-v3.mp4</code></pre><button class="copy" type="button" data-copy="/taste check Output/launch-film-9x16-v3.mp4">Copy</button></div><div class="code"><pre><code>Taste check: launch-film-9x16-v3.mp4 against taste/you.md
+HARD fails (must fix):
+- 0:04 black card between beats 2 and 3 -&gt; put the title over footage  [No black frames]
+Soft fails (your call):
+- 0:11 three lines of text on screen  [Fewer words on screen]
+Score: 21/23 rules</code></pre><button class="copy" type="button" data-copy="Taste check: launch-film-9x16-v3.mp4 against taste/you.md
+HARD fails (must fix):
+- 0:04 black card between beats 2 and 3 -&gt; put the title over footage  [No black frames]
+Soft fails (your call):
+- 0:11 three lines of text on screen  [Fewer words on screen]
+Score: 21/23 rules">Copy</button></div><p>Rules are scoped, so one brand's colours never leak into another brand's video.</p>
+<nav class="pn"><a href="#review"><small>Previous</small>/review</a><a class="nx" href="#learn-taste"><small>Next</small>/learn-taste</a></nav>
+</article>
+<article id="p-learn-taste" data-id="learn-taste" hidden>
+<header class="ph"><p class="crumb">Your taste</p><h1>Learn Taste</h1><p class="lead">Every piece of feedback you give becomes a rule, so you only have to say it once.</p>
+<button class="copypage" type="button" data-page="learn-taste">Copy page</button></header>
+
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when-to-use-it">When to use it</h2><p>At the end of a feedback round, or whenever you say something you never want to repeat.</p><div class="code"><pre><code>/learn-taste</code></pre><button class="copy" type="button" data-copy="/learn-taste">Copy</button></div><h2 id="what-it-does">What it does</h2><ol><li>Reads the conversation: every &quot;too slow&quot;, every &quot;love it&quot;, every choice between options.</li><li>Turns each into a rule, generalised one step and kept in your words.</li><li>Tags its scope: <code>[general]</code>, <code>[brand: X]</code> or <code>[type: reel]</code>. One-off instructions are left out.</li><li>Marks it <strong>HARD</strong> if you said never or always, or rejected the same thing twice.</li><li>Merges with what's there. Newer feedback wins, and the old rule is retired with a date.</li></ol><h2 id="what-a-rule-looks-like">What a rule looks like</h2><div class="code"><pre><code>- **No dead zones.** Every second has motion or a line. [general] HARD
+  Why: the 48 s launch cut felt slow; the approved cut is 27.7 s.
+  Seen in: launch video v1 -&gt; v2.</code></pre><button class="copy" type="button" data-copy="- **No dead zones.** Every second has motion or a line. [general] HARD
+  Why: the 48 s launch cut felt slow; the approved cut is 27.7 s.
+  Seen in: launch video v1 -&gt; v2.">Copy</button></div><p>No taste file yet? The skills start from <a href="https://github.com/Ad1-tya/video-studio/blob/main/taste/starter.md" target="_blank" rel="noopener">Half's starter taste</a>, and your feedback overrides it rule by rule.</p>
+<nav class="pn"><a href="#taste"><small>Previous</small>/taste</a><a class="nx" href="#launch-video"><small>Next</small>Launch video from a website</a></nav>
+</article>
+<article id="p-launch-video" data-id="launch-video" hidden>
+<header class="ph"><p class="crumb">Workflows</p><h1>Launch video from a website</h1><p class="lead">Take a product site to a 30-second launch film in every format.</p>
+<button class="copypage" type="button" data-page="launch-video">Copy page</button></header>
+<figure class="strip" aria-label="Steps in this workflow"><div class="ruler"></div><div class="track"><a class="tclip" href="#step-01" data-step="01"><span>01</span>/storyboard</a><a class="tclip" href="#step-02" data-step="02"><span>02</span>/inspo</a><a class="tclip" href="#step-03" data-step="03"><span>03</span>/music</a><a class="tclip" href="#step-04" data-step="04"><span>04</span>/make-video</a><a class="tclip" href="#step-05" data-step="05"><span>05</span>/review</a></div><div class="head"></div></figure>
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when">When to use it</h2><p>You have a product and a website, and no footage. Skip step 2 if your brand already has a settled look.</p><h2 id="the-prompt">The whole thing in one prompt</h2><div class="code"><pre><code>/storyboard https://your-product.com type=launch, then /inspo, /music, /make-video and /review deliver</code></pre><button class="copy" type="button" data-copy="/storyboard https://your-product.com type=launch, then /inspo, /music, /make-video and /review deliver">Copy</button></div><h2 id="steps">Steps</h2><ol class="steps"><li class="step" id="step-01"><div class="clip"><span class="n">01</span><a href="#storyboard" class="sk">/storyboard</a></div><div class="sb"><h3>Find the story</h3><p>Give it the site. Read the three directions and pick the one you'd stop scrolling for.</p><div class="code"><pre><code>/storyboard https://your-product.com type=launch ratio=16x9 length=30s</code></pre><button class="copy" type="button" data-copy="/storyboard https://your-product.com type=launch ratio=16x9 length=30s">Copy</button></div><p>You get a beat sheet with a hook, three product beats and an end card.</p></div></li><li class="step" id="step-02"><div class="clip"><span class="n">02</span><a href="#inspo" class="sk">/inspo</a></div><div class="sb"><h3>Settle the look</h3><p>Point it at a launch film you love.</p><div class="code"><pre><code>/inspo calm and premium, https://example.com/launch-you-like</code></pre><button class="copy" type="button" data-copy="/inspo calm and premium, https://example.com/launch-you-like">Copy</button></div><p>You get a style brief: type, motion, transitions, pacing.</p></div></li><li class="step" id="step-03"><div class="clip"><span class="n">03</span><a href="#music" class="sk">/music</a></div><div class="sb"><h3>Find the track</h3><div class="code"><pre><code>/music upbeat funk, ends with a clear hit</code></pre><button class="copy" type="button" data-copy="/music upbeat funk, ends with a clear hit">Copy</button></div><p>You get a fitted track whose ending lands on the end card, and a beat map.</p></div></li><li class="step" id="step-04"><div class="clip"><span class="n">04</span><a href="#make-video" class="sk">/make-video</a></div><div class="sb"><h3>Build it</h3><div class="code"><pre><code>/make-video launch 16x9 draft</code></pre><button class="copy" type="button" data-copy="/make-video launch 16x9 draft">Copy</button></div><p>Watch the draft. Say what's wrong in plain words.</p></div></li><li class="step" id="step-05"><div class="clip"><span class="n">05</span><a href="#review" class="sk">/review</a></div><div class="sb"><h3>Check and deliver</h3><div class="code"><pre><code>/review Output/launch-16x9-v2.mp4 deliver</code></pre><button class="copy" type="button" data-copy="/review Output/launch-16x9-v2.mp4 deliver">Copy</button></div><p>You get 16:9, 9:16 and 4:5 files, thumbnails, credits and zips.</p></div></li></ol><h2 id="what-you-end-up-with">What you end up with</h2><ul><li>A launch film your team agreed on before it was built</li><li>Music that won't get muted</li><li>Every format, checked frame by frame</li><li>Your feedback saved as rules with <a href="#learn-taste">/learn-taste</a></li></ul>
+<nav class="pn"><a href="#learn-taste"><small>Previous</small>/learn-taste</a><a class="nx" href="#footage-to-reel"><small>Next</small>Edit raw footage into a reel</a></nav>
+</article>
+<article id="p-footage-to-reel" data-id="footage-to-reel" hidden>
+<header class="ph"><p class="crumb">Workflows</p><h1>Edit raw footage into a reel</h1><p class="lead">Interviews, b-roll and skits into one smooth vertical episode.</p>
+<button class="copypage" type="button" data-page="footage-to-reel">Copy page</button></header>
+<figure class="strip" aria-label="Steps in this workflow"><div class="ruler"></div><div class="track"><a class="tclip" href="#step-01" data-step="01"><span>01</span>/storyboard</a><a class="tclip" href="#step-02" data-step="02"><span>02</span>/make-video</a><a class="tclip" href="#step-03" data-step="03"><span>03</span>/taste</a><a class="tclip" href="#step-04" data-step="04"><span>04</span>/learn-taste</a></div><div class="head"></div></figure>
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when">When to use it</h2><p>You shot on a phone and have a folder of clips.</p><h2 id="the-prompt">The whole thing in one prompt</h2><div class="code"><pre><code>/storyboard Assets/ type=mockumentary ratio=9x16, then /make-video and /review</code></pre><button class="copy" type="button" data-copy="/storyboard Assets/ type=mockumentary ratio=9x16, then /make-video and /review">Copy</button></div><h2 id="steps">Steps</h2><ol class="steps"><li class="step" id="step-01"><div class="clip"><span class="n">01</span><a href="#storyboard" class="sk">/storyboard</a></div><div class="sb"><h3>Build the story from what you shot</h3><div class="code"><pre><code>/storyboard the clips in Assets/ type=mockumentary ratio=9x16 length=60s</code></pre><button class="copy" type="button" data-copy="/storyboard the clips in Assets/ type=mockumentary ratio=9x16 length=60s">Copy</button></div><p>It lists every clip, reads the file names, and plans beats that lead into each other, not jump cuts.</p></div></li><li class="step" id="step-02"><div class="clip"><span class="n">02</span><a href="#make-video" class="sk">/make-video</a></div><div class="sb"><h3>Cut it voice-first</h3><div class="code"><pre><code>/make-video episode-01 9x16 draft</code></pre><button class="copy" type="button" data-copy="/make-video episode-01 9x16 draft">Copy</button></div><p>Voices start over b-roll before the speaker appears. Titles sit over footage, never on black. Dialogue is cleaned to a studio feel.</p></div></li><li class="step" id="step-03"><div class="clip"><span class="n">03</span><a href="#taste" class="sk">/taste</a></div><div class="sb"><h3>Check it against your rules</h3><div class="code"><pre><code>/taste check Output/episode-01-9x16-v1.mp4</code></pre><button class="copy" type="button" data-copy="/taste check Output/episode-01-9x16-v1.mp4">Copy</button></div></div></li><li class="step" id="step-04"><div class="clip"><span class="n">04</span><a href="#learn-taste" class="sk">/learn-taste</a></div><div class="sb"><h3>Save what you told it</h3><div class="code"><pre><code>/learn-taste</code></pre><button class="copy" type="button" data-copy="/learn-taste">Copy</button></div><p>The next episode starts from everything you said about this one.</p></div></li></ol>
+<nav class="pn"><a href="#launch-video"><small>Previous</small>Launch video from a website</a><a class="nx" href="#every-format"><small>Next</small>One video into every format</a></nav>
+</article>
+<article id="p-every-format" data-id="every-format" hidden>
+<header class="ph"><p class="crumb">Workflows</p><h1>One video into every format</h1><p class="lead">16:9 for YouTube, 9:16 for Reels, 4:5 for the feed, each laid out properly.</p>
+<button class="copypage" type="button" data-page="every-format">Copy page</button></header>
+<figure class="strip" aria-label="Steps in this workflow"><div class="ruler"></div><div class="track"><a class="tclip" href="#step-01" data-step="01"><span>01</span>/make-video</a><a class="tclip" href="#step-02" data-step="02"><span>02</span>/review</a></div><div class="head"></div></figure>
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when">When to use it</h2><p>You have an approved master and need it everywhere.</p><h2 id="the-prompt">The whole thing in one prompt</h2><div class="code"><pre><code>/make-video &lt;project&gt; 9x16 final, then 4x5, then /review deliver</code></pre><button class="copy" type="button" data-copy="/make-video &lt;project&gt; 9x16 final, then 4x5, then /review deliver">Copy</button></div><h2 id="steps">Steps</h2><ol class="steps"><li class="step" id="step-01"><div class="clip"><span class="n">01</span><a href="#make-video" class="sk">/make-video</a></div><div class="sb"><h3>Re-lay out, don't crop</h3><div class="code"><pre><code>/make-video launch 9x16 final
+/make-video launch 4x5 final</code></pre><button class="copy" type="button" data-copy="/make-video launch 9x16 final
+/make-video launch 4x5 final">Copy</button></div><p>Text is re-placed for each ratio's safe areas. Websites switch to their mobile layout.</p></div></li><li class="step" id="step-02"><div class="clip"><span class="n">02</span><a href="#review" class="sk">/review</a></div><div class="sb"><h3>Package it</h3><div class="code"><pre><code>/review Output/ deliver</code></pre><button class="copy" type="button" data-copy="/review Output/ deliver">Copy</button></div><p>One folder per video, a thumbnail per ratio, and a zip per platform.</p></div></li></ol>
+<nav class="pn"><a href="#footage-to-reel"><small>Previous</small>Edit raw footage into a reel</a><a class="nx" href="#teach-your-taste"><small>Next</small>Teach Claude your taste</a></nav>
+</article>
+<article id="p-teach-your-taste" data-id="teach-your-taste" hidden>
+<header class="ph"><p class="crumb">Workflows</p><h1>Teach Claude your taste</h1><p class="lead">Turn months of 'no, not like that' into a file anyone on your team can use.</p>
+<button class="copypage" type="button" data-page="teach-your-taste">Copy page</button></header>
+<figure class="strip" aria-label="Steps in this workflow"><div class="ruler"></div><div class="track"><a class="tclip" href="#step-01" data-step="01"><span>01</span>/learn-taste</a><a class="tclip" href="#step-02" data-step="02"><span>02</span>/taste</a><a class="tclip" href="#step-03" data-step="03"><span>03</span>/taste</a></div><div class="head"></div></figure>
+<div class="install"><div class="code"><pre><code>npx skills@latest add Ad1-tya/video-studio</code></pre><button class="copy" type="button" data-copy="npx skills@latest add Ad1-tya/video-studio">Copy</button></div></div><h2 id="when">When to use it</h2><p>After your first few videos, or when someone new joins.</p><h2 id="the-prompt">The whole thing in one prompt</h2><div class="code"><pre><code>/learn-taste all-notes, then /taste on the next video</code></pre><button class="copy" type="button" data-copy="/learn-taste all-notes, then /taste on the next video">Copy</button></div><h2 id="steps">Steps</h2><ol class="steps"><li class="step" id="step-01"><div class="clip"><span class="n">01</span><a href="#learn-taste" class="sk">/learn-taste</a></div><div class="sb"><h3>Collect what you've said</h3><div class="code"><pre><code>/learn-taste you all-notes</code></pre><button class="copy" type="button" data-copy="/learn-taste you all-notes">Copy</button></div><p>It reads this conversation and your project notes, and writes <code>taste/you.md</code>.</p></div></li><li class="step" id="step-02"><div class="clip"><span class="n">02</span><a href="#taste" class="sk">/taste</a></div><div class="sb"><h3>Read it back</h3><div class="code"><pre><code>/taste</code></pre><button class="copy" type="button" data-copy="/taste">Copy</button></div><p>Fix anything that's a guess. Delete anything that was a one-off.</p></div></li><li class="step" id="step-03"><div class="clip"><span class="n">03</span><a href="#taste" class="sk">/taste</a></div><div class="sb"><h3>Use it as a reviewer</h3><div class="code"><pre><code>/taste check Output/next-video-9x16-v1.mp4</code></pre><button class="copy" type="button" data-copy="/taste check Output/next-video-9x16-v1.mp4">Copy</button></div><p>A second pair of eyes that has your taste, on every render.</p></div></li></ol>
+<nav class="pn"><a href="#every-format"><small>Previous</small>One video into every format</a></nav>
+</article></main>
+<aside class="toc" id="toc" aria-label="On this page"></aside></div>
+<script id="raw" type="application/json">{"index":"# Overview\n\nA set of Claude Code skills that take a website or an idea to a finished, checked video, and learn your taste as you go.\n\nMost people who try to make videos with AI skip the boring parts: the story, the music licence, the check before it ships. The result looks like every other AI video.\n\nvideo-studio is the boring parts, written down. Seven skills that follow the same order a good editor does, plus a taste file that remembers what you liked and what you didn't.\n\n## The skills\n\n| Skill | What it does |\n|---|---|\n| [/storyboard](storyboard.html) | Website or idea in, three story directions out. You pick one, it writes a timed beat sheet |\n| [/inspo](inspo.html) | Turns your references into a one-page style brief |\n| [/music](music.html) | Finds a royalty-free track, avoids Content ID, lands the song's ending on the end card |\n| [/make-video](make-video.html) | Builds and renders with ffmpeg, Remotion or HyperFrames |\n| [/review](review.html) | Checks every frame, the loudness and your taste before anyone sees it |\n| [/taste](taste.html) | Loads your rules before work, or grades a cut against them |\n| [/learn-taste](learn-taste.html) | Turns your feedback into rules that stick |\n\n## Start here\n\nNew to it? Follow [Setup](setup.html), then the [Launch video from a website](launch-video.html) workflow.\n","setup":"# Setup\n\nClone the studio, run one script, open it in Claude Code.\n\n## Option 1: the full studio (recommended)\n\nGets you the skills, the tools they use, and the folder layout.\n\n```bash\ngit clone https://github.com/Ad1-tya/video-studio my-studio\ncd my-studio\n./scripts/setup.sh\n```\n\nSetup installs ffmpeg, whisper.cpp, Node 22, Python 3.12 and yt-dlp with Homebrew, downloads the English speech model, installs the Remotion starter and links the skills into `.claude/skills`. Add `--full` for the multilingual speech model and community motion-design skills.\n\nThen open the folder in Claude Code, in the terminal or in VS Code, and type `/storyboard`.\n\n## Option 2: just the skills\n\nAlready have your own tools? Add the skills to any project:\n\n```bash\nnpx skills@latest add Ad1-tya/video-studio\n```\n\n## Check everything works\n\n```bash\n./scripts/doctor.sh\n```\n\n## The folders\n\n```text\nAssets/            your raw footage, never modified\nProjects/\u003cslug>/   one folder per video: storyboard.md, music/, build scripts\nOutput/            finished renders: \u003cproject>-\u003cratio>-v\u003cN>.mp4\nbrands/\u003cbrand>/    colours, fonts, logo for each brand\ntaste/             your taste file\nSTUDIO.md          your folders, tools and delivery defaults\n```\n","storyboard":"# Storyboard\n\nAgree on one story before anything is rendered. A storyboard is cheap to change; a render is not.\n\n## When to use it\n\nAt the start of every video. Give it a website, an idea or a folder of footage.\n\n```text\n/storyboard https://your-product.com type=launch ratio=9x16 length=30s\n```\n\n```text\n/storyboard an app that reminds students of visa deadlines, genre=punchy\n```\n\n## What it does\n\n1. Reads the site or the idea, and the real names, numbers and features. It never invents them.\n2. Runs it through **StoryBrand**: the viewer is the hero, the product is the guide, the plan has three steps.\n3. Runs a **copy pass**: one idea per line, the viewer's words, nothing the picture already says.\n4. Offers **three directions**, each with a hook, structure, tone, why it works and the risk.\n5. You pick one, or mix them. It writes a **beat sheet** with timings, on-screen text, voice, sound and the bridge into the next beat.\n\n## Options\n\n| Option | Values |\n|---|---|\n| type | launch, feature, explainer, reel, mockumentary, testimonial, teaser |\n| genre | calm-premium, punchy, documentary, comedy, cinematic, kinetic-type |\n| ratio | 9x16, 4x5, 16x9 |\n| length | 6s, 15s, 30s, 60s |\n\n## What you get\n\n`Projects/\u003cslug>/storyboard.md`, ready for [/music](music.html) and [/make-video](make-video.html).\n","inspo":"# Inspiration\n\nTake principles from references, never their logos or layouts.\n\n## When to use it\n\nAfter the storyboard, when the look isn't settled, or when you have a video you want to feel like.\n\n```text\n/inspo calm fintech launch, https://example.com/reference-video\n```\n\n## What it does\n\nIt looks at the references you give, the sites listed in your taste file and anything in `Assets/Reference/`. Videos are broken into frames so it can see cut timing and how text moves.\n\n## What you get\n\nA **Look** section in the storyboard, about fifteen lines: type sizes relative to the frame, layout and safe areas, easing and durations, allowed and banned transitions, colour and grain, and pacing.\n","music":"# Music\n\nA track that fits, that won't get your video muted, and that ends when the video ends.\n\n## When to use it\n\nOnce the storyboard is picked.\n\n```text\n/music funk, around 115 bpm\n```\n\n## What it does\n\n1. Searches **Pixabay Music** (free for commercial use) for the mood in your brief and taste file.\n2. **Rejects anything marked Content ID Registered**, so Instagram, TikTok and YouTube won't claim it.\n3. Shortlists three to five tracks with BPM, the drop and the ending. You pick.\n4. Fits it: bars are taken out of the middle so **the song's own ending lands on the end card**, and the tempo moves by 8% or less to match the cuts.\n5. Writes a beat map so cuts and text land on beats.\n\n## What you get\n\nA fitted track, a beat map, and a `music-credits.txt` entry with the licence and the date it was checked.\n","make-video":"# Make Video\n\nBuild in passes: timing, then picture, then sound, then finish.\n\n## When to use it\n\nWhen the storyboard is picked and the music fits.\n\n```text\n/make-video launch-film 9x16 draft\n```\n\n## What it does\n\n- Probes every source and reads clip names, which often carry instructions like \"use last few seconds\".\n- Transcribes speech with whisper.cpp when cuts or captions depend on words.\n- Picks the tool: **ffmpeg** for footage, **Remotion** or **HyperFrames** for motion graphics, both when you need titles over footage.\n- Builds in passes: a rough animatic locked to the beat map, then picture, then sound cleanup and mix, then grain and finish.\n- Lays out each ratio on its own. 9:16 is never a crop of 16:9.\n\n## What you get\n\n`Output/\u003cproject>-\u003cratio>-v\u003cN>.mp4`. The version number goes up on every change and nothing is overwritten. Next, [/review](review.html) runs before you see it.\n","review":"# Review\n\nNobody sees a render until every frame, the sound and your taste have been checked.\n\n## When to use it\n\nAfter every render, and before delivering.\n\n```text\n/review Output/launch-film-9x16-v3.mp4 deliver\n```\n\n## What it checks\n\n- **Specs:** H.264, 30 fps, exact size, colour tags, duration matches the beat sheet.\n- **Frames:** a contact sheet it actually looks at, plus a scan for blank or glitched frames.\n- **Text:** spelling, real names, nothing under the app's buttons, on screen long enough to read.\n- **Sound:** -14 LUFS, no clipping, no clicks at cuts, the music ends on its ending.\n- **Taste:** every rule in your taste file. HARD rules must pass.\n\n## With `deliver`\n\nOne folder per video with every ratio, a thumbnail made for each ratio, music credits, a README and zips per platform.\n","taste":"# Taste\n\nYour rules, applied before the work and checked after it.\n\n## Load mode\n\nRuns before storyboarding and building. It prints the five to ten rules that matter most for this video so you can see what will be applied.\n\n```text\n/taste\n```\n\n## Check mode\n\nGrades a storyboard, a contact sheet or a video against your rules.\n\n```text\n/taste check Output/launch-film-9x16-v3.mp4\n```\n\n```text\nTaste check: launch-film-9x16-v3.mp4 against taste/you.md\nHARD fails (must fix):\n- 0:04 black card between beats 2 and 3 -> put the title over footage  [No black frames]\nSoft fails (your call):\n- 0:11 three lines of text on screen  [Fewer words on screen]\nScore: 21/23 rules\n```\n\nRules are scoped, so one brand's colours never leak into another brand's video.\n","learn-taste":"# Learn Taste\n\nEvery piece of feedback you give becomes a rule, so you only have to say it once.\n\n## When to use it\n\nAt the end of a feedback round, or whenever you say something you never want to repeat.\n\n```text\n/learn-taste\n```\n\n## What it does\n\n1. Reads the conversation: every \"too slow\", every \"love it\", every choice between options.\n2. Turns each into a rule, generalised one step and kept in your words.\n3. Tags its scope: `[general]`, `[brand: X]` or `[type: reel]`. One-off instructions are left out.\n4. Marks it **HARD** if you said never or always, or rejected the same thing twice.\n5. Merges with what's there. Newer feedback wins, and the old rule is retired with a date.\n\n## What a rule looks like\n\n```markdown\n- **No dead zones.** Every second has motion or a line. [general] HARD\n  Why: the 48 s launch cut felt slow; the approved cut is 27.7 s.\n  Seen in: launch video v1 -> v2.\n```\n\nNo taste file yet? The skills start from [Half's starter taste](https://github.com/Ad1-tya/video-studio/blob/main/taste/starter.md), and your feedback overrides it rule by rule.\n","launch-video":"# Launch video from a website\n\nTake a product site to a 30-second launch film in every format.\n\n## When to use it\n\nYou have a product and a website, and no footage. Skip step 2 if your brand already has a settled look.\n\n## The whole thing in one prompt\n\n/storyboard https://your-product.com type=launch, then /inspo, /music, /make-video and /review deliver\n\n### 01 /storyboard: Find the story\nGive it the site. Read the three directions and pick the one you'd stop scrolling for.\n```text\n/storyboard https://your-product.com type=launch ratio=16x9 length=30s\n```\nYou get a beat sheet with a hook, three product beats and an end card.\n\n\n### 02 /inspo: Settle the look\nPoint it at a launch film you love.\n```text\n/inspo calm and premium, https://example.com/launch-you-like\n```\nYou get a style brief: type, motion, transitions, pacing.\n\n\n### 03 /music: Find the track\n```text\n/music upbeat funk, ends with a clear hit\n```\nYou get a fitted track whose ending lands on the end card, and a beat map.\n\n\n### 04 /make-video: Build it\n```text\n/make-video launch 16x9 draft\n```\nWatch the draft. Say what's wrong in plain words.\n\n\n### 05 /review: Check and deliver\n```text\n/review Output/launch-16x9-v2.mp4 deliver\n```\nYou get 16:9, 9:16 and 4:5 files, thumbnails, credits and zips.\n\n\n## What you end up with\n\n- A launch film your team agreed on before it was built\n- Music that won't get muted\n- Every format, checked frame by frame\n- Your feedback saved as rules with [/learn-taste](learn-taste.html)\n","footage-to-reel":"# Edit raw footage into a reel\n\nInterviews, b-roll and skits into one smooth vertical episode.\n\n## When to use it\n\nYou shot on a phone and have a folder of clips.\n\n## The whole thing in one prompt\n\n/storyboard Assets/ type=mockumentary ratio=9x16, then /make-video and /review\n\n### 01 /storyboard: Build the story from what you shot\n```text\n/storyboard the clips in Assets/ type=mockumentary ratio=9x16 length=60s\n```\nIt lists every clip, reads the file names, and plans beats that lead into each other, not jump cuts.\n\n\n### 02 /make-video: Cut it voice-first\n```text\n/make-video episode-01 9x16 draft\n```\nVoices start over b-roll before the speaker appears. Titles sit over footage, never on black. Dialogue is cleaned to a studio feel.\n\n\n### 03 /taste: Check it against your rules\n```text\n/taste check Output/episode-01-9x16-v1.mp4\n```\n\n\n### 04 /learn-taste: Save what you told it\n```text\n/learn-taste\n```\nThe next episode starts from everything you said about this one.\n","every-format":"# One video into every format\n\n16:9 for YouTube, 9:16 for Reels, 4:5 for the feed, each laid out properly.\n\n## When to use it\n\nYou have an approved master and need it everywhere.\n\n## The whole thing in one prompt\n\n/make-video \u003cproject> 9x16 final, then 4x5, then /review deliver\n\n### 01 /make-video: Re-lay out, don't crop\n```text\n/make-video launch 9x16 final\n/make-video launch 4x5 final\n```\nText is re-placed for each ratio's safe areas. Websites switch to their mobile layout.\n\n\n### 02 /review: Package it\n```text\n/review Output/ deliver\n```\nOne folder per video, a thumbnail per ratio, and a zip per platform.\n","teach-your-taste":"# Teach Claude your taste\n\nTurn months of 'no, not like that' into a file anyone on your team can use.\n\n## When to use it\n\nAfter your first few videos, or when someone new joins.\n\n## The whole thing in one prompt\n\n/learn-taste all-notes, then /taste on the next video\n\n### 01 /learn-taste: Collect what you've said\n```text\n/learn-taste you all-notes\n```\nIt reads this conversation and your project notes, and writes `taste/you.md`.\n\n\n### 02 /taste: Read it back\n```text\n/taste\n```\nFix anything that's a guess. Delete anything that was a one-off.\n\n\n### 03 /taste: Use it as a reviewer\n```text\n/taste check Output/next-video-9x16-v1.mp4\n```\nA second pair of eyes that has your taste, on every render.\n"}</script>
+<script>{
+  const raw = JSON.parse(document.getElementById("raw").textContent);
+  const arts = [...document.querySelectorAll("main article")];
+  const links = [...document.querySelectorAll(".side a")];
+  const toc = document.getElementById("toc");
+  const tl = document.querySelector(".tl");
+
+  const sizePlayhead = () => {
+    if (!tl) return;
+    const lane = tl.querySelector(".lane");
+    tl.style.setProperty("--w", (lane ? lane.clientWidth : 500) + "px");
+  };
+  const ro = new ResizeObserver(sizePlayhead);
+  if (tl) ro.observe(tl);
+
+  const show = () => {
+    let id = decodeURIComponent(location.hash.slice(1));
+    let anchor = null;
+    if (!document.getElementById("p-" + id)) {
+      const inPage = id && document.querySelector("article:not([hidden]) [id='" + CSS.escape(id) + "']");
+      if (inPage) { anchor = inPage; id = inPage.closest("article").dataset.id; }
+      else id = "index";
+    }
+    arts.forEach((a) => (a.hidden = a.dataset.id !== id));
+    links.forEach((a) => (a.dataset.id === id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+    const art = document.getElementById("p-" + id);
+    const hs = [...art.querySelectorAll("h2[id]")];
+    toc.innerHTML = hs.length ? "<p>On this page</p>" + hs.map((h) => `<a href="#${h.id}">${h.textContent.replace(/[<>&]/g, "")}</a>`).join("") : "";
+    document.title = (id === "index" ? "Overview" : art.querySelector("h1").textContent) + " · video-studio";
+    document.body.classList.remove("nav");
+    document.querySelector(".menu").setAttribute("aria-expanded", "false");
+    if (anchor) anchor.scrollIntoView(); else window.scrollTo(0, 0);
+    sizePlayhead();
+  };
+
+  // in-page anchors (#when, #step-02) shouldn't swap pages
+  document.addEventListener("click", async (e) => {
+    const a = e.target.closest("a[href^='#']");
+    if (a) {
+      const t = a.getAttribute("href").slice(1);
+      const target = document.querySelector("article:not([hidden]) [id='" + CSS.escape(t) + "']");
+      if (target && !document.getElementById("p-" + t)) {
+        e.preventDefault();
+        target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        document.querySelectorAll(".tclip").forEach((c) => c.classList.toggle("on", c === a));
+        return;
+      }
+    }
+    const b = e.target.closest(".copy,.copypage");
+    if (!b) return;
+    const text = b.classList.contains("copy") ? b.dataset.copy : raw[b.dataset.page];
+    try {
+      await navigator.clipboard.writeText(text);
+      const old = b.textContent;
+      b.textContent = "Copied";
+      b.classList.add("ok");
+      setTimeout(() => { b.textContent = old; b.classList.remove("ok"); }, 1400);
+    } catch { b.textContent = "Select and copy"; }
+  });
+
+  document.querySelector(".menu").addEventListener("click", (e) => {
+    const open = document.body.classList.toggle("nav");
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("nav"); });
+  document.addEventListener("click", (e) => {
+    if (document.body.classList.contains("nav") && !e.target.closest(".side,.menu")) document.body.classList.remove("nav");
+  });
+
+  window.addEventListener("hashchange", show);
+  show();
+}
+</script></body></html>
