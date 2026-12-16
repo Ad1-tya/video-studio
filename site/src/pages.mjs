@@ -5,8 +5,8 @@ export const INSTALL = `npx skills@latest add ${REPO}`;
 
 export const nav = [
   ["Get started", ["index", "setup"]],
-  ["Examples", ["launch-video", "footage-to-reel", "every-format", "teach-your-taste"]],
   ["Skills", ["start", "brand", "storyboard", "inspo", "music", "make-video", "review", "feedback", "taste", "learn-taste"]],
+  ["Examples", ["launch-video", "footage-to-reel", "every-format", "teach-your-taste"]],
 ]
 
 export const pages = {
