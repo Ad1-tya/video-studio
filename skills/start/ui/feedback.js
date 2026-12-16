@@ -56,7 +56,7 @@ try {
   const selection = h("div", { class: "selection", hidden: true },
     h("i", { class: "sel-handle l", "data-sel-edge": "l", title: "Drag to adjust the start" }),
     h("i", { class: "sel-handle r", "data-sel-edge": "r", title: "Drag to adjust the end" }));
-  const laneHint = h("span", { class: "lane-hint" }, "Drag here to comment on a stretch, or use + for a moment");
+  const laneHint = h("span", { class: "lane-hint" }, "Drag here to select a range");
   const lane = h("div", { class: "lane", role: "group", "aria-label": "Comments on the timeline" }, laneHint, selection, pins, ghost);
   const playhead = h("div", { class: "playhead" });
   // The whole Video track (ruler, frames, beats) moves the playhead: click a second on the ruler to jump there.

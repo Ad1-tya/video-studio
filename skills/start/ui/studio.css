@@ -659,3 +659,9 @@ body:not(:has(.actions, .fb-foot)) .toast { bottom: 1.25rem; }
 .toast.off { translate: -50% 8px; }
 body:not(:has(.actions, .fb-foot)) .toast { bottom: 1.25rem; }
 @media (max-width: 40rem) { .toast { left: 1rem; right: 1rem; translate: 0 14px; } .toast.on { translate: 0 0; } .toast.off { translate: 0 8px; } .actions ~ .toast, .fb ~ .toast { bottom: 9rem; } }
+/* No orphan words in the helper lines. */
+.empty-line, .empty-title, .hint, .type-lead { text-wrap: balance; }
+.empty-line { max-width: 17.5rem; }
+/* Until the first timed comment, the empty Comments lane says what it's for. */
+.lane-hint { display: grid; place-items: center; font-size: 0.8125rem; color: var(--fg-3); pointer-events: none; }
+.lane-hint[hidden] { display: none; }
