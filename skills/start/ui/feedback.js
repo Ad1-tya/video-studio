@@ -420,7 +420,7 @@ try {
   }
   function reAdd(c) {
     const copy = { id: Date.now(), t: c.t, ...(c.t2 != null ? { t2: c.t2 } : {}), text: c.text, beat: beatAt(c.t) };
-    comments.push(copy); save(); activeId = copy.id; drawPins(); toast("Added to this version"); setHistory(false);
+    comments.push(copy); save(); activeId = copy.id; drawPins(); setHistory(false);
   }
   function focusComment(id, scroll) {
     const c = comments.find((x) => x.id === id);
@@ -467,7 +467,6 @@ try {
     activeId = c.id;
     drawSelection(); drawPins(); drawList(); updateComposer();
     enterId = null;
-    toast("Comment added");
   }
   addBtn.addEventListener("click", add);
   input.addEventListener("keydown", (e) => {
@@ -484,7 +483,6 @@ try {
     if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z")) {
       e.preventDefault();
       const done = e.shiftKey ? restore(redoStack, undoStack) : restore(undoStack, redoStack);
-      if (done) toast(e.shiftKey ? "Redone" : "Undone");
       return;
     }
     if ((e.metaKey || e.ctrlKey) && (e.key === "y" || e.key === "Y")) { e.preventDefault(); restore(redoStack, undoStack); return; }
@@ -493,7 +491,7 @@ try {
     if (e.key === " ") { e.preventDefault(); toggle(); }
     else if (e.key === "ArrowRight") { video.currentTime = Math.min(duration, video.currentTime + (e.shiftKey ? 1 / FPS : 1)); }
     else if (e.key === "ArrowLeft") { video.currentTime = Math.max(0, video.currentTime - (e.shiftKey ? 1 / FPS : 1)); }
-    else if (e.key === "i" || e.key === "I") { rangeIn = video.currentTime; sel = { t: rangeIn }; drawSelection(); updateComposer(); toast(`Range starts at ${fmt(rangeIn)}`); }
+    else if (e.key === "i" || e.key === "I") { rangeIn = video.currentTime; sel = { t: rangeIn }; drawSelection(); updateComposer(); }
     else if (e.key === "o" || e.key === "O") { if (rangeIn != null && video.currentTime > rangeIn) { sel = { t: rangeIn, t2: video.currentTime }; drawSelection(); updateComposer(); input.focus(); } }
     else if (e.key === "m" || e.key === "M") { video.muted = !video.muted; syncMute(); }
     else if (e.key === "f" || e.key === "F") { goFull(); }
