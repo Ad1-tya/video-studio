@@ -154,7 +154,8 @@ try {
       return el;
     }));
   }
-  const number = (c) => [...comments].sort(order).findIndex((x) => x.id === c.id) + 1;
+  // Comments are numbered in the order you wrote them, and the list shows the newest first.
+  const number = (c) => [...comments].sort((a, b) => a.id - b.id).findIndex((x) => x.id === c.id) + 1;
   function drawSelection() {
     selection.hidden = !sel;
     laneHint.hidden = timed().length > 0 || !!sel;
@@ -338,7 +339,7 @@ try {
     for (const el of list.querySelectorAll(".comment")) el.classList.toggle("hover", el.id === `c${id}`);
   }
   function drawList() {
-    comments.sort(order);
+    comments.sort((a, b) => b.id - a.id);
     count.textContent = comments.length ? String(comments.length) : "";
     if (showHistory) return drawHistory();
     list.replaceChildren(
@@ -364,7 +365,7 @@ try {
         const card = h("div", { class: `comment${c.id === enterId ? " enter" : ""}${c.id === activeId ? " active" : ""}${c.id === hoverId ? " hover" : ""}`, id: `c${c.id}` },
           h("div", { class: "body" },
           h("div", { class: "top" },
-            h("div", { class: "when" }, h("span", { class: "num" }, String(i + 1)), h("span", { class: "time" }, span(c)), c.beat ? h("span", { class: "beat-tag" }, `Beat ${c.beat}`) : null),
+            h("div", { class: "when" }, h("span", { class: "num" }, String(number(c))), h("span", { class: "time" }, span(c)), c.beat ? h("span", { class: "beat-tag" }, `Beat ${c.beat}`) : null),
             h("div", { class: "tools" },
               h("button", { class: "tool", type: "button", title: "Edit", "aria-label": "Edit comment", onclick: (e) => { e.stopPropagation(); startEdit(); } }, icons.edit()),
               h("button", { class: "tool", type: "button", title: "Delete", "aria-label": "Delete comment", onclick: (e) => { e.stopPropagation(); deleteComment(c.id); } }, icons.trash()))),
@@ -502,14 +503,14 @@ try {
   /* ---------- send */
   const asText = () => [
     `Feedback on ${data.video}`,
-    ...comments.map((c, i) => `${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`),
+    ...[...comments].sort((a, b) => a.id - b.id).map((c, i) => `${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`),
   ].filter(Boolean).join("\n");
   const sendBtn = h("button", { class: "btn primary", type: "button" }, "Send feedback");
   sendBtn.addEventListener("click", async () => {
     if (!comments.length && !confirm("No comments yet. Send this as approved?")) return;
     sendBtn.disabled = true;
     try {
-      await submit({ video: data.video, project: data.project, duration, comments: comments.map(({ id, ...c }) => c), general: "" });
+      await submit({ video: data.video, project: data.project, duration, comments: [...comments].sort((a, b) => a.id - b.id).map(({ id, ...c }, i) => ({ n: i + 1, ...c })), general: "" });
       const text = asText();
       localStorage.removeItem(KEY);
       sentScreen("Sent to Claude", comments.length ? `${comments.length} comment${comments.length > 1 ? "s" : ""}. Claude works through them and brings back the next version.` : "Marked as approved.", text);

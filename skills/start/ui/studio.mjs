@@ -182,8 +182,9 @@ function summarise(kind, body) {
     return L.join("\n");
   }
   L.push(`# Feedback on ${body.video}`, "");
-  const cs = [...(body.comments || [])].sort((a, b) => (a.t ?? -1) - (b.t ?? -1));
-  cs.forEach((c, i) => L.push(`${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`));
+  // Listed in the order the reviewer wrote them, with the numbers they saw on the page.
+  const cs = [...(body.comments || [])];
+  cs.forEach((c, i) => L.push(`${c.n ?? i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`));
   if (body.general?.trim()) L.push("", `General: ${body.general.trim()}`);
   if (!cs.length && !body.general?.trim()) L.push("No comments: approved as is.");
   return L.join("\n");

@@ -30,7 +30,7 @@ What the page has:
 - Notes can be selected, edited in place, trimmed or moved on the lane, and deleted (bin, or the Delete key) with
   an Undo toast. Cmd/Ctrl+Z undoes any change.
 - Earlier rounds sit behind the history icon in the Comments header, newest first, each note with "Add again".
-- Comments survive a refresh until they are sent. Notes without a time are about the whole video (`"t": null`).
+- Comments are numbered in the order they were written (the list shows the newest first); the answer keeps those numbers (`n`). They survive a refresh until sent. Notes without a time are about the whole video (`"t": null`).
 
 If the page can't open (remote machine, no browser) or the user would rather type: ask for notes as
 `0:07 caption too low` / `0:18-0:23 too slow` lines in chat and treat them the same way. If the Send button fails,
