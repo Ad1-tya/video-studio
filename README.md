@@ -24,8 +24,8 @@ Just want the skills in an existing project?
 npx skills@latest add designbyhalf/video-studio
 ```
 
-Then type `/start`. It checks for ffmpeg, whisper.cpp, Node, Python and yt-dlp first and offers to install whatever
-is missing (Homebrew on macOS), so the skills alone end up just as capable as the full studio. Running
+Then type `/start`. It first offers to clone the full studio (recommended) or keep just the skills, then checks for
+ffmpeg, whisper.cpp, Node, Python and yt-dlp and offers to install whatever is missing (Homebrew on macOS). Running
 `./scripts/setup.sh` again is safe too: anything already installed is skipped.
 
 Then in Claude Code:

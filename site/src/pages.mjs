@@ -29,7 +29,7 @@ make a 30 second launch video for https://your-product.com
 
 ## What it does
 
-First it checks that the tools it needs are installed, and offers to install anything that's missing. It runs every other skill in order and stops wherever you should decide: the brief, the brand, the script and your notes on each version. The [overview](index.html) walks through each step with the page you'll see.
+If you installed only the skills, it first offers to set up the full studio (recommended). Then it checks that the tools it needs are installed, and offers to install anything that's missing. It runs every other skill in order and stops wherever you should decide: the brief, the brand, the script and your notes on each version. The [overview](index.html) walks through each step with the page you'll see.
 
 ![The brief page](images/start.webp "Brief")
 
@@ -215,7 +215,7 @@ Run it in your project. Claude Code picks the skills up next session.
 ${INSTALL}
 \`\`\`
 
-Then type \`/start\`. Before anything else it checks for the tools the skills use (ffmpeg, whisper.cpp, Node, Python and yt-dlp) and offers to install whatever is missing. Anything you already have is left alone. On a Mac it uses [Homebrew](https://brew.sh); install that first if you don't have it.
+Then type \`/start\`. It first offers to set up the full studio (recommended: folders for footage and finished videos, the taste file and setup scripts) or keep just the skills. Then it checks for the tools the skills use (ffmpeg, whisper.cpp, Node, Python and yt-dlp) and offers to install whatever is missing. Anything you already have is left alone. On a Mac it uses [Homebrew](https://brew.sh); install that first if you don't have it.
 
 ## Full studio: skills and tools
 

@@ -31,10 +31,24 @@ How to run one:
 4. If the user prefers the terminal, or says `--terminal`, or the page can't open (remote machine, no browser):
    ask the same questions in chat instead. Never block on the page.
 
-## 0. Tools first
+## 0. Studio and tools first
 People often install only the skills (`npx skills add`), with nothing else on their machine. Without ffmpeg,
-whisper.cpp and Node the planning steps work but nothing can be cut, transcribed or rendered, so check before the
-brief, every time a new project starts:
+whisper.cpp and Node the planning steps work but nothing can be cut, transcribed or rendered.
+
+**Skills alone?** If this folder has no `scripts/env.sh` next to the skills (they came from `npx skills add`), offer
+the full studio once, before anything else, as two options:
+
+- **Full studio (recommended):** the folders for footage, projects and finished videos, the starter taste file
+  that learns from their notes, the brands folder and the setup scripts. On yes, clone it where they say
+  (default `~/video-studio`): `git clone https://github.com/designbyhalf/video-studio <folder>`, then run
+  `./scripts/setup.sh` there (in the background; it installs only what's missing). Tell them to open Claude Code in
+  that folder and type `/start` again, and stop here.
+- **Just the skills:** carry on here; the tools check below installs what's missing into `~/.video-studio`.
+
+When they pick just the skills, write `skills-only` to `~/.video-studio/setup-choice` and don't ask again while
+that file is there. Inside the full studio, skip this.
+
+**Tools.** Check before the brief, every time a new project starts:
 
 ```bash
 bash <this skill>/tools.sh check
