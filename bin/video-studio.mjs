@@ -54,7 +54,7 @@ async function skills() {
 if (args.includes("--full")) await full(args.find((a) => !a.startsWith("-")));
 else if (args.includes("--skills")) await skills();
 else {
-  console.log(`\n${bold("Video Studio")}\n\n  1  Full studio ${dim("(recommended)")}  folders for footage, projects and finished videos, a taste file\n                                that learns from your notes, brands and setup scripts\n  2  Just the skills            add the skills to this project\n`);
+  console.log(`\n${bold("Video Studio")}\n\n  1  Full studio ${dim("(recommended)")}  folders for footage, projects and videos,\n                                a taste file, brands and setup scripts\n  2  Just the skills            add them to this project\n`);
   if (!process.stdin.isTTY) { console.log("Run again with --full [folder] or --skills."); process.exit(1); }
   const pick = await ask(`Pick 1 or 2 ${dim("(1)")}: `, "1");
   if (pick.startsWith("2")) await skills(); else await full();
