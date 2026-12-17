@@ -26,7 +26,7 @@ async function ask(q, fallback) {
 
 async function full(folder) {
   if (!has("git")) { console.log("\nThe full studio needs git. On a Mac run: xcode-select --install\nThen run this again."); process.exit(1); }
-  const dir = resolve(folder || (await ask(`Folder for the studio ${dim("(video-studio)")}: `, "video-studio")));
+  const dir = resolve(folder || (await ask(`Folder name ${dim("(video-studio)")}: `, "video-studio")));
   if (existsSync(join(dir, "skills", "start", "SKILL.md"))) console.log(`\n${dir} already has the studio. Updating it.`), run("git", ["-C", dir, "pull", "--ff-only"]);
   else if (!run("git", ["clone", `https://github.com/${REPO}.git`, dir])) process.exit(1);
   console.log(`\n${bold("Installing the tools")} ${dim("(anything you already have is skipped)")}`);
