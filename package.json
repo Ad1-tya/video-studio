@@ -1,0 +1,11 @@
+{
+  "name": "video-studio",
+  "version": "1.0.0",
+  "description": "Set up the video studio for Claude Code: the full studio, or just the skills.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": { "video-studio": "bin/video-studio.mjs" },
+  "files": ["bin"],
+  "engines": { "node": ">=18" }
+}

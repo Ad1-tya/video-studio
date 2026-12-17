@@ -11,6 +11,13 @@ It comes with a **taste file** that learns from your feedback, so every video ge
 ## Quick start
 
 ```bash
+npx github:designbyhalf/video-studio
+```
+
+It asks whether you want the full studio (recommended) or just the skills, then installs only the tools you're
+missing. Or set it up by hand:
+
+```bash
 git clone <this repo> my-studio
 cd my-studio
 ./scripts/setup.sh          # installs ffmpeg, whisper.cpp, Node 22, Python 3.12, yt-dlp, Remotion starter

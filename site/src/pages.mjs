@@ -1,7 +1,7 @@
 // Every page of the docs site. Body is lightweight markdown, rendered by build.mjs.
 // Step blocks:  ::: step 01 /storyboard | Heading   ...markdown...   :::
 export const REPO = "designbyhalf/video-studio";
-export const INSTALL = `npx skills@latest add ${REPO}`;
+export const INSTALL = `npx github:${REPO}`;
 
 export const nav = [
   ["Get started", ["index", "setup"]],
@@ -205,21 +205,27 @@ Every step is also a skill you can run on its own, like [/brand](brand.html) for
 
   setup: {
     title: "Setup",
-    lead: "Add the skills with one command, or clone the full studio with every tool they use.",
+    lead: "One command sets up the full studio or just the skills, with every tool they use.",
     body: `
-## Quick install: just the skills
+## Quick install
 
-Run it in your project. Claude Code picks the skills up next session.
+One command. It asks whether you want the full studio (recommended) or just the skills, then installs only the tools you're missing.
 
 \`\`\`bash
 ${INSTALL}
 \`\`\`
 
-Then type \`/start\`. It first offers to set up the full studio (recommended: folders for footage and finished videos, the taste file and setup scripts) or keep just the skills. Then it checks for the tools the skills use (ffmpeg, whisper.cpp, Node, Python and yt-dlp) and offers to install whatever is missing. Anything you already have is left alone. On a Mac it uses [Homebrew](https://brew.sh); install that first if you don't have it.
+The full studio gives you folders for footage, projects and finished videos, a taste file that learns from your notes, brands and the setup scripts. Just the skills adds them to the project you're in. Either way, open Claude Code and type \`/start\`. On a Mac it uses [Homebrew](https://brew.sh) for the tools; install that first if you don't have it.
 
-## Full studio: skills and tools
+## Just the skills, by hand
 
-The skills, every tool they use, and the folder layout.
+\`\`\`bash
+npx skills@latest add ${REPO}
+\`\`\`
+
+Then type \`/start\`. It offers the full studio once more, then checks for ffmpeg, whisper.cpp, Node, Python and yt-dlp and offers to install whatever is missing.
+
+## Full studio, by hand
 
 \`\`\`bash
 git clone https://github.com/${REPO} my-studio
