@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+// tools.mjs: check / install what the studio needs. Never runs brew or sudo.
+import fs from 'node:fs';
+import path from 'node:path';
+import https from 'node:https';
+import { spawnSync } from 'node:child_process';
+import { studioHome, kitDir, ensureDir, toolsFile } from './lib/paths.mjs';
+import { readJson, writeJson, parseArgs, cli } from './lib/json.mjs';
+import { ffmpegInfo, ffprobePath, resetCache } from './lib/ffmpeg.mjs';
+
+const HELP = `usage: tools.mjs check | install [--need captions,footage,refs] [--yes] | which <ffmpeg|ffprobe|whisper|yt-dlp>
+  check    print what is installed (and write ~/.video-studio/tools.json)
+  install  engine (npm), ffmpeg (ffmpeg-static if no full ffmpeg), Chrome for Remotion; extras via --need
+           whisper model download only with --yes; brew/winget commands are printed, never run`;
+const say = (m) => console.log(m);
+const isWin = process.platform === 'win32';
+const npm = isWin ? 'npm.cmd' : 'npm';
+
+function which(name) {
+  const r = spawnSync(isWin ? 'where' : 'which', [name], { encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.split('\n')[0].trim() : null;
+}
+function safe(f) { try { return f(); } catch { return null; } }
+
+export function gather() {
+  const home = studioHome();
+  const prev = readJson(toolsFile(), {});
+  resetCache();
+  const ff = safe(ffmpegInfo);
+  const fp = safe(ffprobePath);
+  const engineDir = path.join(home, 'engine', 'remotion');
+  const whisper = which('whisper-cli') || which('whisper-cpp') || which('main-whisper');
+  const models = ensureDirSafe(path.join(home, 'models'));
+  const t = {
+    ...prev,
+    updated: new Date().toISOString(),
+    node: process.version,
+    ffmpeg: ff ? { path: ff.path, source: ff.source, full: ff.full } : null,
+    ffprobe: fp,
+    engine: { remotion: fs.existsSync(path.join(engineDir, 'node_modules', 'remotion')) ? engineDir : null },
+    whisper: whisper ? { path: whisper, models } : null,
+    ytdlp: which('yt-dlp'),
+  };
+  return t;
+}
+function ensureDirSafe(d) {
+  try { return fs.readdirSync(d).filter((f) => f.startsWith('ggml-')); } catch { return []; }
+}
+function save(t) { ensureDir(studioHome()); writeJson(toolsFile(), t); }
+
+function download(url, dest) {
+  return new Promise((resolve, reject) => {
+    const go = (u, hops) => {
+      https.get(u, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 6) return go(new URL(res.headers.location, u).href, hops + 1);
+        if (res.statusCode !== 200) return reject(new Error(`download ${res.statusCode}`));
+        const tmp = dest + '.part';
+        const out = fs.createWriteStream(tmp);
+        res.pipe(out);
+        out.on('finish', () => out.close(() => { fs.renameSync(tmp, dest); resolve(); }));
+        out.on('error', reject);
+      }).on('error', reject);
+    };
+    go(url, 0);
+  });
+}
+function npmRun(args, cwd) {
+  const r = spawnSync(npm, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  if (r.status !== 0) throw new Error(`npm ${args[0]} failed: ${String(r.stderr).trim().split('\n').slice(-2).join(' ')}`);
+}
+
+async function install(a) {
+  const home = ensureDir(studioHome());
+  const need = String(a.need || '').split(',').filter(Boolean);
+  // engine
+  const engineDir = ensureDir(path.join(home, 'engine', 'remotion'));
+  const kitPkg = path.join(kitDir(), 'remotion', 'package.json');
+  if (fs.existsSync(path.join(engineDir, 'node_modules', 'remotion'))) say('engine: already installed');
+  else if (fs.existsSync(kitPkg)) {
+    fs.copyFileSync(kitPkg, path.join(engineDir, 'package.json'));
+    say('engine: npm install (a few minutes the first time)...');
+    npmRun(['install', '--no-audit', '--no-fund'], engineDir);
+    say('engine: installed');
+  } else say('engine: skipped (skills/video-kit/remotion/package.json not there yet)');
+  // ffmpeg
+  resetCache();
+  let ff = safe(ffmpegInfo);
+  if (!ff || !ff.full) {
+    say('ffmpeg: installing ffmpeg-static into ~/.video-studio/ffmpeg ...');
+    const d = ensureDir(path.join(home, 'ffmpeg'));
+    if (!fs.existsSync(path.join(d, 'package.json'))) writeJson(path.join(d, 'package.json'), { name: 'ffmpeg-tools', private: true });
+    npmRun(['install', '--no-audit', '--no-fund', 'ffmpeg-static', 'ffprobe-static'], d);
+    resetCache();
+    ff = ffmpegInfo();
+  }
+  say(`ffmpeg: ${ff.path} (${ff.source})`);
+  // Chrome for Remotion
+  if (fs.existsSync(path.join(engineDir, 'node_modules', '.bin'))) {
+    say('browser: npx remotion browser ensure');
+    const r = spawnSync(isWin ? 'npx.cmd' : 'npx', ['remotion', 'browser', 'ensure'], { cwd: engineDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    say(r.status === 0 ? 'browser: ready' : 'browser: could not ensure, Remotion will try again at render time');
+  }
+  // extras
+  if (need.includes('captions') || need.includes('footage')) {
+    if (!which('whisper-cli') && !which('whisper-cpp')) {
+      say('whisper.cpp is not installed. Install it yourself with:');
+      say(process.platform === 'darwin' ? '  brew install whisper-cpp' : isWin ? '  winget install whisper.cpp' : '  see https://github.com/ggml-org/whisper.cpp (build or package manager)');
+    }
+    const model = path.join(home, 'models', 'ggml-base.en.bin');
+    if (fs.existsSync(model)) say('whisper model: present');
+    else if (a.yes) {
+      ensureDir(path.dirname(model));
+      say('whisper model: downloading ggml-base.en.bin (about 142 MB) ...');
+      await download('https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin', model);
+      say('whisper model: done');
+    } else say('whisper model: not downloaded (142 MB). Run again with --yes to download ggml-base.en.bin');
+  }
+  if (need.includes('refs') && !which('yt-dlp')) {
+    say('yt-dlp is not installed. Install it yourself with:');
+    say(process.platform === 'darwin' ? '  brew install yt-dlp' : isWin ? '  winget install yt-dlp' : '  pipx install yt-dlp');
+  }
+  save(gather());
+  console.log(`ok install: ffmpeg ${ff.source}, tools.json written`);
+}
+
+cli(async (argv) => {
+  const a = parseArgs(argv, { bool: ['yes'] });
+  const cmd = a._[0];
+  if (cmd === 'check') {
+    const t = gather();
+    save(t);
+    say(`ffmpeg:  ${t.ffmpeg ? `${t.ffmpeg.path} (${t.ffmpeg.source}${t.ffmpeg.full ? '' : ', limited: missing filters'})` : 'missing'}`);
+    say(`engine:  ${t.engine.remotion || 'not installed'}`);
+    say(`whisper: ${t.whisper ? `${t.whisper.path} models: ${t.whisper.models.join(', ') || 'none'}` : 'not installed'}`);
+    say(`yt-dlp:  ${t.ytdlp || 'not installed'}`);
+    console.log(`ok check: ffmpeg ${t.ffmpeg ? 'yes' : 'no'}, engine ${t.engine.remotion ? 'yes' : 'no'}`);
+  } else if (cmd === 'install') await install(a);
+  else if (cmd === 'which') {
+    const t = gather();
+    const m = { ffmpeg: t.ffmpeg?.path, ffprobe: t.ffprobe, whisper: t.whisper?.path, 'yt-dlp': t.ytdlp }[a._[1]];
+    if (!m) throw new Error(`${a._[1]} not found`);
+    console.log(m);
+  } else throw new Error('usage: tools.mjs check|install|which (see --help)');
+}, HELP);
