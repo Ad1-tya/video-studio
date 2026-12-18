@@ -11,8 +11,8 @@ Read by every video skill. Keep it factual.
 - Music downloads: `Projects/<slug>/music/`
 
 ## Environment
-- Run before every shell command: `<e.g. source Tools/env.sh>`
-- ffmpeg: `<path>`  whisper.cpp model(s): `<path>`  Remotion project: `<path>`  HyperFrames: `npx hyperframes@<ver>`
+- The skills find their own tools (`node skills/video-kit/scripts/tools.mjs check`). Per-machine state is in `~/.video-studio`.
+- Engine: Remotion (default), HyperFrames if Remotion is not available.
 
 ## Delivery defaults
 - H.264 + AAC, 30 fps, bt709

@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-// Setup for the video studio: the full studio (recommended) or just the skills.
-//   npx github:designbyhalf/video-studio            asks which
-//   npx github:designbyhalf/video-studio --full [folder]
-//   npx github:designbyhalf/video-studio --skills
+// Setup for the video studio. Default: add the skills (no questions, no Homebrew).
+//   npx github:designbyhalf/video-studio                  adds the skills
+//   npx github:designbyhalf/video-studio --full [folder]  clones the full studio and runs setup
+// /start installs the core tools itself, in the background, on first use.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 
@@ -29,7 +28,7 @@ async function full(folder) {
   const dir = resolve(folder || (await ask(`Folder name ${dim("(video-studio)")}: `, "video-studio")));
   if (existsSync(join(dir, "skills", "start", "SKILL.md"))) console.log(`\n${dir} already has the studio. Updating it.`), run("git", ["-C", dir, "pull", "--ff-only"]);
   else if (!run("git", ["clone", `https://github.com/${REPO}.git`, dir])) process.exit(1);
-  console.log(`\n${bold("Installing the tools")} ${dim("(anything you already have is skipped)")}`);
+  console.log(`\n${bold("Installing the tools")} ${dim("(about 400 MB, no password)")}`);
   const ok = run("bash", [join(dir, "scripts", "setup.sh")], { cwd: dir });
   console.log(`\n${bold(ok ? "Your studio is ready." : "The studio is there, but some tools didn't install.")}`);
   if (!ok) console.log(`Run ${bold(`./scripts/setup.sh`)} in it again, or let /start install them.`);
@@ -39,23 +38,8 @@ async function full(folder) {
 async function skills() {
   console.log(`\n${bold("Adding the skills")}`);
   if (!run("npx", ["--yes", "skills@latest", "add", REPO])) process.exit(1);
-  const home = process.env.VIDEO_STUDIO_HOME || join(homedir(), ".video-studio");
-  mkdirSync(home, { recursive: true });
-  writeFileSync(join(home, "setup-choice"), "skills-only\n");
-  const tools = [join(process.cwd(), ".claude", "skills", "start", "tools.sh"), join(homedir(), ".claude", "skills", "start", "tools.sh")].find(existsSync);
-  if (tools) {
-    const go = await ask(`\nInstall the tools the skills need (ffmpeg, whisper.cpp, Node, Python, yt-dlp)? ${dim("(Y/n)")} `, "y");
-    if (/^y/i.test(go)) run("bash", [tools, "install"]);
-    else console.log("Skipped. /start will offer again before anything is built.");
-  }
-  console.log(`\nOpen Claude Code here and type ${bold("/start")}.\n`);
+  console.log(`\nOpen Claude Code and type ${bold("/start")}. It asks once before installing the tools it needs (about 400 MB, no password).\n`);
 }
 
 if (args.includes("--full")) await full(args.find((a) => !a.startsWith("-")));
-else if (args.includes("--skills")) await skills();
-else {
-  console.log(`\n${bold("Video Studio")}\n\n  1  Full studio ${dim("(recommended)")}  folders for footage, projects and videos,\n                                a taste file, brands and setup scripts\n  2  Just the skills            add them to this project\n`);
-  if (!process.stdin.isTTY) { console.log("Run again with --full [folder] or --skills."); process.exit(1); }
-  const pick = await ask(`Pick 1 or 2 ${dim("(1)")}: `, "1");
-  if (pick.startsWith("2")) await skills(); else await full();
-}
+else await skills();

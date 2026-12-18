@@ -11,14 +11,17 @@ guesses. This page gets the first kind.
 
 ## 1. Open the page
 Pick the video: the file the user named, else the newest render in `Output/` for the current project.
-Run, from the studio folder, **in the background** (Bash `run_in_background`):
-```bash
-node <skills>/start/ui/studio.mjs feedback Output/<file>.mp4 --project Projects/<slug>
-```
-(`<skills>` is the folder holding the studio skills; the page lives in the `/start` skill.) It opens the
-browser; with the desktop app use `--no-open` and open the printed URL in the browser pane. Then tell the user
-in one line: pause where something's wrong and type, or drag across the Comments lane for a stretch, then press
-Send feedback.
+- **Called by `/start`:** the studio page already has the feedback step. Nothing to open; wait for the answer with
+  `node <skills>/start/ui/studio.mjs wait feedback --project Projects/<slug>` (in the background).
+- **On its own:** run, in the background:
+  ```bash
+  node <skills>/start/ui/studio.mjs serve --project Projects/<slug>     # the studio page, feedback step
+  # or the one-shot page for any file:
+  node <skills>/start/ui/studio.mjs feedback Output/<file>.mp4 --project Projects/<slug>
+  ```
+  It opens the browser; in the desktop app use `--no-open` and open the printed URL in the browser pane. Tell the
+  user in one line: pause where something is wrong and type, or drag across the Comments lane for a stretch, then
+  press Send feedback.
 
 What the page has:
 - A player with play/pause, mute and full screen, and the keyboard shortcuts behind a key icon.

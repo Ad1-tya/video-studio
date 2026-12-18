@@ -1,0 +1,9 @@
+{
+  "name": "video-studio",
+  "description": "A video studio for Claude Code: /start takes an idea or a website to a finished, checked video, with brand, script, music, build, review and feedback steps.",
+  "version": "2.0.0",
+  "author": { "name": "designbyhalf" },
+  "homepage": "https://designbyhalf.com/lab/video-studio",
+  "repository": "https://github.com/designbyhalf/video-studio",
+  "license": "MIT"
+}

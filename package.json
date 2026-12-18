@@ -1,7 +1,7 @@
 {
   "name": "video-studio",
-  "version": "1.0.0",
-  "description": "Set up the video studio for Claude Code: the full studio, or just the skills.",
+  "version": "2.0.0",
+  "description": "Video studio for Claude Code: adds the skills, or sets up the full studio with --full.",
   "license": "MIT",
   "private": true,
   "type": "module",

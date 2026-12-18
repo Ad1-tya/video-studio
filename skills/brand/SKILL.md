@@ -90,25 +90,26 @@ Sample colours from the images, name the closest open fonts, and mark the brand 
   flat colour.
 - `BRAND.md`: the same content in words, plus a **Video notes** section: background colour, caption style
   (from the brand's type and colours), end card, how the logo animates.
-- Write a matching `brand.ts` for Remotion projects when the studio uses Remotion
-  (`templates/remotion-starter/src/brand.ts` shape).
+- **`motion_tokens`**: add them to `brand.json` using `start/reference/handbook/brand-motion.md` (look for the
+  brand's own motion first, then read the site into easing, durations, shapes, transitions and a `dont` list).
+  The engine reads colours, fonts and these tokens straight from `brand.json`; no separate code file is needed.
 
 ## 3. Hand it back for review
-Run the brand page from the `/start` skill's folder, in the background:
-```bash
-node <skills>/start/ui/studio.mjs brand brands/<slug>
-```
-Tell the user, in one line, to check the colours, type, logo, patterns and voice and approve or correct them.
-In a terminal-only setup, show a compact summary instead (colour names + hex, fonts with roles, logo path,
-gradients yes/no, 3 voice lines) and ask the same question.
+- **Called by `/start`:** do not open a page. The studio page shows the brand board; return `brand.json` and stop.
+- **Called on its own:** run the brand page in the background and tell the user, in one line, to check colours,
+  type, logo, patterns and voice and approve or correct them:
+  ```bash
+  node <skills>/start/ui/studio.mjs brand brands/<slug>
+  ```
+  Terminal only: show a compact summary (colour names + hex, fonts with roles, logo path, gradients yes/no,
+  3 voice lines) and ask the same question.
 
 When the answer comes back:
-- **Files the user added** (logos, fonts, guidelines) land in `brands/<slug>/assets/` and are listed in the answer.
-  Look at each one, add it to `brand.json` (logos, fonts) and `BRAND.md`, and read any guideline PDF the same way
-  as in step 1.
-- **Approved**: apply any inline edits, set `"status": "approved"`, update `BRAND.md`, and move on.
-- **Changes**: fix what they said (look again at the source if they say something is wrong), then show the
-  page again. Don't start the storyboard on a draft brand unless the user says to.
+- **Files the user added** land in `brands/<slug>/assets/`. Look at each one, add it to `brand.json` and
+  `BRAND.md`, and read any guideline PDF as in step 1.
+- **Approved**: apply inline edits, set `"status": "approved"`, update `BRAND.md`.
+- **Changes**: fix what they said (look at the source again if they say something is wrong) and show it again.
+  Don't start the storyboard on a draft brand unless the user says to.
 
 ## Rules
 - Real values only. If a value can't be found, leave it out and say so; never fill it with a guess.

@@ -2,7 +2,7 @@
 
 Claude is the video editor in this folder.
 
-Before any video work read `STUDIO.md` (folders, tools, delivery) and use the studio skills in order:
+Before any video work read `STUDIO.md` (folders, delivery) and use the studio skills in order:
 `/brand` -> `/storyboard` -> `/music` + `/inspo` -> `/make-video` -> `/review` -> `/feedback`, then `/learn-taste`.
 
 **Guide people who don't type skills.** When someone asks for a new video in plain words ("make a launch video for
@@ -12,7 +12,7 @@ if they prefer). Don't jump straight to rendering.
 
 Rules:
 - Never modify anything in `Assets/`. Write new files only.
-- Run `source scripts/env.sh` at the start of every shell command.
+- Tools come from `skills/video-kit/scripts/tools.mjs` (checked by `/start`). Do not install with Homebrew unless the user asks.
 - Load the user's taste with `/taste` before storyboarding or building; taste rules beat skill defaults.
 - Use only the brand kit of the brand the video is for, and only once it is approved (`/brand`). Flat brand colours;
   no gradients unless the kit says so.

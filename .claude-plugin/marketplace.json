@@ -1,0 +1,12 @@
+{
+  "name": "video-studio",
+  "owner": { "name": "designbyhalf" },
+  "plugins": [
+    {
+      "name": "video-studio",
+      "source": "./",
+      "description": "A video studio for Claude Code: /start takes an idea or a website to a finished, checked video.",
+      "version": "2.0.0"
+    }
+  ]
+}
