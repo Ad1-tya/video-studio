@@ -109,6 +109,9 @@ export async function mountFeedback(app, data, opts = {}) {
   };
   const span = (c) => (c.t == null ? "Whole video" : c.t2 != null ? `${fmt(c.t)} – ${fmt(c.t2)}` : fmt(c.t));
   const beatAt = (t) => (data.beats || []).find((b) => t >= b.start && t < b.end)?.id;
+  // With shots.json + video.json the director thinks in shots: a note carries shot_id (and its name), else the beat.
+  const shotAt = (t) => (data.shots || []).find((s) => t >= s.start && t < s.end);
+  const place = (t) => { const s = t == null ? null : shotAt(t); return s ? { shot_id: s.id, shot: s.name, beat: beatAt(t) } : { beat: beatAt(t) }; };
 
   function drawRuler() {
     if (!duration) return;
@@ -254,7 +257,7 @@ export async function mountFeedback(app, data, opts = {}) {
     if (drag.edit) {
       const c = drag.edit;
       lane.classList.remove("editing-pin");
-      if (c.t != null) c.beat = beatAt(c.t);
+      if (c.t != null) { delete c.shot_id; delete c.shot; Object.assign(c, place(c.t)); }
       drag = null;
       save(); drawPins(); drawList();
       return;
@@ -380,7 +383,7 @@ export async function mountFeedback(app, data, opts = {}) {
         const card = h("div", { class: `comment${c.id === enterId ? " enter" : ""}${c.id === activeId ? " active" : ""}${c.id === hoverId ? " hover" : ""}`, id: `c${c.id}` },
           h("div", { class: "body" },
           h("div", { class: "top" },
-            h("div", { class: "when" }, h("span", { class: "num" }, String(number(c))), h("span", { class: "time" }, span(c)), c.beat ? h("span", { class: "beat-tag" }, `Beat ${c.beat}`) : null),
+            h("div", { class: "when" }, h("span", { class: "num" }, String(number(c))), h("span", { class: "time" }, span(c)), c.shot_id != null ? h("span", { class: "beat-tag", title: c.shot || "" }, `Shot ${c.shot_id}${c.shot ? ` · ${c.shot.split(" “")[0]}` : ""}`) : c.beat ? h("span", { class: "beat-tag" }, `Beat ${c.beat}`) : null),
             h("div", { class: "tools" },
               h("button", { class: "tool", type: "button", title: "Edit", "aria-label": "Edit comment", onclick: (e) => { e.stopPropagation(); startEdit(); } }, icons.edit()),
               h("button", { class: "tool", type: "button", title: "Delete", "aria-label": "Delete comment", onclick: (e) => { e.stopPropagation(); deleteComment(c.id); } }, icons.trash()))),
@@ -435,7 +438,7 @@ export async function mountFeedback(app, data, opts = {}) {
     toastAction("Comment deleted", "Undo", () => restore(undoStack, redoStack));
   }
   function reAdd(c) {
-    const copy = { id: Date.now(), t: c.t, ...(c.t2 != null ? { t2: c.t2 } : {}), text: c.text, beat: beatAt(c.t) };
+    const copy = { id: Date.now(), t: c.t, ...(c.t2 != null ? { t2: c.t2 } : {}), text: c.text, ...place(c.t) };
     comments.push(copy); save(); activeId = copy.id; drawPins(); setHistory(false);
   }
   function focusComment(id, scroll) {
@@ -473,7 +476,7 @@ export async function mountFeedback(app, data, opts = {}) {
     if (!text) return input.focus();
     const at = sel || (wholeVideo ? null : { t: video.currentTime });
     const c = at
-      ? { id: Date.now(), t: +at.t.toFixed(2), ...(at.t2 != null ? { t2: +at.t2.toFixed(2) } : {}), text, beat: beatAt(at.t) }
+      ? { id: Date.now(), t: +at.t.toFixed(2), ...(at.t2 != null ? { t2: +at.t2.toFixed(2) } : {}), text, ...place(at.t) }
       : { id: Date.now(), t: null, text };
     comments.push(c);
     enterId = c.id;
@@ -518,7 +521,7 @@ export async function mountFeedback(app, data, opts = {}) {
   /* ---------- send */
   const asText = () => [
     `Feedback on ${data.video}`,
-    ...[...comments].sort((a, b) => a.id - b.id).map((c, i) => `${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`),
+    ...[...comments].sort((a, b) => a.id - b.id).map((c, i) => `${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.shot_id != null ? ` (shot ${c.shot_id})` : c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`),
   ].filter(Boolean).join("\n");
   const payload = () => ({ video: data.video, project: data.project, duration, comments: [...comments].sort((a, b) => a.id - b.id).map(({ id, ...c }, i) => ({ n: i + 1, ...c })), general: "" });
   const sendBtn = h("button", { class: "btn primary", type: "button" }, "Send feedback");

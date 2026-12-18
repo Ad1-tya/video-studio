@@ -47,9 +47,10 @@ export function mountScript(el, ctx) {
     const span = h("span", { class: `words ${cls}`, contenteditable: ro ? "false" : "plaintext-only", role: ro ? null : "textbox", spellcheck: "true",
       "aria-label": `Scene ${b.id} ${field === "onScreen" ? "on-screen words" : "story"}`, "data-key": `${b.id}:${field}` }, textOf(b, field));
     if (field === "onScreen" && brandFont()) span.style.fontFamily = `"${brandFont()}", var(--font-sans)`;
-    span.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); span.blur(); } });
+    // Enter finishes editing; Shift+Enter starts a new line (kept as \n in the answer).
+    span.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); span.blur(); } });
     span.addEventListener("input", () => {
-      const v = span.innerText.replace(/\s+/g, " ").trim();
+      const v = span.innerText.split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).join("\n").replace(/\n{2,}/g, "\n").trim();
       const k = `${b.id}:${field}`;
       if (v === (b[field] || "").trim()) edits.delete(k); else edits.set(k, { beat: b.id, field, from: b[field] || "", to: v });
       span.classList.toggle("changed", edits.has(k));

@@ -56,12 +56,13 @@ export function mountBrand(el, ctx) {
       return;
     }
     const logos = (b.logos || []).filter((l) => l.file);
+    const noLogo = !logos.length && (!brandBusy() || [].concat(b.notes?.missing || []).some((m) => /logo/i.test(String(m))));
     const shots = [].concat(b.images || [], b.posters || [], b.screenshots || []).map((x) => (typeof x === "string" ? { file: x } : x)).filter((x) => x?.file && IMG.test(x.file));
     brandBox.replaceChildren(head, h("div", { class: "brand-card" },
       h("div", { class: "brand-row" },
         h("span", { class: "field-label" }, "Logo"),
-        logos.length || !brandBusy()
-          ? h("div", { class: "thumbs" }, ...logos.map((l) => IMG.test(l.file) ? logoTile(l) : h("span", { class: "hint" }, l.file.split("/").pop())), ro ? null : uploadTile())
+        logos.length || noLogo
+          ? h("div", { class: "thumbs" }, noLogo ? h("p", { class: "hint no-logo" }, ro ? "No logo found" : "No logo found, add one") : null, ...logos.map((l) => IMG.test(l.file) ? logoTile(l) : h("span", { class: "hint" }, l.file.split("/").pop())), ro ? null : uploadTile())
           : skeleton("logo-sk", "Finding the logo")),
       h("div", { class: "brand-row" }, h("span", { class: "field-label" }, "Colours"), drawColours(b)),
       h("div", { class: "brand-row" }, h("span", { class: "field-label" }, "Fonts"),

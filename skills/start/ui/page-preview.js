@@ -20,7 +20,12 @@ export function progressPanel() {
     const run = running(events);
     const last = events[events.length - 1];
     const est = estimate(run, events, snap?.timings || {});
-    now.textContent = run ? run.last?.msg || "Working" : last?.msg || "Waiting for Claude to start";
+    // Right after an answer, say what comes next until the new round reports progress.
+    const lastAnswer = !run && [...events].reverse().find((e) => e.kind === "answered" && (e.step === "feedback" || e.step === "script" || e.step === "final"));
+    const next = lastAnswer && lastAnswer === [...events].reverse().find((e) => e.kind !== "notification" && e.kind !== "clear")
+      ? (lastAnswer.step === "feedback" ? (/final/i.test(lastAnswer.msg) ? "Making the final video" : "Working on your notes") : lastAnswer.step === "final" ? "Making the new format" : "Starting the build")
+      : null;
+    now.textContent = run ? run.last?.msg || "Working" : next || last?.msg || "Waiting for Claude to start";
     el.classList.toggle("idle", !run);
     if (est) {
       fill.style.width = `${est.pct}%`;

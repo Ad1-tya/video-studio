@@ -946,3 +946,6 @@ a.btn.primary { color: var(--fg-inverse); }
 .filmstrip li { display: grid; gap: 0.25rem; animation: enter 0.35s var(--ease); }
 .filmstrip .thumb-img { padding: 0; overflow: hidden; }
 .filmstrip .thumb-img img { height: 96px; width: auto; max-width: 12rem; max-height: none; }
+
+.words.bold, .rt-words { white-space: pre-wrap; }
+.no-logo { align-self: center; margin-right: 0.5rem; }

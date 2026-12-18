@@ -103,7 +103,7 @@ export function summarise(page, a, snap = {}) {
   }
   if (page === "feedback") {
     L.push(a.action === "final" ? `# Make the final video (${a.video || "latest preview"})` : `# Notes on ${a.video || "the preview"}`, "");
-    (a.comments || []).forEach((c, i) => L.push(`${c.n ?? i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`));
+    (a.comments || []).forEach((c, i) => L.push(`${c.n ?? i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.shot_id != null ? ` (shot ${c.shot_id}${c.shot ? `, ${c.shot}` : ""})` : c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`));
     if (a.general?.trim()) L.push("", `General: ${a.general.trim()}`);
     if (a.action === "final") L.push((a.comments || []).length ? "\nApply these small notes in the final render." : "No notes: render the final video at full quality.");
     else if (!(a.comments || []).length) L.push("No comments.");
@@ -157,7 +157,7 @@ function makeSnapshotter(projectDir, root) {
     const g = (() => { try { return JSON.parse(fs.readFileSync(path.join(os.homedir(), ".video-studio", "timings.json"), "utf8")); } catch { return null; } })();
     return { global: g, project: readJson("timeline.json") };
   };
-  const watched = ["brief.json", "brand.json", "directions.json", "script.json", "music/track.json", "music/alternatives.json", "music/candidates.json", "state.json", "credits.txt", "music/credits.txt", "timeline.json", "video.json"];
+  const watched = ["brief.json", "brand.json", "directions.json", "script.json", "music/track.json", "music/alternatives.json", "music/candidates.json", "state.json", "credits.txt", "music/credits.txt", "timeline.json", "video.json", "shots.json"];
   const signature = () => {
     const parts = watched.map((f) => mtime(path.join(projectDir, f)));
     const ans = path.join(projectDir, "answers");
@@ -203,6 +203,7 @@ function makeSnapshotter(projectDir, root) {
       state: readJson("state.json"),
       stateMtime: mtime(path.join(projectDir, "state.json")),
       video: readJson("video.json"),
+      shots: readJson("shots.json"),
       credits: readText("credits.txt") || readText("music/credits.txt"),
       answers,
       pending,

@@ -4,6 +4,19 @@ import { h, quiet, toast, icons } from "./common.js";
 import { mountFeedback } from "./feedback.js";
 import { activityList } from "./page-preview.js";
 
+/** Shots from shots.json placed in time with video.json's scenes (same ids, frames), so notes name the shot. */
+export function shotTimes(snap) {
+  const list = snap.shots?.shots || (Array.isArray(snap.shots) ? snap.shots : []);
+  const scenes = snap.video?.scenes || [];
+  const fps = snap.video?.fps || snap.shots?.fps || 30;
+  return list.map((s) => {
+    const sc = scenes.find((x) => x.id === s.id);
+    if (!sc) return null;
+    const words = s.text ? ` “${String(s.text).split("\n")[0].slice(0, 28)}”` : "";
+    return { id: s.id, name: `${s.scene || "shot"}${words}`, start: sc.from / fps, end: (sc.from + sc.dur) / fps };
+  }).filter(Boolean);
+}
+
 export function mountFeedbackStep(el, ctx) {
   let snap = ctx.snap;
   const ac = new AbortController();
@@ -32,7 +45,7 @@ export function mountFeedbackStep(el, ctx) {
         h("p", { class: "hint mono" }, p.name));
     }
     const t = await fetch(`/api/thumbs?p=${encodeURIComponent(p.file)}`).then((r) => r.json()).catch(() => ({}));
-    const data = { video: p.file, name: p.name, project: snap.project, duration: t.duration || probe.duration, thumbs: t.thumbs || [], beats: snap.script?.beats || [], history: t.history || [] };
+    const data = { video: p.file, name: p.name, project: snap.project, duration: t.duration || probe.duration, thumbs: t.thumbs || [], beats: snap.script?.beats || [], shots: shotTimes(snap), history: t.history || [] };
     const box = h("div", { class: "fb-wrap" });
     el.replaceChildren(box);
     const quality = /preview/i.test(p.name) || snap.video?.quality === "preview" ? "preview" : null;

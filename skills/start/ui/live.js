@@ -88,6 +88,8 @@ export function running(events) {
   for (const e of events) {
     if (!e.step) continue;
     const userTurn = e.who === "user" || e.kind === "wait" || e.kind === "answered";
+    // The user just answered: whatever ran before is over, so old progress never lingers on the next round.
+    if (e.kind === "answered") { open.clear(); continue; }
     if (userTurn || e.kind === "done" || e.kind === "error") { open.delete(e.step); continue; }
     if (USER_STOPS.has(e.step) && e.who !== "claude") continue;
     if (e.kind === "start") open.set(e.step, { step: e.step, start: e.t, last: e });
