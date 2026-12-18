@@ -13,8 +13,9 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 - `SKILLS/start/reference/handbook/real-films.md` and `SKILLS/start/reference/handbook/brand-motion.md`
 
 **Write `P/look.md`, at most 15 lines:**
-- **Refs:** one line each on what to take from them. With no references in the brief, use, in this order: the references named in `TASTE`; two films from `real-films.md` that match the brand's personality; this brand's past approved films (lines for this brand in `~/.video-studio/history.jsonl`: their treatment and what worked). Say which you used.
-- **Signature move:** start from `brand.json` → `signature_motion`.
+- **Refs:** one line each on what to take from them. With no references in the brief, use, in this order: the references named in `TASTE`; two films from `real-films.md` that match the brand's personality; Say which you used.
+- **This brand's past films** (lines for this brand in `~/.video-studio/history.jsonl`) are what **not** to repeat: never take their concept, hero or motif as this film's, unless the brief asks for a series. List them under "Avoid".
+- **Signature move:** start from `brand.json` → `signature_motion`; if it is missing, derive one from `motion_tokens` (ease, durations, shapes, texture), never from a past film.
 - **Type:** size relative to the frame, weight, casing
 - **Layout and safe areas** for the ratio
 - **Motion:**

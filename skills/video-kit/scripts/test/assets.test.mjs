@@ -42,13 +42,20 @@ test('assets creates public/ and copies the brand folder with brand.json paths',
     fs.writeFileSync(path.join(bdir, 'logos', 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>');
     fs.writeFileSync(path.join(bdir, 'fonts', 'Acme.woff2'), 'font');
     fs.writeFileSync(path.join(bdir, 'shapes', 'arc.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>');
-    const brand = { name: 'Acme', slug: 'acme', logos: [{ file: 'logos/logo.svg' }], fonts: [{ family: 'Acme', file: 'fonts/Acme.woff2' }, { family: 'Gone', file: 'fonts/Gone.woff2' }], motion_tokens: { shapes: ['shapes/arc.svg'] } };
+    // screenshots in a folder brand.json doesn't list, one in a nested key, and a top-level file it names
+    fs.mkdirSync(path.join(bdir, 'img'), { recursive: true });
+    fs.writeFileSync(path.join(bdir, 'img', 'dashboard.png'), 'png');
+    fs.mkdirSync(path.join(bdir, 'refs'), { recursive: true });
+    fs.writeFileSync(path.join(bdir, 'refs', 'guide.pdf'), 'pdf');
+    fs.writeFileSync(path.join(bdir, 'mark.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>');
+    const brand = { name: 'Acme', slug: 'acme', logos: [{ file: 'logos/logo.svg' }], fonts: [{ family: 'Acme', file: 'fonts/Acme.woff2' }, { family: 'Gone', file: 'fonts/Gone.woff2' }], motion_tokens: { shapes: ['shapes/arc.svg'] }, ui: { screens: [{ file: 'mark.svg', label: 'the mark' }] }, url: 'acme.com' };
     fs.writeFileSync(path.join(bdir, 'brand.json'), JSON.stringify(brand));
     fs.mkdirSync(P, { recursive: true });
     fs.writeFileSync(path.join(P, 'brand.json'), JSON.stringify(brand));
     const r = spawnSync('node', [script, P], { encoding: 'utf8' });
-    assert.match(r.stdout, /^ok assets: .*3 brand files copied, 1 brand files missing: fonts\/Gone.woff2/, r.stdout + r.stderr);
-    for (const f of ['logos/logo.svg', 'fonts/Acme.woff2', 'shapes/arc.svg']) assert.ok(fs.existsSync(path.join(P, 'public', f)), f);
+    assert.match(r.stdout, /^ok assets: .*5 brand files copied, 1 brand files missing: fonts\/Gone.woff2/, r.stdout + r.stderr);
+    for (const f of ['logos/logo.svg', 'fonts/Acme.woff2', 'shapes/arc.svg', 'img/dashboard.png', 'mark.svg']) assert.ok(fs.existsSync(path.join(P, 'public', f)), f);
+    assert.ok(!fs.existsSync(path.join(P, 'public', 'refs')), 'refs/ is not copied');
     const j = JSON.parse(fs.readFileSync(path.join(P, 'assets.json'), 'utf8'));
     assert.deepEqual(j.brand.missing, ['fonts/Gone.woff2']);
     assert.match(spawnSync('node', [script, P], { encoding: 'utf8' }).stdout, /0 brand files copied/, 'second run copies nothing');

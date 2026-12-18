@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { kitDir, projectDir, ensureDir } from './lib/paths.mjs';
 import { readJson, writeJson } from './lib/json.mjs';
-import { checkRenderArgs, stillFrames } from './lib/render-args.mjs';
+import { checkRenderArgs, stillFrames, clearStills } from './lib/render-args.mjs';
 import { run as ffrun, probe, ffmpegPath, runAac } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
 
@@ -117,8 +117,7 @@ async function main() {
     const only = args.scenes ? new Set(String(args.scenes).split(',').map((x) => x.trim())) : null;
     const frames = stillFrames(video, { at, scenes: only });
     const dir = path.join(outDir, 'stills');
-    fs.rmSync(dir, { recursive: true, force: true });
-    ensureDir(dir);
+    clearStills(dir, only);
     const files = [];
     if (frames.length) {
       const times = frames.map((f) => +(f.frame / fps).toFixed(3));

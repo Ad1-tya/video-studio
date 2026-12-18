@@ -121,3 +121,16 @@ test('shots-lint exits 1 on failure, so a chained build never runs', () => {
     assert.match(r.stdout, /^error: shots-lint/m);
   } finally { rm(d); }
 });
+
+test('shots-lint: the end-card hold counts from the music end hit when that is later; phones are judged by height', () => {
+  const end = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
+  end.shots[5] = { ...end.shots[5], props: { urlAt: 0.5 } }; // lands at 15.5, card ends at 20
+  assert.match(lint(end).problems.join(), /holds 4\.5 s/);
+  assert.deepEqual(lint(end, { endHit: 18 }).problems, [], 'lockup on the end hit at 18 s, 2 s hold');
+  assert.match(lint(end, { endHit: 16 }).problems.join(), /holds 4\.0 s after its last element lands and the music end hit/);
+  const ph = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
+  ph.shots[2] = { ...ph.shots[2], props: { device: 'phone', size: 300 } };
+  assert.deepEqual(lint(ph).problems, [], 'a 300 px wide phone is 615 px tall');
+  ph.shots[2] = { ...ph.shots[2], props: { device: 'phone', size: 200 } };
+  assert.match(lint(ph).problems.join(), /the phone is 410 px tall/);
+});

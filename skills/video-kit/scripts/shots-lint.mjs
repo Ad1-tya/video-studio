@@ -55,7 +55,10 @@ export function sizeProblems(shots, ratio = '16x9') {
   for (const s of shots) {
     const p = s.props ?? {};
     const sz = num(p.size), dev = s.scene === 'device' || s.scene === 'ui-screens' || p.device;
-    if (((s.hero && s.scene !== 'statement') || dev) && sz != null && sz < 0.45 * (dev ? W : short)) out.push(`shot ${s.id}: the ${s.hero ? 'hero subject' : 'device'} is ${sz} px, under 45% of the frame (${Math.round(0.45 * (dev ? W : short))} px): make it bigger`);
+    // a device's `size` is its frame WIDTH; a phone is about 2.05x as tall as wide, so it is judged by its height
+    const phone = dev && (p.device === 'phone' || p.kind === 'phone');
+    if (phone && sz != null && sz * 2.05 < 0.45 * 1080) out.push(`shot ${s.id}: the phone is ${Math.round(sz * 2.05)} px tall, under 45% of the frame height (486 px): make it bigger`);
+    else if (!phone && ((s.hero && s.scene !== 'statement') || dev) && sz != null && sz < 0.45 * (dev ? W : short)) out.push(`shot ${s.id}: the ${s.hero ? 'hero subject' : 'device'} is ${sz} px, under 45% of the frame (${Math.round(0.45 * (dev ? W : short))} px): make it bigger`);
     const head = num(p.textSize) ?? num(p.titleSize) ?? num(s.type?.size);
     if (head != null && head < 0.06 * 1080) out.push(`shot ${s.id}: headline type ${head} px is under 6% of the frame height (65 px)`);
     if (s.scene === 'statement') {
@@ -67,7 +70,7 @@ export function sizeProblems(shots, ratio = '16x9') {
 }
 
 /** lint(shots) -> { problems: [string], stats } */
-export function lint(doc) {
+export function lint(doc, { endHit = doc.end_hit_s ?? null } = {}) {
   const shots = doc.shots ?? [];
   const problems = [];
   carryKinds = new Map((doc.carry ?? []).map((d) => [d.id, d.kind]));
@@ -121,9 +124,13 @@ export function lint(doc) {
   if (end) {
     const d = lenOf(end, doc.bpm);
     const last = Math.max(0, ...TIME_PROPS.map((k) => end.props?.[k]).filter((x) => typeof x === 'number'));
-    const hold = end.hold_s ?? (d != null && end.end_s != null ? d - last : null);
+    // The lockup lands on the music's end hit and then holds: measure the hold from the later of the last element
+    // landing and the end hit, so a music tail never forces the address to arrive late.
+    let from = end.start_s != null ? end.start_s + last : null;
+    if (from != null && endHit != null && endHit > from && endHit <= end.end_s) from = endHit;
+    const hold = end.hold_s ?? (end.end_s != null && from != null ? end.end_s - from : d != null ? d - last : null);
     stats.end_hold_s = hold == null ? null : +hold.toFixed(2);
-    if (hold != null && hold > 2.5) problems.push(`the end card holds ${hold.toFixed(1)} s after its last element lands (max 2.5 s): end on the music hit`);
+    if (hold != null && hold > 2.5) problems.push(`the end card holds ${hold.toFixed(1)} s after its last element lands${endHit != null ? ' and the music end hit' : ''} (max 2.5 s): land the lockup on the end hit`);
   }
   if (warnings.length && problems.length) problems.push(...warnings.map((w) => 'and ' + w));
   return { problems, warnings, stats };
@@ -187,7 +194,8 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   const file = fs.existsSync(p) && fs.statSync(p).isDirectory() ? path.join(p, 'shots.json') : p;
   if (!fs.existsSync(file)) throw new Error(`no shots.json at ${file}`);
   const doc = readJson(file);
-  const { problems, warnings, stats } = lint(doc);
+  const beats = readJson(path.join(path.dirname(file), 'beats.json'), {});
+  const { problems, warnings, stats } = lint(doc, { endHit: doc.end_hit_s ?? beats.end_hit_s ?? null });
   const brand = a.brand ?? doc.brand ?? readJson(path.join(path.dirname(file), 'brand.json'), {}).slug ?? null;
   const orig = originality(doc, brand, readHistory(a.history ? path.resolve(a.history) : path.join(studioHome(), 'history.jsonl')));
   problems.push(...orig.problems);

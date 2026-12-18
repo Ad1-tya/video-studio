@@ -34,6 +34,15 @@ Sources: GitHub brand motion principles (show product UI accurately, minimal abs
 - Scroll page: linear scroll at 120 to 200 px/s with a slight ease at start and stop; stop on the element that matters for 1.5 s.
 - Typing: show the prompt typing, then the result sliding up with a mask reveal at 600 ms.
 
+## Composition (the director's defaults)
+
+- One subject per shot, filling at least 60% of the frame. A dashboard at 1000 px wide in a 1920 frame reads as tiny: crop it.
+- Crop to the part that matters with the device's `focus` (the screen region to show), instead of shrinking the whole page; a card's `crop` is in pixels of the source image (see `pieces.md`).
+- Device `size` is the frame's **width**; a phone is about 2.05 times as tall as wide, so a phone near 500 px wide already fills the height. Give a device headline its own space (`top`/`textPos`) so the device doesn't cover it.
+- Type big: hero lines 10 to 14% of the frame height, headlines at least 6%.
+- Carry the motif across shots with the `draw` overlays (strokes, underlines, strikes drawn over cards and the end card).
+- Nothing near-static for more than 2 s: a slow push over a still screen is still static; add a scroll, a highlight, a cursor-free click, or cut.
+
 ## Readability
 
 - Text on screen at least 28 to 32 px equivalent at 1080p, 36 px+ for vertical. Crop to the active region on 9:16.

@@ -18,7 +18,7 @@ import { readJson, writeJson } from './lib/json.mjs';
 import { run as ffrun, probe, runAac } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
 import { readSettings } from './lib/settings.mjs';
-import { checkRenderArgs, stillFrames } from './lib/render-args.mjs';
+import { checkRenderArgs, stillFrames, clearStills } from './lib/render-args.mjs';
 
 const USAGE = 'usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b] [--no-bench] | [<project>] --warm | <project> --stills [--at mid,transitions]';
 const fail = (msg) => {
@@ -268,8 +268,7 @@ async function main() {
     const only = args.scenes ? new Set(String(args.scenes).split(',').map((x) => x.trim())) : null;
     const frames = stillFrames(video, { at, scenes: only });
     const dir = path.join(outDir, 'stills');
-    fs.rmSync(dir, { recursive: true, force: true });
-    ensureDir(dir);
+    clearStills(dir, only);
     const files = [];
     for (const { frame, name } of frames) {
       const file = path.join(dir, `${name}.png`);

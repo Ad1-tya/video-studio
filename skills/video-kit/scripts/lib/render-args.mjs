@@ -1,5 +1,7 @@
 // Shared argument rules for render.mjs and render-hf.mjs: unknown flags, missing values and bad choices are errors,
 // so a typo never starts a full render. Also the frame list for --stills.
+import fs from 'node:fs';
+import path from 'node:path';
 import { parseArgs } from './json.mjs';
 
 /** checkRenderArgs(argv, {usage, bool, value}) -> {args} or {error}. */
@@ -34,4 +36,12 @@ export function stillFrames(video, { at = ['mid', 'transitions'], scenes = null 
     if (at.includes('mid')) out.push({ frame: Math.min(video.duration - 1, s.from + Math.floor((s.dur || 1) / 2)), name: `scene-${s.id}-mid` });
   }
   return out;
+}
+
+/** Clear out/stills before a --stills run: everything, or with --scenes only those scenes' stills, so separate
+ *  --scenes runs add up. */
+export function clearStills(dir, only) {
+  if (!only) fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  if (only) for (const f of fs.readdirSync(dir)) if ([...only].some((id) => f.startsWith(`scene-${id}-`))) fs.rmSync(path.join(dir, f), { force: true });
 }

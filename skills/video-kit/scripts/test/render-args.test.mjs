@@ -81,3 +81,15 @@ test('scripts run when started through a symlinked skills folder', () => {
     }
   } finally { rm(d); }
 });
+
+test('clearStills: a --scenes run replaces only those scenes\' stills', async () => {
+  const { clearStills } = await import('../lib/render-args.mjs');
+  const d = tmpDir('stills');
+  try {
+    for (const f of ['scene-1-mid.png', 'scene-2-mid.png', 'scene-2-in-push.png', 'scene-12-mid.png']) fs.writeFileSync(path.join(d, f), 'x');
+    clearStills(d, new Set(['2']));
+    assert.deepEqual(fs.readdirSync(d).sort(), ['scene-1-mid.png', 'scene-12-mid.png']);
+    clearStills(d, null);
+    assert.deepEqual(fs.readdirSync(d), []);
+  } finally { rm(d); }
+});

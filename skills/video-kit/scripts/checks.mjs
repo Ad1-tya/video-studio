@@ -7,8 +7,10 @@ import { isMain } from './lib/paths.mjs';
 import { parseArgs, writeJson, cli } from './lib/json.mjs';
 import { run, probe, ffmpegInfo } from './lib/ffmpeg.mjs';
 
-const HELP = `usage: checks.mjs <video> [--expect-duration 30] [--expect-size 1920x1080] [--lufs -14] [--allow-freeze] [--allow-black] [--allow-empty] [--out checks.json]
-  writes checks.json {pass, issues:[{kind, severity, t, msg}], metrics} and contact.jpg (1 frame per second, tiled) next to it`;
+const HELP = `usage: checks.mjs <video> [--expect-duration 30] [--expect-size 1920x1080] [--lufs -14] [--allow-freeze] [--allow-black] [--allow-empty] [--static-threshold 1] [--out checks.json]
+  writes checks.json {pass, issues:[{kind, severity, t, msg}], metrics} and contact.jpg (1 frame per second, tiled) next to it
+  near-static: a warning when the picture changes less than --static-threshold (mean grey levels on a 64x36 frame,
+  compared one second apart) for more than 2 s, outside the last 3 s (the end-card hold). Slow pushes on a still count.`;
 const GW = 64, GH = 36;
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -26,6 +28,26 @@ export function findGlitches(frames, fps, { threshold = 12, ratio = 0.35 } = {})
   return out;
 }
 
+
+/** Near-static stretches: the frame one second later differs by less than `threshold` (mean grey levels, 64x36).
+ *  Catches slow pushes and drifts over a still layout, which freezedetect misses. The last `tail` seconds are ignored. */
+export function findNearStatic(frames, fps, { threshold = 1, minLen = 2, tail = 3 } = {}) {
+  const d = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+  const step = Math.max(1, Math.round(fps));
+  const n = frames.length, dur = n / fps, out = [];
+  const still = [];
+  for (let i = 0; i + step < n; i++) still.push(d(frames[i], frames[i + step]) < threshold);
+  let i = 0;
+  while (i < still.length) {
+    if (!still[i]) { i++; continue; }
+    let j = i;
+    while (j + 1 < still.length && still[j + 1]) j++;
+    const start = i / fps, end = Math.min((j + step) / fps, dur - tail);
+    if (end - start > minLen) out.push({ start: r2(start), end: r2(end), len: r2(end - start) });
+    i = j + 1;
+  }
+  return out;
+}
 
 const EW = 160, EH = 90;
 /** Per-frame stats on an rgb24 EWxEH frame: mean luma and the largest stddev of luma / chroma. */
@@ -135,6 +157,7 @@ async function main(argv) {
     const g = findGlitches(frames, fps);
     metrics.frames = n;
     for (const x of g) add('glitch', 'error', `one-frame glitch at frame ${x.frame} (${x.t} s)`, x.t);
+    for (const x of findNearStatic(frames, fps, { threshold: Number(a['static-threshold'] ?? 1) })) add('static', 'warning', `near-static for ${x.len} s from ${x.start} s: give it motion (a move, a carry, a reveal)`, x.start);
   }
 
   // contact sheet: 1 frame per second (at most 60 tiles)

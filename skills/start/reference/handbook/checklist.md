@@ -18,7 +18,9 @@ Run it on `shots.json` before building, then again on the preview contact sheet.
 14. **Formats.** Each ratio checked on its own, not as a crop of 16:9; UI, logo and URL out of platform UI zones (9:16: bottom 320 px free).
 15. **Technical (`checks.json`).** Correct size, fps and codec; no black, empty or flash frames, frozen stretches or single-frame glitches; audio present; contact sheet looked at. Every `checks.json` error and every problem seen in a still is *must fix*: never wave one off as "just a dark background". If an error is truly fine, say which frame you looked at and why in `review.md`.
 16. **No empty frames (stills).** After a cut or wipe onto a plain background, text or an object is on screen within 3 frames; nothing sits blank waiting for a reveal.
+17. **Composition (stills).** One subject per shot, filling at least 60% of the frame; hero type 10 to 14% of the frame height, no headline under 6%; UI cropped to the part that matters, never a whole page shrunk; nothing important behind another element or cut by the frame edge.
+18. **Always moving.** No stretch near-static for more than 2 s outside the end-card hold (`checks.json` kind `static`); a slow push over a still layout counts as static.
 
 ## Report format (taste-check)
 
-`must fix`: breaks 1, 2, 6, 7, 8, 9, 15 or 16. `should fix`: pacing, contrast, motif, sound. `note`: taste only. Return a list of `{ item, shot id, what is wrong, what to change in numbers }`. Prefer a concrete change ("shot 4 hold 90 frames, not 40") over a feeling ("feels rushed").
+`must fix`: breaks 1, 2, 6, 7, 8, 9, 15, 16, 17 or 18. `should fix`: pacing, contrast, motif, sound. `note`: taste only. Return a list of `{ item, shot id, what is wrong, what to change in numbers }`. Prefer a concrete change ("shot 4 hold 90 frames, not 40") over a feeling ("feels rushed").

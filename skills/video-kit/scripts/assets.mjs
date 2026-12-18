@@ -10,23 +10,21 @@ import { run, probe, ffmpegInfo } from './lib/ffmpeg.mjs';
 
 const HELP = `usage: assets.mjs <project> [--max 2400] [--brand <brand folder>]
   creates <project>/public if needed and copies the brand's files into it with the same relative paths brand.json uses
-  (logos, fonts, shapes, illustrations, images, patterns, screenshots, devices, logo parts). The brand folder is --brand,
+  (every file brand.json names, anywhere in it, plus every sub-folder of the brand folder: logos, fonts, shapes, img,
+  images, screenshots, ui, ...). The brand folder is --brand,
   else <root>/brands/<brand.json slug> next to <root>/Projects. Files already in public/ with the same size are left alone.
   Then it looks at public/ (files the engine reads), resizes images wider or taller than --max in place,
   writes a png beside each webp/heic (the original stays), and writes <project>/assets.json with sizes.`;
-const BRAND_DIRS = ['logos', 'fonts', 'shapes', 'illustrations', 'images', 'patterns', 'screenshots', 'devices'];
+const SKIP_DIRS = new Set(['refs', 'node_modules']); // reference material, not assets
 const slugify = (x) => String(x || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-/** Every relative file path brand.json points at. */
+const FILE_RE = /\.(svg|png|jpe?g|webp|gif|avif|heic|woff2?|ttf|otf|mp4|mov|webm|mp3|wav|m4a|json|pdf)$/i;
+/** Every relative file path brand.json points at, anywhere in it (logos, fonts, shapes, images, screenshots, ui, devices...). */
 export function brandFiles(b) {
   const out = new Set();
-  const add = (f) => { if (typeof f === 'string' && f && !/^(https?:|data:|#|\/)/.test(f) && !f.includes('..')) out.add(f.replace(/^public\//, '')); };
-  for (const l of b.logos || []) add(l.file);
-  for (const f of b.fonts || []) add(f.file);
-  for (const p of b.logo_build?.parts || []) add(p.src);
-  for (const d of Object.values(b.devices || {})) add(d?.shape);
-  for (const s of b.motion_tokens?.shapes || []) add(s);
-  for (const k of ['images', 'patterns', 'illustrations', 'screenshots']) for (const x of b[k] || []) add(typeof x === 'string' ? x : x?.file);
+  const add = (f) => { if (typeof f === 'string' && f && FILE_RE.test(f) && !/^(https?:|data:|#|\/)/.test(f) && !f.includes('..') && !/\s/.test(f.trim())) out.add(f.replace(/^public\//, '')); };
+  const walk = (v) => { if (typeof v === 'string') add(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  walk(b);
   return [...out];
 }
 
@@ -50,7 +48,8 @@ export function copyBrand(proj, pub, brandArg) {
     copied++;
     return true;
   };
-  for (const d of BRAND_DIRS) if (fs.existsSync(path.join(dir, d))) for (const f of walk(path.join(dir, d))) copy(path.relative(dir, f));
+  // every sub-folder of the brand kit (img/, ui/, screenshots/ ... not just the ones brand.json happens to list)
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.') && !SKIP_DIRS.has(e.name)) for (const f of walk(path.join(dir, e.name))) copy(path.relative(dir, f));
   const missing = brandFiles(b).filter((rel) => !copy(rel) && !fs.existsSync(path.join(pub, rel)));
   return { dir, copied, missing };
 }
