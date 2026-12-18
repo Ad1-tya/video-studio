@@ -18,6 +18,7 @@ import { readJson, writeJson } from './lib/json.mjs';
 import { run as ffrun, probe, runAac } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
 import { readSettings } from './lib/settings.mjs';
+import { syncCustom } from '../remotion/custom-scenes.mjs';
 import { checkRenderArgs, stillFrames, clearStills } from './lib/render-args.mjs';
 
 const USAGE = 'usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b] [--no-bench] | [<project>] --warm | <project> --stills [--at mid,transitions]';
@@ -135,6 +136,14 @@ async function main() {
   };
 
   // ---------- bundle (cached by kit source + the project's custom scenes) ----------
+  // Scene files edited since shots-to-video last ran: refresh the registry and each scene's source hash, so the
+  // changed scenes re-render and nothing stale is reused.
+  if (proj && video?.scenes) {
+    try {
+      const custom = syncCustom(proj);
+      if (!custom.handWritten) for (const sc of video.scenes) if (custom.scenes[sc.scene]?.ok) sc.src = custom.scenes[sc.scene].hash;
+    } catch (e) { console.warn(`custom scenes not refreshed: ${e.message}`); }
+  }
   const customDir = proj ? path.join(proj, 'custom') : null;
   const hasCustom = !!customDir && (fs.existsSync(path.join(customDir, 'index.ts')) || fs.existsSync(path.join(customDir, 'index.tsx')));
   const kitHash = sha(hashDir(path.join(kit, 'src')) + fs.readFileSync(path.join(kit, 'package.json')));
