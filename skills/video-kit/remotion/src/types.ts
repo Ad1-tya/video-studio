@@ -14,6 +14,8 @@ export type SceneSpec = {
   in?: TransitionSpec;
   type?: Record<string, any>;
   camera?: { push?: number; origin?: string; drift?: [number, number] };
+  /** strokes drawn over the scene (pieces/draw.tsx) */
+  draw?: import("./pieces/draw").DrawSpec[];
 };
 
 export type VideoProps = {

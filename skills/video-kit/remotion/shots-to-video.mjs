@@ -104,7 +104,7 @@ const IN_TYPES = new Set(['cut', 'color-flip', 'wipe-linear', 'wipe-radial', 'wi
 const KIT_SCENES = new Set(['pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'quote', 'step', 'ui-screens', 'cards-pick', 'typed-prompt', 'wordmark', 'pile-sweep', 'screen-fill', 'tagline-closeup', 'color-bridge', 'drop-flip', 'team-pop', 'presenter', 'face-window', 'full-page']);
 let customSrc = '';
 for (const f of ['custom/index.tsx', 'custom/index.ts']) if (exists(f)) customSrc += fs.readFileSync(path.join(dir, f), 'utf8');
-const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback']);
+const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback', 'draw', 'hero', 'signature', 'layout']);
 
 // ---------- object-led transitions named on a shot: carry: "match-cut" | "screen-fill" | "pile-sweep" | "drop-flip" |
 // "team-pop" | "tagline-closeup" (ARCHITECTURE.md). Each becomes concrete settings here, so lint and build agree.
@@ -185,6 +185,7 @@ const scenes = list.map((s, i) => {
     }
   }
   if (s.camera && Object.keys(s.camera).length) sc.camera = conv(s.camera);
+  if (s.draw) sc.draw = conv(Array.isArray(s.draw) ? s.draw : [s.draw]);
   return sc;
 });
 

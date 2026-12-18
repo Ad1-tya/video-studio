@@ -31,7 +31,7 @@ import { Img } from "remotion";
 import { useText } from "../lib/text";
 import { Words, fitPx } from "../pieces/type";
 import { Shape, ShapeMotif } from "../pieces/objects";
-import { Device, screenGeom } from "../pieces/screens";
+import { Device, deviceSizeFrom, fitDevice, screenGeom } from "../pieces/screens";
 import { FlipScene, LogoBuildScene, TeamScene } from "./scenes";
 import { wordmarkOf } from "./scenes-ui";
 
@@ -81,9 +81,10 @@ export const ScreenFill: React.FC<SceneProps> = ({ brand: b, props: p, dur, ente
   const kind = p.device ?? "laptop";
   const frame = b.devices[kind];
   const svg = useSvg(frame?.shape);
-  const S = (p.size ?? (kind === "phone" ? 420 : 1280)) * L.unit;
+  const band = p.text ? (p.textY ?? 72) * L.unit + L.type(p.textSize ?? "headline") * 1.15 + 36 * L.unit : 0;
+  const S = deviceSizeFrom(p.size, kind, L.unit, L.h, !!frame) ?? fitDevice(kind, L.w, L.h, band, 0.94, !!frame);
   const g = screenGeom(kind, S, frame, svg?.viewBox, b.paper);
-  const x0 = p.x != null ? L.sx(p.x) : L.cx, y0 = p.y != null ? L.sy(p.y) : L.h * 0.6;
+  const x0 = p.x != null ? L.sx(p.x) : L.cx, y0 = p.y != null ? L.sy(p.y) : band + (L.h - band) / 2;
   const fillAt = p.fillAt ?? Math.round(dur * 0.55);
   const fillDur = p.fillDur ?? m.dur("hero");
   const k = prog(f, fillAt, fillAt + fillDur, m.ease("move"));
@@ -106,7 +107,7 @@ export const ScreenFill: React.FC<SceneProps> = ({ brand: b, props: p, dur, ente
       ) : null}
       <div style={{ position: "absolute", left: X, top: Y + rise, transform: `scale(${sc})` }}>
         <Device kind={kind} size={S} color={p.frame} solid={p.solid} fill={p.fill ?? "#ffffff"} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : g.sw}
-          mediaOffset={p.mediaOffset ? [p.mediaOffset[0] * L.unit, p.mediaOffset[1] * L.unit] : undefined} scroll={scroll} />
+          mediaOffset={p.mediaOffset ? [p.mediaOffset[0] * L.unit, p.mediaOffset[1] * L.unit] : undefined} scroll={scroll} focus={p.focus} marks={p.marks} />
       </div>
     </AbsoluteFill>
   );

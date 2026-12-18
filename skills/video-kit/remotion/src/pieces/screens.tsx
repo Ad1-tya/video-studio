@@ -20,24 +20,50 @@ import { useBrand, withAlpha } from "../lib/brand";
 import { mix, prog, useMotion, useScene } from "../lib/motion";
 import { useLayout } from "../lib/layout";
 import { shapeUri, src, useSvg } from "../lib/assets";
+import { Marks } from "./draw";
+import type { DrawSpec } from "./draw";
 
 export type ScrollSpec = { from?: number; to: number; at?: number; dur?: number };
 
-export const ScrollPage: React.FC<{ src: string; width: number; from?: number; to?: number; at?: number; dur?: number; offset?: [number, number]; height?: number }> = ({ src: s, width, from = 0, to = 0, at, dur, offset = [0, 0], height }) => {
+/** Focus: { x, y, w, h } as fractions (0..1) of the screenshot. The region's width fills the frame it sits in (the
+ *  screenshot is scaled up and cropped to it), so the relevant part of a UI is big and readable. */
+export type Focus = { x: number; y: number; w: number; h?: number };
+
+export const ScrollPage: React.FC<{ src: string; width: number; from?: number; to?: number; at?: number; dur?: number; offset?: [number, number]; height?: number; focus?: Focus }> = ({ src: s, width, from = 0, to = 0, at, dur, offset = [0, 0], height, focus }) => {
   const f = useCurrentFrame();
   const m = useMotion();
   const sc = useScene();
   const a = at ?? sc.enter;
   const d = dur ?? sc.dur - a;
   const y = mix(from, to, prog(f, a, a + d, m.ease("move")));
+  if (focus) {
+    // translate percentages are relative to the image itself, so the crop works without knowing its pixel size
+    return <Img src={src(s)} style={{ position: "absolute", left: offset[0], top: offset[1], width: width / Math.max(0.05, focus.w), transform: `translate(${-focus.x * 100}%, ${-focus.y * 100}%) translateY(${-y}px)` }} />;
+  }
   return <Img src={src(s)} style={{ position: "absolute", left: offset[0], top: offset[1], width, height, transform: `translateY(${-y}px)` }} />;
 };
 
-const ScreenFill: React.FC<{ media?: string; screen?: React.ReactNode; w: number; scroll?: ScrollSpec; mediaWidth?: number; mediaOffset?: [number, number] }> = ({ media, screen, w, scroll, mediaWidth, mediaOffset }) => {
+const ScreenFill: React.FC<{ media?: string; screen?: React.ReactNode; w: number; scroll?: ScrollSpec; mediaWidth?: number; mediaOffset?: [number, number]; focus?: Focus }> = ({ media, screen, w, scroll, mediaWidth, mediaOffset, focus }) => {
   if (screen) return <>{screen}</>;
   if (!media) return null;
-  return <ScrollPage src={media} width={mediaWidth ?? w} from={scroll?.from ?? 0} to={scroll?.to ?? 0} at={scroll?.at} dur={scroll?.dur} offset={mediaOffset} />;
+  return <ScrollPage src={media} width={mediaWidth ?? w} from={scroll?.from ?? 0} to={scroll?.to ?? 0} at={scroll?.at} dur={scroll?.dur} offset={mediaOffset} focus={focus} />;
 };
+
+/**
+ * Device width (px) that fills the free area: the frame minus `top` px reserved above (a headline band), with `fill`
+ * of the free width or height, whichever binds first. Brand-drawn frames are about square.
+ */
+export function fitDevice(kind: string, w: number, h: number, top = 0, fill = 0.9, branded = false) {
+  const ratio = branded ? 1 : kind === "phone" ? 2.05 : kind === "browser" ? 0.66 : 0.56; // height / width
+  const freeH = Math.max(h * 0.3, h - top);
+  return Math.min(w * fill, (freeH * fill) / ratio);
+}
+/** `size` given as a fraction (<= 1): that share of the frame HEIGHT for the device's height. */
+export function deviceSizeFrom(size: number | undefined, kind: string, unit: number, h: number, branded = false) {
+  if (size == null) return undefined;
+  if (size <= 1) return (size * h) / (branded ? 1 : kind === "phone" ? 2.05 : kind === "browser" ? 0.66 : 0.56);
+  return size * unit;
+}
 
 export const Device: React.FC<{
   kind?: "laptop" | "phone" | "browser";
@@ -52,7 +78,10 @@ export const Device: React.FC<{
   mediaOffset?: [number, number];
   style?: React.CSSProperties;
   url?: string;
-}> = ({ kind = "laptop", size, color, solid, fill, media, screen, scroll, mediaWidth, mediaOffset, style, url }) => {
+  focus?: Focus;
+  /** strokes drawn on the screen: regions as fractions (0..1) of the visible screen */
+  marks?: DrawSpec[];
+}> = ({ kind = "laptop", size, color, solid, fill, media, screen, scroll, mediaWidth, mediaOffset, style, url, focus, marks }) => {
   const b = useBrand();
   const frame = b.devices[kind];
   const svg = useSvg(frame?.shape);
@@ -71,7 +100,8 @@ export const Device: React.FC<{
     return (
       <div style={{ position: "absolute", width: size, height: H, left: -size / 2, top: -H / 2, ...style }}>
         <div style={{ position: "absolute", overflow: "hidden", background: fill ? b.color(fill) : undefined, borderRadius: (frame.radius ?? 0.02) * size, ...box }}>
-          <ScreenFill media={media} screen={screen} w={sw} scroll={scroll} mediaWidth={mediaWidth} mediaOffset={mediaOffset} />
+          <ScreenFill media={media} screen={screen} w={sw} scroll={scroll} mediaWidth={mediaWidth} mediaOffset={mediaOffset} focus={focus} />
+          {marks ? <Marks items={marks} w={box.width} h={box.height} /> : null}
         </div>
         {has && <Img src={shapeUri(svg, b.color(solid ?? color ?? "fg"), { paper: b.paper, grain: false })} style={{ position: "absolute", width: size, height: H, left: 0, top: 0 }} />}
         <Img src={shapeUri(svg, col, { paper: b.paper })} style={{ position: "absolute", width: size, height: H, left: 0, top: 0 }} />
@@ -86,7 +116,8 @@ export const Device: React.FC<{
     return (
       <div style={{ position: "absolute", width: W, height: H, left: -W / 2, top: -H / 2, borderRadius: W * 0.16, background: col, padding: bez, boxSizing: "border-box", ...style }}>
         <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", borderRadius: W * 0.13, background: fill ? b.color(fill) : "#fff" }}>
-          <ScreenFill media={media} screen={screen} w={W - 2 * bez} scroll={scroll} mediaWidth={mediaWidth} mediaOffset={mediaOffset} />
+          <ScreenFill media={media} screen={screen} w={W - 2 * bez} scroll={scroll} mediaWidth={mediaWidth} mediaOffset={mediaOffset} focus={focus} />
+          {marks ? <Marks items={marks} w={W - 2 * bez} h={H - 2 * bez} /> : null}
           <div style={{ position: "absolute", top: W * 0.03, left: "50%", width: W * 0.3, height: W * 0.085, marginLeft: -W * 0.15, borderRadius: 99, background: col }} />
         </div>
       </div>
@@ -102,7 +133,8 @@ export const Device: React.FC<{
           {url ? <div style={{ marginLeft: bar * 0.6, height: bar * 0.56, flex: "0 1 40%", borderRadius: 99, background: withAlpha(col, 0.06), fontFamily: b.family("body"), fontSize: bar * 0.32, color: withAlpha(col, 0.55), display: "flex", alignItems: "center", paddingLeft: bar * 0.4 }}>{url}</div> : null}
         </div>
         <div style={{ position: "relative", width: W, height: H - bar, overflow: "hidden" }}>
-          <ScreenFill media={media} screen={screen} w={W} scroll={scroll} mediaWidth={mediaWidth} mediaOffset={mediaOffset} />
+          <ScreenFill media={media} screen={screen} w={W} scroll={scroll} mediaWidth={mediaWidth} mediaOffset={mediaOffset} focus={focus} />
+          {marks ? <Marks items={marks} w={W} h={H - bar} /> : null}
         </div>
       </div>
     );
@@ -114,7 +146,8 @@ export const Device: React.FC<{
     <div style={{ position: "absolute", width: size, height: H, left: -size / 2, top: -H / 2, ...style }}>
       <div style={{ position: "absolute", left: (size - sw) / 2 - bez, top: 0, width: sw + 2 * bez, height: sh + 2 * bez, borderRadius: size * 0.018, background: col, padding: bez, boxSizing: "border-box" }}>
         <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", borderRadius: size * 0.006, background: fill ? b.color(fill) : "#fff" }}>
-          <ScreenFill media={media} screen={screen} w={sw} scroll={scroll} mediaWidth={mediaWidth} mediaOffset={mediaOffset} />
+          <ScreenFill media={media} screen={screen} w={sw} scroll={scroll} mediaWidth={mediaWidth} mediaOffset={mediaOffset} focus={focus} />
+          {marks ? <Marks items={marks} w={sw} h={sh} /> : null}
         </div>
       </div>
       <div style={{ position: "absolute", left: 0, top: sh + 2 * bez, width: size, height: baseH, background: col, borderRadius: `0 0 ${size * 0.03}px ${size * 0.03}px`, opacity: 0.92 }} />
@@ -176,13 +209,18 @@ export const PushIn: React.FC<{ from?: number; to?: number; start?: number; end?
   return <div style={{ position: "absolute", inset: 0, transformOrigin: origin, transform: `scale(${s})`, ...style }}>{children}</div>;
 };
 
-export const UICard: React.FC<{ media?: string; width: number; height: number; crop?: [number, number, number]; children?: React.ReactNode; style?: React.CSSProperties; surface?: string }> = ({ media, width, height, crop, children, style, surface }) => {
+/** crop: [x, y, w, h] as fractions (0..1) of the screenshot (the region fills the card's width), or the older
+ *  [left px, top px, rendered image width px]. */
+export const UICard: React.FC<{ media?: string; width: number; height: number; crop?: number[]; children?: React.ReactNode; style?: React.CSSProperties; surface?: string; marks?: DrawSpec[] }> = ({ media, width, height, crop, children, style, surface, marks }) => {
+  const frac = !!crop && crop.length >= 3 && crop.every((v) => v >= 0 && v <= 1);
   const b = useBrand();
   const fg = b.fg();
   return (
     <div style={{ position: "absolute", width, height, borderRadius: b.radius * 1.4, overflow: "hidden", background: b.color(surface ?? "surface", "#ffffff"), boxShadow: `0 0 0 1px ${withAlpha(fg, 0.08)}, 0 ${width * 0.04}px ${width * 0.1}px ${withAlpha(fg, 0.1)}`, ...style }}>
-      {media ? <Img src={src(media)} style={{ position: "absolute", left: -(crop?.[0] ?? 0), top: -(crop?.[1] ?? 0), width: crop?.[2] ?? width }} /> : null}
+      {media && frac ? <ScrollPage src={media} width={width} focus={{ x: crop![0], y: crop![1], w: crop![2], h: crop![3] }} /> : null}
+      {media && !frac ? <Img src={src(media)} style={{ position: "absolute", left: -(crop?.[0] ?? 0), top: -(crop?.[1] ?? 0), width: crop?.[2] ?? width }} /> : null}
       {children}
+      {marks ? <Marks items={marks} w={width} h={height} /> : null}
     </div>
   );
 };

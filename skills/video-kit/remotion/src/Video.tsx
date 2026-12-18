@@ -7,6 +7,7 @@ import { src, useFonts } from "./lib/assets";
 import { inLook, outLook, overlapOf, transitionEase } from "./pieces/transitions";
 import { Grain } from "./pieces/texture";
 import { CarryLayer } from "./pieces/carry";
+import { DrawLayer } from "./pieces/draw";
 import { TypeCtx } from "./pieces/type";
 import { Easing } from "remotion";
 import { resolveScene } from "./templates";
@@ -48,7 +49,15 @@ const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string
   // camera: slow push-in over the whole scene, so nothing is ever still. Scenes that are only text get one by default.
   const push = spec.camera?.push ?? (spec.camera == null && isTextOnly(spec) ? 1.06 : 1);
   const origin = spec.camera?.origin ?? "50% 50%";
-  const cam = push !== 1 ? `scale(${1 + (push - 1) * prog(f, 0, spec.dur + (next ? overlapOf(next.in) : 0))})` : undefined;
+  const span = spec.dur + (next ? overlapOf(next.in) : 0);
+  // secondary motion: scenes that are mostly flat (type, numbers, cards) also drift a little, so no stretch is ever
+  // near-still; camera.drift [from, to] in % of the frame height overrides, [0, 0] turns it off
+  const drift = spec.camera?.drift ?? (isTextOnly(spec) || spec.scene === "cards" ? [0.8, -0.8] : [0, 0]);
+  const dy = ((drift[0] + (drift[1] - drift[0]) * prog(f, 0, span)) / 100) * h;
+  // the scale always covers the drift, so the frame edge never shows what's behind the scene
+  const sc = Math.max(1 + (push - 1) * prog(f, 0, span), dy ? 1 + (2 * Math.abs(dy)) / h + 0.004 : 1);
+  const camParts = [sc !== 1 ? `scale(${sc})` : "", dy ? `translateY(${dy}px)` : ""].filter(Boolean);
+  const cam = camParts.length ? camParts.join(" ") : undefined;
 
   return (
     <SceneCtx.Provider value={{ id: spec.id, from: spec.from, dur: spec.dur, enter }}>
@@ -56,6 +65,7 @@ const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string
         <AbsoluteFill style={{ transform: cam, transformOrigin: origin }}>
           <TypeCtx.Provider value={spec.type ?? {}}>
             {Comp ? <Comp brand={b} props={spec.props ?? {}} dur={spec.dur} enter={enter} spec={spec} /> : <Missing name={spec.scene} />}
+            <DrawLayer items={spec.draw} />
           </TypeCtx.Provider>
         </AbsoluteFill>
       </AbsoluteFill>

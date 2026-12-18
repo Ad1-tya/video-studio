@@ -25,7 +25,7 @@ import { src, useSvg } from "../lib/assets";
 import { contrast, useBrand, withAlpha } from "../lib/brand";
 import type { BrandApi } from "../lib/brand";
 import { Words } from "../pieces/type";
-import { Device, deviceHeight, ScrollPage } from "../pieces/screens";
+import { Device, deviceHeight, deviceSizeFrom, fitDevice, ScrollPage } from "../pieces/screens";
 
 /* ---------- ui-screens ---------- */
 type Screen = { media: string; at?: number; highlight?: [number, number, number, number]; highlightAt?: number; scroll?: { from?: number; to: number; at?: number; dur?: number }; mediaWidth?: number };
@@ -83,9 +83,10 @@ export const UiScreens: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
   const m = useMotion();
   const bg = b.color(p.bg ?? "bg");
   const kind = p.device ?? "browser";
-  const S = L.unit * (p.size ?? (L.vertical ? 980 : 1500));
+  const band = p.text ? (p.textY ?? 72) * L.unit + L.type(p.textSize ?? "headline") * 1.15 + 36 * L.unit : 0;
+  const S = deviceSizeFrom(p.size, kind, L.unit, L.h, !!b.devices[kind]) ?? fitDevice(kind, L.w, L.h, band, 0.94, !!b.devices[kind]);
   const H = deviceHeight(kind, S, !!b.devices[kind]);
-  const y = p.top != null ? p.top * L.unit + H / 2 : p.y != null ? L.sy(p.y) : L.h * 0.6;
+  const y = p.top != null ? p.top * L.unit + H / 2 : p.y != null ? L.sy(p.y) : band + (L.h - band) / 2;
   const e = m.enter(f, enter + (p.deviceAt ?? 0), p.riseDur ?? "slow");
   const rise = (1 - e) * (p.rise ?? b.tokens.distance_px * 4) * L.unit;
   const push = 1 + (p.push ?? 0.05) * prog(f, 0, dur);
@@ -201,7 +202,7 @@ export function wordmarkOf(b: BrandApi, override?: string, fontRole?: string) {
   return { text, family, weight: wm?.weight ?? 400, style: (hasFile ? "normal" : wm?.style ?? "normal") as "normal" | "italic" };
 }
 
-export const EndCardStack: React.FC<SceneProps & { forceWordmark?: boolean }> = ({ brand: b, props: p, enter, forceWordmark }) => {
+export const EndCardStack: React.FC<SceneProps & { forceWordmark?: boolean }> = ({ brand: b, props: p, enter, dur, forceWordmark }) => {
   const L = useLayout();
   const f = useCurrentFrame();
   const m = useMotion();
@@ -232,9 +233,54 @@ export const EndCardStack: React.FC<SceneProps & { forceWordmark?: boolean }> = 
   const logoColor = p.logoColor ? b.color(p.logoColor) : ownFill && contrast(ownFill, bg) >= 2.2 ? null : color;
   const titleWeight = wm ? wm.weight : undefined;
   const aspectReal = p.aspect ?? (logoSvg ? logoSvg.viewBox[3] / logoSvg.viewBox[2] : aspect);
-  const W = logoFile ? logoH / aspectReal : 0;
+  // Never icon-only: a square-ish mark gets the brand name beside it, as one large lockup (about half the frame wide)
+  const name = wordmarkOf(b, typeof p.name === "string" ? p.name : undefined);
+  const lockup = !!logoFile && aspectReal >= 0.6 && !title && p.name !== false && !!name.text;
+  let lockH = logoH, namePx = 0, nameW = 0;
+  if (lockup) {
+    let w100 = 55 * name.text!.length;
+    try {
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.font = `${name.style === "italic" ? "italic " : ""}${name.weight} 100px ${name.family}`;
+      w100 = ctx.measureText(name.text!).width;
+    } catch {}
+    const k = 1 / aspectReal + 0.28 + (0.78 * w100) / 100; // lockup width per px of mark height
+    lockH = p.logoHeight != null ? p.logoHeight * u : Math.min(L.h * 0.26, ((p.lockupWidth ?? 0.52) * L.w) / k);
+    namePx = lockH * 0.78;
+    nameW = (w100 * namePx) / 100;
+  }
+  const W = logoFile ? (lockup ? lockH : logoH) / aspectReal : 0;
+  // Keeps moving until the music hit (`hitAt`, frames), then lands with a small settle; without one, a slow push
+  const hitAt = p.hitAt as number | undefined;
+  const pre = hitAt != null ? prog(f, at, hitAt, m.ease("linear")) : prog(f, at, dur ?? at + 90, m.ease("linear"));
+  const land = hitAt != null ? prog(f, hitAt, hitAt + m.dur("base"), m.ease("enter")) : 0;
+  const groupScale = hitAt != null ? (f < hitAt ? mix(0.95, 0.99, pre) : mix(1.035, 1, land)) : mix(0.97, 1.02, pre);
+  if (lockup) {
+    const gap = lockH * 0.28;
+    const totalW = W + gap + nameW;
+    const lx = L.cx - totalW / 2;
+    const ly = (p.y != null ? L.sy(p.y) : L.cy - (lockH + (subtitle ? g2 + subPx * 1.12 + 20 * u : 0)) / 2);
+    const nameIn = f < at ? 0 : 0.45 + 0.55 * m.enter(f, at + m.dur("micro"), "slow");
+    return (
+      <AbsoluteFill style={{ background: bg }}>
+        <div style={{ position: "absolute", inset: 0, transform: `scale(${groupScale})` }}>
+          <div style={{ position: "absolute", left: lx, top: ly, width: W, height: lockH, overflow: "hidden" }}>
+            {logoColor ? (
+              <div style={{ position: "absolute", width: W, height: lockH, background: logoColor, WebkitMaskImage: `url(${src(logoFile!)})`, WebkitMaskSize: "contain", WebkitMaskRepeat: "no-repeat", WebkitMaskPosition: "center", transform: `translateY(${(1 - me) * 105}%)` }} />
+            ) : (
+              <img src={src(logoFile!)} style={{ position: "absolute", width: W, height: lockH, objectFit: "contain", transform: `translateY(${(1 - me) * 105}%)` }} />
+            )}
+          </div>
+          <div style={{ position: "absolute", left: lx + W + gap, top: ly + (lockH - namePx * 1.2) / 2, height: namePx * 1.25, overflow: "hidden" }}>
+            <div style={{ fontFamily: name.family, fontWeight: name.weight, fontStyle: name.style, fontSize: namePx, lineHeight: 1.2, letterSpacing: "-0.02em", color, whiteSpace: "nowrap", transform: `translateY(${(1 - nameIn) * 110}%)` }}>{name.text}</div>
+          </div>
+          {subtitle ? <Words text={subtitle} at={p.subtitleAt ?? p.urlAt ?? at + m.dur("base")} size={subPx / u} reveal="mask-up" stagger_ms={0} color={color} align="center" style={{ left: 0, width: L.w, top: ly + lockH + g2 + 20 * u, opacity: 0.85 }} /> : null}
+        </div>
+      </AbsoluteFill>
+    );
+  }
   return (
-    <AbsoluteFill style={{ background: bg }}>
+    <AbsoluteFill style={{ background: bg, transform: `scale(${1 + Math.max(0, groupScale - 0.95)})` }}>
       {logoFile ? (
         <div style={{ position: "absolute", left: L.cx - W / 2, top: y0, width: W, height: logoH, overflow: "hidden" }}>
           {logoColor ? (

@@ -225,6 +225,42 @@ half-beats, the biggest hit on the name). Equal-length shots with the same revea
 never letters flying in. No tagline under the lockup unless brand.json says it is the brand's own line.
 
 
+
+## Sizes, focus and drawing
+
+**Sizes are shares of the frame.** Defaults fill the frame: the subject takes 60 % or more of the frame's width or
+height.
+- **Devices** (`device`, `ui-screens`, `screen-fill`): no `size` = the largest frame that fits the free area (the frame
+  below the headline band, or the right half when the text is on the left) at 92–94 %. `size` > 1 is the device's
+  width in px at 1080; `size` ≤ 1 is the device's height as a share of the frame height (`0.8` = 80 % tall). Phones are
+  about 2 × as tall as wide, so give phones a share, not a width.
+- **UI focus:** `focus: { x, y, w }` (fractions of the screenshot) scales the screenshot so that region fills the
+  screen's width and crops to it: show the part that matters, big. Works on devices and screen-fill.
+- **Cards** (`cards`): no `w`/`h` = the cards share the free area in a row (up to 62 % of the frame height). `w`, `h`,
+  `x`, `y` ≤ 1 are shares of the frame (x, y = centre); > 1 are px at 1080. `crop: [x, y, w, h]` as fractions of the
+  screenshot (that region fills the card's width); the older `[left px, top px, image width px]` still works.
+- **Hero type:** statements fit 84 % of the width up to 14 % of the frame height (an explicit `fill` up to 30 %);
+  numbers are 1.6 × display. Named sizes never drop below the video floors above.
+
+**Draw-on (`pieces/draw.tsx`).** Strokes drawn over the picture in the brand accent, on the brand's `move` ease,
+hand-drawn (a slight wobble) for playful, handmade or warm brands or paper texture, clean otherwise. Use one kind as a
+motif across shots.
+- On a shot: `draw: [{ kind, region: [x, y, w, h], at, dur, color, width, count, hand }]`; `region` is a share of the
+  frame (≤ 1) or px on 1920 × 1080. Drawn above the scene, moving with its camera.
+- On a screen or a card: `props.marks` (device, screen-fill) or `cards[].marks`, with `region` as fractions of that
+  screen or card, so the stroke stays on the UI as it moves.
+- kinds: `underline`, `strike`, `slash`, `circle`, `box`, `tick`, `cross`, `tally` (`count` 1–5; the fifth slashes the
+  four), `arrow`.
+
+**End card lockup.** A square-ish logo mark never stands alone: the brand name (brand.json `wordmark`, else the brand
+name) is set beside it as one lockup about half the frame wide, with the address under it (64 px or more). The lockup
+keeps a slow move until `hitAt` (the music hit, seconds in shots.json), then lands with a small settle; without
+`hitAt` it keeps a slow push. `name: false` turns the name off.
+
+**Secondary motion.** Mostly flat scenes (statements, numbers, quotes, typed prompts, pick cards, end cards, cards)
+drift slowly by default (`camera.drift` [from, to] in % of the frame height; `[0, 0]` turns it off). The scale always
+covers the drift, so no frame edge shows.
+
 ## The hero moment: one custom scene per video
 
 Stock scenes and moves are vocabulary, not a recipe; templates' default shot lists are neutral scaffolds. What makes

@@ -11,7 +11,7 @@ import { mix, prog, useBeat, useMotion } from "../lib/motion";
 import { useLayout } from "../lib/layout";
 import { BigStatement, NumberRoll, Words } from "../pieces/type";
 import { DropSettle, Shape, ShapeMotif } from "../pieces/objects";
-import { Device, PushIn, ScrollPage, UICard, deviceHeight } from "../pieces/screens";
+import { Device, PushIn, ScrollPage, UICard, deviceHeight, deviceSizeFrom, fitDevice } from "../pieces/screens";
 import { TeamGrid } from "../pieces/people";
 import { EndCard, LogoBuild } from "../pieces/endings";
 import { inLook, transitionEase } from "../pieces/transitions";
@@ -98,12 +98,19 @@ export const DeviceScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, ent
   const fps = m.fps;
   const bg = b.color(p.bg ?? "bg");
   const kind = p.device ?? "laptop";
-  const S = L.unit * (p.size ?? (kind === "phone" ? 420 : L.vertical ? 980 : 1280));
   const branded = !!b.devices[kind];
+  const textPos0 = p.textPos ?? "top";
+  // the headline band the device must stay clear of (top text), or the left half (side text)
+  const lines = String(p.text ?? "").split("\n").length;
+  const band = p.text && textPos0 === "top" ? (p.textY ?? 72) * L.unit + L.type(p.textSize ?? "headline") * 1.15 * lines + 36 * L.unit : 0;
+  const side = !!p.text && textPos0 === "left" && !L.vertical;
+  // size: px at 1080 for the device's width, a fraction (<= 1) of the frame height for its height, or (default) the
+  // largest that fits the free area
+  const S = deviceSizeFrom(p.size, kind, L.unit, L.h, branded) ?? (side ? fitDevice(kind, L.w * 0.5, L.h, 0, 0.92, branded) : fitDevice(kind, L.w, L.h, band, 0.94, branded));
   const H = deviceHeight(kind, S, branded);
-  const x = p.x != null ? L.sx(p.x) : L.cx;
-  // `top` (px at 1080) places the frame's top edge; otherwise `y` is its centre
-  const y = p.top != null ? p.top * L.unit + H / 2 : p.y != null ? L.sy(p.y) : L.vertical ? L.h * 0.58 : L.h * 0.6;
+  const x = p.x != null ? L.sx(p.x) : side ? L.w * 0.73 : L.cx;
+  // `top` (px at 1080) places the frame's top edge; otherwise `y` is its centre (default: centred in the free area)
+  const y = p.top != null ? p.top * L.unit + H / 2 : p.y != null ? L.sy(p.y) : band + (L.h - band) / 2;
   const mode = p.enter ?? (p.match ? "match" : "rise");
   const e = mode === "match" ? 1 : m.enter(f, enter + (p.deviceAt ?? 0), p.riseDur ?? "slow");
   const kick = mode === "match" && p.pushFrom == null ? 1 + 0.03 * (1 - prog(f, 0, 0.45 * fps, m.ease("enter"))) : 1;
@@ -122,7 +129,7 @@ export const DeviceScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, ent
     <AbsoluteFill style={{ background: bg }}>
       {p.text ? <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter + (mode === "match" ? 0.26 * fps : 0)} reveal={p.reveal} size={p.textSize} defaultSize="headline" color={p.color ?? b.on(bg)} align={textPos === "left" ? "left" : "center"} style={textBox(L, textPos, p.textY != null ? { y: p.textY, ...p.textBox } : p.textBox)} /> : null}
       <div style={{ position: "absolute", left: x, top: y + L.h * fall + rise, transform: `rotate(${7 * fall}deg) scale(${push * kick * scale})`, transformOrigin: origin, opacity: mode === "fade" ? e : 1 }}>
-        <Device kind={kind} size={S} color={p.frame ?? p.color2 ?? undefined} solid={p.solid} fill={p.fill ?? (kind === "browser" ? "surface" : "#ffffff")} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : undefined} mediaOffset={off} scroll={scroll} url={p.url}
+        <Device kind={kind} size={S} color={p.frame ?? p.color2 ?? undefined} solid={p.solid} fill={p.fill ?? (kind === "browser" ? "surface" : "#ffffff")} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : undefined} mediaOffset={off} scroll={scroll} url={p.url} focus={p.focus} marks={p.marks}
           screen={p.highlight && p.media ? (
             <>
               <ScrollPage src={p.media} width={(p.mediaWidth ?? (kind === "phone" ? p.size ?? 420 : (p.size ?? 1280) * (kind === "laptop" ? 0.8 : 1))) * L.unit} from={scroll?.from ?? 0} to={scroll?.to ?? 0} at={scroll?.at} dur={scroll?.dur} offset={off} />
@@ -192,11 +199,19 @@ export const CardsScene: React.FC<SceneProps> = ({ brand: b, props: p, enter }) 
       {cards.map((c, i) => {
         const at = c.at ?? enter + m.stagger(i, 160) + m.dur("micro");
         const e = m.enter(f, at, "slow");
-        const w = (c.w ?? 640) * L.unit, h = (c.h ?? 520) * L.unit;
+        // default: the cards share the free area and fill it (a row of N, at most 62 % of the frame height tall)
+        const n = cards.length;
+        const band = p.text ? L.type(p.textSize ?? "headline") * 1.3 + 110 * L.unit : 0;
+        const autoW = (L.w * 0.88 - (n - 1) * 40 * L.unit) / n;
+        const autoH = Math.min((L.h - band) * 0.8, L.h * 0.62, autoW * 0.8);
+        const w = c.w != null ? (c.w <= 1 ? c.w * L.w : c.w * L.unit) : autoW;
+        const h = c.h != null ? (c.h <= 1 ? c.h * L.h : c.h * L.unit) : autoH;
+        const cx = c.x != null ? (c.x <= 1 ? c.x * L.w : L.sx(c.x)) : L.w * 0.06 + w / 2 + i * (w + 40 * L.unit);
+        const cy = c.y != null ? (c.y <= 1 ? c.y * L.h : L.sy(c.y)) : band + (L.h - band) / 2;
         const fl = Math.sin((f / m.fps) * 0.8 + i * 1.7) * 6 * L.unit;
         return (
-          <UICard key={i} media={c.media} width={w} height={h} crop={c.crop ? [c.crop[0] * L.unit, c.crop[1] * L.unit, c.crop[2] * L.unit] : undefined}
-            style={{ left: L.sx(c.x) - w / 2, top: L.sy(c.y) - h / 2 + (1 - e) * m.distance * 2 * L.unit + fl, opacity: prog(f, at, at + m.dur("micro")), transform: `scale(${mix(0.96, 1, e)}) rotate(${c.r ?? 0}deg)` }}>
+          <UICard key={i} media={c.media} width={w} height={h} marks={c.marks} crop={c.crop ? (c.crop.every((v: number) => v <= 1) ? c.crop : [c.crop[0] * L.unit, c.crop[1] * L.unit, c.crop[2] * L.unit]) : undefined}
+            style={{ left: cx - w / 2, top: cy - h / 2 + (1 - e) * m.distance * 2 * L.unit + fl, opacity: prog(f, at, at + m.dur("micro")), transform: `scale(${mix(0.96, 1, e)}) rotate(${c.r ?? 0}deg)` }}>
             {!c.media && (c.title || c.value || c.text) ? (
               // a drawn UI card (no screenshot needed): label, a big value, a line
               <div style={{ position: "absolute", inset: 0, padding: 40 * L.unit, display: "flex", flexDirection: "column", justifyContent: "center", gap: 14 * L.unit, fontFamily: b.family("body"), color: b.on(b.color(c.surface ?? "surface", "#ffffff")) }}>
