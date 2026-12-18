@@ -90,6 +90,14 @@ async function install(a) {
     const d = ensureDir(path.join(home, 'ffmpeg'));
     if (!fs.existsSync(path.join(d, 'package.json'))) writeJson(path.join(d, 'package.json'), { name: 'ffmpeg-tools', private: true });
     npmRun(['install', '--no-audit', '--no-fund', 'ffmpeg-static', 'ffprobe-static'], d);
+    // ffprobe-static ships every platform (~335 MB); keep only this machine's binary (~60-75 MB).
+    const pb = path.join(d, 'node_modules', 'ffprobe-static', 'bin');
+    try {
+      for (const plat of fs.readdirSync(pb)) {
+        if (plat !== process.platform) { fs.rmSync(path.join(pb, plat), { recursive: true, force: true }); continue; }
+        for (const arch of fs.readdirSync(path.join(pb, plat))) if (arch !== process.arch) fs.rmSync(path.join(pb, plat, arch), { recursive: true, force: true });
+      }
+    } catch {}
     resetCache();
     ff = ffmpegInfo();
   }
