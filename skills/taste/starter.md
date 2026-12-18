@@ -57,7 +57,10 @@ These hold for every video and every brand.
 - **Real names and titles only, checked against the website or repo.** Never guess. `[general]` HARD
 
 ## Captions
-- **Captions are big and readable on a phone.** Same for UI shown on screen: scale it up. `[general]`
+- **Text size depends on the kind of video.** `[general]`
+  - Talking heads and voice-led shorts: captions are big and readable on a phone. `[type: talking-head]`
+  - Launch films and other motion pieces with no voice: text is sized by the design. Headlines can be large, but supporting lines and labels stay as small as still reads on a phone; don't blow everything up. `[type: launch]`
+  - UI shown on screen is always scaled up enough to read.
 - **On 9:16 talking heads, captions sit higher** (about chest height, y ~1470 of 1920) so viewers don't look down.
   `[type: talking-head]`
 - **Talking-head captions are karaoke**: the whole line shows and each word turns the accent colour as it is
