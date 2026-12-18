@@ -10,7 +10,7 @@ export function rm(d) {
   fs.rmSync(d, { recursive: true, force: true });
 }
 /** Click track WAV: a short decaying noise burst + low thump every beat, accent on beat 1 of each bar. */
-export function clickTrack(file, bpm, secs, { sr = 44100, ch = 2 } = {}) {
+export function clickTrack(file, bpm, secs, { sr = 44100, ch = 2, endHit = false } = {}) {
   const n = Math.floor(secs * sr);
   const x = new Float32Array(n * ch);
   const per = (60 / bpm) * sr;
@@ -24,6 +24,10 @@ export function clickTrack(file, bpm, secs, { sr = 44100, ch = 2 } = {}) {
       const v = (rnd() * 0.5 * Math.exp(-t * 120) + Math.sin(2 * Math.PI * (acc ? 70 : 140) * t) * Math.exp(-t * 40) * (acc ? 0.9 : 0.4)) * 0.7;
       for (let c = 0; c < ch; c++) x[(s0 + i) * ch + c] += v;
     }
+  }
+  if (endHit) { // one loud crash a second from the end
+    const s0 = Math.round((secs - 1.2) * sr);
+    for (let i = 0; i < sr * 0.9; i++) { const v = (rnd() * 0.9 + Math.sin(2 * Math.PI * 55 * i / sr)) * Math.exp(-i / sr * 6) * 0.9; for (let c = 0; c < ch; c++) x[(s0 + i) * ch + c] += v; }
   }
   writeWav(file, x, { sr, ch });
 }

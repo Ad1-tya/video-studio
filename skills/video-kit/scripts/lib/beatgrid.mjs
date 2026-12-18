@@ -6,7 +6,7 @@ export const SR = 22050;
 const N = 1024;
 const HOP = 256;
 
-function fftInPlace(re, im) {
+export function fftInPlace(re, im) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;
@@ -142,3 +142,25 @@ export function analyzeFile(file, opts) {
   delete r._env;
   return r;
 }
+
+/** Coarse log-band spectrum (24 bands) averaged over x[t0..t1] seconds; used to judge splice continuity. */
+export function bandProfile(x, t0, t1, sr = SR) {
+  const a = Math.max(0, Math.floor(t0 * sr)), b = Math.min(x.length, Math.floor(t1 * sr));
+  const size = 2048, bands = 24, out = new Float64Array(bands);
+  const re = new Float64Array(size), im = new Float64Array(size);
+  let n = 0;
+  for (let s = a; s + size <= b; s += size) {
+    for (let i = 0; i < size; i++) { re[i] = x[s + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size)); im[i] = 0; }
+    fftInPlace(re, im);
+    for (let k = 1; k < size / 2; k++) {
+      const band = Math.min(bands - 1, Math.floor(Math.log2(k) * (bands / 10)));
+      out[band] += Math.hypot(re[k], im[k]);
+    }
+    n++;
+  }
+  let norm = 0;
+  for (let i = 0; i < bands; i++) { out[i] = Math.log1p(out[i] / Math.max(n, 1)); norm += out[i] * out[i]; }
+  norm = Math.sqrt(norm) || 1;
+  return out.map((v) => v / norm);
+}
+export const cosine = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);

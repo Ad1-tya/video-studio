@@ -17,6 +17,9 @@ function filtersOk(bin) {
     return false;
   }
 }
+function works(bin) {
+  try { execFileSync(bin, ['-version'], { stdio: 'ignore', timeout: 10000 }); return true; } catch { return false; }
+}
 function onPath(name) {
   const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [name], { encoding: 'utf8' });
   return r.status === 0 ? r.stdout.split('\n')[0].trim() : null;
@@ -77,7 +80,8 @@ export function ffprobePath() {
     const sib = path.join(path.dirname(ff), 'ffprobe' + exe);
     if (path.basename(ff).startsWith('ffmpeg') && fs.existsSync(sib)) p = sib;
   }
-  if (!p) p = onPath('ffprobe');
+  if (p && !works(p)) p = null;
+  if (!p) { const q = onPath('ffprobe'); if (q && works(q)) p = q; }
   if (!p) p = staticBin('ffprobe-static');
   if (!p) p = remotionBin('ffprobe');
   if (!p) throw new Error('ffprobe not found. Run: node skills/video-kit/scripts/tools.mjs install');
