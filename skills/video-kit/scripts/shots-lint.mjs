@@ -9,7 +9,7 @@ import { isMain } from './lib/paths.mjs';
 
 const HELP = `usage: shots-lint.mjs <project | shots.json> [--out shots-lint.json]
   prints "ok shots-lint: ..." or "error: shots-lint: N problems: ..." (exit 1); details in <project>/shots-lint.json
-  rules: >50% of shots share one reveal / one camera move; shot lengths near-uniform (stddev < 25% of mean);
+  rules: >50% of shots without motion (camera, carry or choreographed move) or sharing one camera move; one reveal everywhere only as a note; shot lengths near-uniform (stddev < 25% of mean);
   a launch of 15 s or more with fewer than 2 carries or object-led transitions; no shot with "signature": true;
   the same layout more than twice in a row; the end card holding more than 2.5 s after its last element lands`;
 
@@ -38,11 +38,17 @@ export function lint(doc) {
     const [top, c] = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
     return { top, c };
   };
+  const warnings = [];
+  // A shot moves if it has a camera move, carries an element, or is a choreographed move (pile-sweep, screen-fill...).
+  const moves = (s) => !!((s.camera && Object.keys(s.camera).length) || isCarry(s) || CARRY_TYPES.includes(s.scene));
   if (n >= 3) {
+    const still = shots.filter((s) => !moves(s)).length;
+    if (still / n > 0.5) problems.push(`${still} of ${n} shots have no camera move, carry or choreographed move: give them motion (camera-and-motion.md)`);
+    const c = share((s) => (s.camera && Object.keys(s.camera).length ? JSON.stringify(Object.keys(s.camera).sort().map((k) => [k, s.camera[k]])) : moves(s) ? `move:${s.scene}:${s.id}` : 'none'));
+    if (c.top !== 'none' && c.c / n > 0.5) problems.push(`${c.c} of ${n} shots use the same camera move (${c.top}): vary the moves`);
+    // One type behaviour throughout can be the brand's signature (a stamp, say), so it only fails together with the slideshow signs.
     const r = share((s) => s.type?.reveal ?? 'default');
-    if (r.c / n > 0.5) problems.push(`${r.c} of ${n} shots use the same reveal "${r.top}": vary type behaviour (type.md)`);
-    const c = share((s) => (s.camera && Object.keys(s.camera).length ? JSON.stringify(Object.keys(s.camera).sort().map((k) => [k, s.camera[k]])) : 'none'));
-    if (c.c / n > 0.5) problems.push(`${c.c} of ${n} shots use the same camera move (${c.top === 'none' ? 'none' : c.top}): give shots different moves or holds`);
+    if (r.c / n > 0.5) warnings.push(`${r.c} of ${n} shots use the same reveal "${r.top}": fine if it's the brand's signature type, otherwise vary it (type.md)`);
   }
   const lens = shots.map((s) => lenOf(s, doc.bpm)).filter((x) => x != null && x > 0);
   const total = doc.length_s ?? (shots.at(-1)?.end_s ?? null);
@@ -71,7 +77,8 @@ export function lint(doc) {
     stats.end_hold_s = hold == null ? null : +hold.toFixed(2);
     if (hold != null && hold > 2.5) problems.push(`the end card holds ${hold.toFixed(1)} s after its last element lands (max 2.5 s): end on the music hit`);
   }
-  return { problems, stats };
+  if (warnings.length && problems.length) problems.push(...warnings.map((w) => 'and ' + w));
+  return { problems, warnings, stats };
 }
 
 if (isMain(import.meta.url)) cli(async (argv) => {
@@ -80,8 +87,8 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   const p = path.resolve(a._[0]);
   const file = fs.existsSync(p) && fs.statSync(p).isDirectory() ? path.join(p, 'shots.json') : p;
   if (!fs.existsSync(file)) throw new Error(`no shots.json at ${file}`);
-  const { problems, stats } = lint(readJson(file));
-  writeJson(a.out ? path.resolve(a.out) : path.join(path.dirname(file), 'shots-lint.json'), { pass: !problems.length, problems, stats });
+  const { problems, warnings, stats } = lint(readJson(file));
+  writeJson(a.out ? path.resolve(a.out) : path.join(path.dirname(file), 'shots-lint.json'), { pass: !problems.length, problems, warnings, stats });
   if (problems.length) throw new Error(`shots-lint: ${problems.length} problem${problems.length > 1 ? 's' : ''}: ${problems.join('; ')}`);
-  console.log(`ok shots-lint: ${stats.shots} shots, ${stats.carries} carries, length spread ${stats.len_cv ?? '-'}, pass`);
+  console.log(`ok shots-lint: ${stats.shots} shots, ${stats.carries} carries, length spread ${stats.len_cv ?? '-'}, pass${warnings.length ? ` (${warnings.length} note${warnings.length > 1 ? 's' : ''}: ${warnings.join('; ')})` : ''}`);
 }, HELP);
