@@ -294,8 +294,8 @@ export const StepScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
       </div>
       <Words text={p.text} at={enter + m.dur("micro")} reveal={p.reveal} size={p.textSize ?? "headline"} color={color} align={hasMedia && !L.vertical ? "left" : "center"} style={{ left: tx, width: hasMedia && !L.vertical ? undefined : L.w, top: (L.vertical ? L.safe.y : L.h * 0.3) + L.type("title") * 1.4 }} />
       {hasMedia ? (
-        <div style={{ position: "absolute", left: L.vertical ? L.cx : L.w * 0.7, top: L.vertical ? L.h * 0.64 : L.cy, transform: `translateY(${(1 - m.enter(f, enter + m.dur("micro"), "slow")) * L.h * 0.4}px) scale(${1 + 0.03 * prog(f, 0, dur)})` }}>
-          <Device kind={p.device ?? "browser"} size={(p.size ?? (L.vertical ? 900 : 980)) * L.unit} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : undefined} color={p.frame} fill={p.fill} url={p.url} />
+        <div style={{ position: "absolute", left: L.vertical ? L.cx : L.w * 0.715, top: L.vertical ? L.h * 0.64 : L.cy, transform: `translateY(${(1 - m.enter(f, enter + m.dur("micro"), "slow")) * L.h * 0.4}px) scale(${1 + 0.03 * prog(f, 0, dur)})` }}>
+          <Device kind={p.device ?? "browser"} size={(p.size ?? (L.vertical ? 900 : 820)) * L.unit} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : undefined} color={p.frame} fill={p.fill} url={p.url} />
         </div>
       ) : null}
     </AbsoluteFill>

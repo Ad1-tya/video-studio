@@ -25,6 +25,8 @@ export type VideoProps = {
   audio?: { src?: string; volume?: number } | null;
   sfx?: { t: number; kind: string }[];
   quality?: "preview" | "final";
+  /** On-screen text rules, e.g. { noPeriods: true }. */
+  text?: { noPeriods?: boolean };
 };
 
 /** Every scene component gets these. `brand` is the resolved brand API (same as useBrand()). */

@@ -24,6 +24,7 @@ if (!args._[0]) fail('usage: render.mjs <project> [--quality preview|final] [--s
 const proj = projectDir(args._[0]);
 const quality = args.quality === 'final' ? 'final' : 'preview';
 const STEP = 'render';
+const LOG = process.env.VIDEO_KIT_LOG || 'error';
 const T0 = Date.now();
 const say = (kind, msg, extra) => {
   try {
@@ -110,7 +111,7 @@ async function main() {
       outDir: bundleDir,
       publicDir: emptyPublic,
       rootDir: kit,
-      enableCaching: true,
+      enableCaching: false, // the whole bundle is cached in ~/.video-studio/bundles; no webpack cache in the skill folder
       webpackOverride: (c) => ({
         ...c,
         resolve: {
@@ -122,8 +123,8 @@ async function main() {
       }),
     });
     bundled = (Date.now() - tb) / 1000;
-    // keep the five newest bundles
-    const old = fs.readdirSync(bundlesDir).filter((d) => !d.startsWith('_') && !d.startsWith('serve-')).map((d) => ({ d, t: fs.statSync(path.join(bundlesDir, d)).mtimeMs })).sort((a, b) => b.t - a.t).slice(5);
+    // keep the three newest bundles
+    const old = fs.readdirSync(bundlesDir).filter((d) => !d.startsWith('_') && !d.startsWith('serve-')).map((d) => ({ d, t: fs.statSync(path.join(bundlesDir, d)).mtimeMs })).sort((a, b) => b.t - a.t).slice(3);
     for (const { d } of old) fs.rmSync(path.join(bundlesDir, d), { recursive: true, force: true });
   }
   // A per-project view of the shared bundle: same files, with public/ pointing at the project's public folder.
@@ -145,20 +146,39 @@ async function main() {
 
   // ---------- browser: Remotion's headless shell, Google Chrome if that fails ----------
   const chromeApp = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  // Remotion looks for its headless shell under the current folder and downloads 140 MB there if it is missing,
+  // so point it at the one installed with the engine.
+  const findShell = () => {
+    const root = path.join(nm, '.remotion', 'chrome-headless-shell');
+    if (!fs.existsSync(root)) return null;
+    for (const v of fs.readdirSync(root)) {
+      const vd = path.join(root, v);
+      if (!fs.statSync(vd).isDirectory()) continue;
+      for (const plat of fs.readdirSync(vd)) {
+        const pd = path.join(vd, plat);
+        if (!fs.statSync(pd).isDirectory()) continue;
+        for (const d of fs.readdirSync(pd)) {
+          const exe = path.join(pd, d, process.platform === 'win32' ? 'chrome-headless-shell.exe' : 'chrome-headless-shell');
+          if (fs.existsSync(exe)) return exe;
+        }
+      }
+    }
+    return null;
+  };
   let browser;
-  let browserExecutable = null;
+  let browserExecutable = findShell();
   try {
-    browser = await R.openBrowser('chrome', { chromiumOptions: { gl: 'angle' }, logLevel: 'error' });
+    browser = await R.openBrowser('chrome', { browserExecutable, chromiumOptions: { gl: 'angle' }, logLevel: LOG });
   } catch (e) {
     if (!fs.existsSync(chromeApp)) fail(`cannot start the headless browser: ${e.message}`);
     browserExecutable = chromeApp;
-    browser = await R.openBrowser('chrome', { browserExecutable, chromiumOptions: { gl: 'angle' }, logLevel: 'error' });
+    browser = await R.openBrowser('chrome', { browserExecutable, chromiumOptions: { gl: 'angle' }, logLevel: LOG });
   }
 
-  const comp = await R.selectComposition({ serveUrl: serveDir, id: 'Video', inputProps: video, puppeteerInstance: browser, logLevel: 'error' });
+  const comp = await R.selectComposition({ serveUrl: serveDir, id: 'Video', inputProps: video, puppeteerInstance: browser, logLevel: LOG });
   const scale = quality === 'preview' ? Math.min(1, 720 / Math.min(video.width, video.height)) : 1;
   const crf = quality === 'preview' ? 26 : 17;
-  const base = { composition: comp, serveUrl: serveDir, codec: 'h264', inputProps: video, muted: true, puppeteerInstance: browser, logLevel: 'error', imageFormat: 'jpeg', browserExecutable };
+  const base = { composition: comp, serveUrl: serveDir, codec: 'h264', inputProps: video, muted: true, puppeteerInstance: browser, logLevel: LOG, imageFormat: 'jpeg', browserExecutable };
 
   // ---------- concurrency: benchmark once, remember in tools.json ----------
   let concurrency = readJson(toolsFile(), {}).remotion?.concurrency;

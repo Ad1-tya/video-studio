@@ -7,6 +7,14 @@ transition, type reveal, texture, shapes). The same piece looks different for tw
 Positions in scene props are in a 1920×1080 reference frame and scale to the real frame. Times in `video.json` are
 frames, local to the scene (0 = the scene's `from`; the scene's entry transition ends at `enter`).
 
+Text rules: `video.json` → `text: { noPeriods: true }` drops sentence periods from every type piece (Words, WordStamp,
+LineReveal, BigStatement, NumberRoll prefix/suffix, EndCard address). Decimals and addresses (`4.5`, `preamb.com`) stay.
+
+Building `video.json` from a shot list: `node remotion/shots-to-video.mjs <project> --length 30 [--audio mix.wav]
+[--grid offset_s,period_s]`. In `shots.json` each shot has `start_s`, `in.ms`, and time keys inside `props` (`at`,
+`textAt`, `wordTimes`, `times`, `flipAt`, `openAt`, `text2At`, `closeAt`, `closeDur`, `urlAt`, `exitAt`, `deviceAt`,
+`sheetDur`, `start`, `until`, `dur`) in seconds from the shot start; it writes frames. Beats come from `beats.json`.
+
 Colours: any prop that takes a colour accepts a role (`bg`, `fg`, `accent`, `secondary`, `tertiary`, `surface`, from
 `brand.roles` or `colors[].role`), a colour name from the brand (`oxblood`, `Butter deep`) or a hex. Text with no colour
 given picks the brand's `fg` or `bg`, whichever reads better on its background.

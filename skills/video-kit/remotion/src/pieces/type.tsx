@@ -16,7 +16,7 @@
  */
 import React from "react";
 import { Easing, useCurrentFrame } from "remotion";
-import { useBrand } from "../lib/brand";
+import { useBrand, useText } from "../lib/brand";
 import { mix, prog, useMotion, useScene } from "../lib/motion";
 import { useLayout } from "../lib/layout";
 
@@ -62,7 +62,8 @@ export const Words: React.FC<WordsProps> = ({ text, lines, at, times, reveal, st
   const start = at ?? sc.enter;
   const mode = checkReveal(reveal ?? b.tokens.type_reveal);
   const px = typeof size === "number" ? L.type(size) : L.type(size);
-  const ls = splitLines(text, lines);
+  const clean = useText();
+  const ls = splitLines(text, lines).map((l) => clean(l));
   const step = m.ms(stagger_ms ?? (mode === "stamp" ? Math.max(b.tokens.stagger_ms, 70) : b.tokens.stagger_ms));
   const tilt = b.tokens.tilt_deg || 5;
   const sec = m.fps;
@@ -115,7 +116,7 @@ export const Words: React.FC<WordsProps> = ({ text, lines, at, times, reveal, st
           const fill = prog(f, lineStart + m.dur("slow") * 0.7, lineStart + m.dur("slow") * 1.3);
           return (
             <div key={li} style={{ position: "relative" }}>
-              <div style={{ WebkitTextStroke: `${Math.max(1, px / 60)}px currentColor`, color: "transparent", clipPath: `inset(-10% ${(1 - e) * 100}% -10% 0)` }}>{line || "\u00a0"}</div>
+              <div style={{ WebkitTextStroke: `${Math.max(1, px / 60)}px currentColor`, WebkitTextFillColor: "transparent", clipPath: `inset(-10% ${(1 - e) * 100}% -10% 0)` }}>{line || "\u00a0"}</div>
               <div style={{ position: "absolute", inset: 0, opacity: fill }}>{line}</div>
             </div>
           );
@@ -177,7 +178,8 @@ export const LineReveal: React.FC<WordsProps> = (p) => <Words {...p} reveal="mas
 /** One short line sized to fill the frame width inside the safe area. */
 export const BigStatement: React.FC<WordsProps & { fill?: number; y?: number }> = ({ fill = 0.84, y, ...p }) => {
   const L = useLayout();
-  const lines = splitLines(p.text, p.lines);
+  const clean = useText();
+  const lines = splitLines(p.text, p.lines).map((l) => clean(l));
   const longest = Math.max(...lines.map((l) => l.length), 1);
   const maxPx = L.type("display") * 1.25;
   const fit = Math.min(maxPx, ((L.w - 2 * L.safe.x) * fill) / (longest * 0.5));
@@ -204,6 +206,9 @@ export const NumberRoll: React.FC<{
     position: "absolute", fontFamily: b.family("display"), fontWeight: weight ?? L.weight("display"), fontSize: px, lineHeight: 1,
     letterSpacing: L.tracking("display"), color: b.color(color ?? "fg"), fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", textAlign: align, ...style,
   };
+  const clean = useText();
+  suffix = clean(suffix);
+  prefix = clean(prefix);
   if (mode === "count") return <div style={base}>{prefix + fmt(mix(from, value, q)) + suffix}</div>;
   const target = fmt(value);
   const digits = target.split("");

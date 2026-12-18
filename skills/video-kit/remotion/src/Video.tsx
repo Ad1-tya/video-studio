@@ -1,7 +1,7 @@
 // The one composition: lays the scenes of video.json on the timeline with their transitions, brand and beats.
 import React from "react";
 import { AbsoluteFill, Audio, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
-import { BrandProvider, useBrand } from "./lib/brand";
+import { BrandProvider, TextRulesCtx, useBrand } from "./lib/brand";
 import { MotionProviders, SceneCtx, prog } from "./lib/motion";
 import { src, useFonts } from "./lib/assets";
 import { inLook, outLook, overlapOf, transitionEase } from "./pieces/transitions";
@@ -74,7 +74,9 @@ const Inner: React.FC<VideoProps> = (p) => {
 export const Video: React.FC<VideoProps> = (p) => (
   <BrandProvider brand={p.brand ?? {}}>
     <MotionProviders beats={p.beats}>
-      <Inner {...p} />
+      <TextRulesCtx.Provider value={p.text ?? {}}>
+        <Inner {...p} />
+      </TextRulesCtx.Provider>
     </MotionProviders>
   </BrandProvider>
 );
