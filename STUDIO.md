@@ -7,7 +7,7 @@ Read by every video skill. Edit it to match your machine and habits.
 - Working projects: `Projects/<slug>/` (script.json, shots.json, video.json, music/). Created by `/start`.
 - Finished renders: `Output/<project>-<ratio>-v<N>.mp4` (bump N, never overwrite); tests in `Output/_tests/`
 - Brand kits: `brands/<brand>/BRAND.md`
-- Taste: `taste/<name>.md`, your own file (git-ignored, so it stays on your machine). Until you have one, the skills use `taste/starter.md`.
+- Taste: `taste/<name>.md`, your own file (git-ignored, so it stays on your machine). Until you have one, the skills use the starter taste in `skills/taste/starter.md`.
 
 ## Environment
 - Tools and engine: `node skills/video-kit/scripts/tools.mjs check`. Per-machine state lives in `~/.video-studio`.

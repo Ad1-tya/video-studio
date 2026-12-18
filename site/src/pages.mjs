@@ -630,7 +630,7 @@ At the end of a feedback round, or whenever you say something you never want to 
   Seen in: launch video v1 -> v2.
 \`\`\`
 
-No taste file yet? The skills start from [Half's starter taste](https://github.com/${REPO}/blob/main/taste/starter.md), and your feedback overrides it rule by rule.
+No taste file yet? The skills start from [Half's starter taste](https://github.com/${REPO}/blob/main/skills/taste/starter.md), and your feedback overrides it rule by rule.
 `,
   },
 

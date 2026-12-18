@@ -7,7 +7,7 @@ Read by every video skill. Keep it factual.
 - Working projects: `Projects/<slug>/` (one per video; storyboard.md and build scripts live here)
 - Finished renders: `Output/<project>-<ratio>-v<N>.mp4` (bump N, never overwrite); tests in `Output/_tests/`
 - Brand kits: `brands/<brand>/BRAND.md`
-- Taste: `taste/<name>.md` (default: <name>; until it exists, `taste/starter.md`)
+- Taste: `taste/<name>.md` (default: <name>; until it exists, `skills/taste/starter.md`)
 - Music downloads: `Projects/<slug>/music/`
 
 ## Environment
