@@ -381,7 +381,10 @@ const EndScene: SceneComponent = (sp) => {
   const m = useMotion();
   const bg = sp.brand.color(p.bg ?? "fg");
   const d = p.wipe ? p.wipe.dur ?? Math.round(m.ms(620)) : 0;
-  return <>{withWipe(p, bg, <EndCardScene {...sp} enter={sp.enter + d} props={{ ...p, at: (p.at ?? 0) + d }} />)}</>;
+  // the card's content is drawn once the wipe has covered the frame; start its entrance half a beat earlier so the
+  // first frame after the wipe already shows the logo on its way in (never an empty brand-colour frame)
+  const lead = d ? Math.round(m.dur("hero") * 0.5) : 0;
+  return <>{withWipe(p, bg, <EndCardScene {...sp} enter={sp.enter + d} props={{ ...p, at: (p.at ?? 0) + d - lead }} />)}</>;
 };
 
 export const talkingHead: Record<string, SceneComponent> = {
