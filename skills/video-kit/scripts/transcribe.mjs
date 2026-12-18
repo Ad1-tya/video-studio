@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cli, parseArgs, writeJson } from './lib/json.mjs';
 import { studioHome } from './lib/paths.mjs';
-import { ffmpegWith } from './native/ff.mjs';
+import { ffmpegPath } from './lib/ffmpeg.mjs';
 
 const HELP = `usage: node transcribe.mjs <audio or video> --out words.json [--lang en] [--model file.bin] [--cuts 6.07,10.99] [--script script.json] [--no-split]
   --cuts: where takes were joined (seconds); parts are split there too
@@ -132,7 +132,7 @@ async function main(argv) {
   const lang = a.lang || 'en';
   const bin = whisperBin();
   const model = pickModel(lang, a.model);
-  const ff = ffmpegWith({ filters: ['silencedetect'] });
+  const ff = ffmpegPath();
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-transcribe-'));
   try {

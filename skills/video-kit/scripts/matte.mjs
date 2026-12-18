@@ -10,7 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cli, parseArgs } from './lib/json.mjs';
 import { studioHome, ensureDir } from './lib/paths.mjs';
-import { ffmpegWith } from './native/ff.mjs';
+import { ffmpegPath } from './lib/ffmpeg.mjs';
 
 const HELP = `usage: node matte.mjs <video> --out public/presenter.webm [options]
   --mode instance|person   Vision request (default instance on macOS 14+, else person)
@@ -74,7 +74,9 @@ async function main(argv) {
   const mode = a.mode || (macMajor() >= 14 ? 'instance' : 'person');
   if (!['instance', 'person'].includes(mode)) throw new Error('--mode is instance or person');
 
-  const ff = ffmpegWith({ encoders: ['libvpx-vp9'], filters: ['alphamerge', 'erosion', 'gblur', 'alphaextract', 'signalstats'] });
+  const ff = ffmpegPath();
+  const enc = spawnSync(ff, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout || '';
+  if (!/\slibvpx-vp9\s/.test(enc)) throw new Error(`${ff} cannot write VP9 with alpha. Run: node scripts/tools.mjs install`);
   const seg = segmentBin();
 
   const info = spawnSync(seg, ['info', input], { encoding: 'utf8' });
