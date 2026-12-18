@@ -1,0 +1,270 @@
+// Page 2: brand, direction and music on one page. Sections fill in as brand.json, directions.json and
+// music/track.json appear. Nothing to fill in: check it and press Approve.
+import { h, icons, quiet, assetUrl, thumbImage, skeleton, addNote, toast, fileUrl } from "./common.js";
+import { running } from "./live.js";
+
+const IMG = /\.(svg|png|jpe?g|webp|gif|avif)$/i;
+const hex6 = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : /^#[0-9a-f]{3}$/i.test(v) ? "#" + [...v.slice(1)].map((x) => x + x).join("") : "#888888");
+const playable = (t) => t && (t.file || t.preview || t.audio);
+const trackSrc = (t) => { const f = t.preview || t.file || t.audio; return /^https?:/.test(f) ? f : fileUrl(f.startsWith("/") ? f : `${t._project}/${f}`); };
+
+export function mountBrand(el, ctx) {
+  let snap = ctx.snap, events = ctx.events;
+  const ro = ctx.readOnly;
+  const prev = snap.answers?.brand || {};
+  // What the user has changed so far; kept across live updates.
+  let colors = null; // working copy of brand.colors once the user touches a colour
+  const edits = new Map(); // original name -> { name, from, to }
+  const removed = [];
+  const added = [];
+  const uploads = [];
+  let direction = prev.direction ?? null;
+  let track = prev.track?.id ?? null;
+  let general = "";
+
+  const lead = h("p", { class: "type-lead" });
+  const brandBox = h("section", { class: "section", "aria-labelledby": "brand-h" });
+  const dirBox = h("section", { class: "section", "aria-labelledby": "dir-h" });
+  const musicBox = h("section", { class: "section", "aria-labelledby": "music-h" });
+  const approve = h("button", { class: "btn primary", type: "button" }, "Approve");
+  const why = h("span", { class: "hint" });
+  const note = h("textarea", { class: "textarea", rows: 2, placeholder: "Anything Claude should change", "aria-label": "Note for Claude" });
+  note.addEventListener("input", () => { general = note.value; syncApprove(); });
+  const footer = h("footer", { class: "actions sticky" },
+    h("div", { class: "grow" }, addNote("Add a note", note)),
+    h("div", { class: "row" }, why, quiet("Use chat instead", () => ctx.useChat("brand")), approve));
+
+  el.replaceChildren(h("div", { class: "page" },
+    h("div", { class: "head" }, h("h1", { class: "type-display" }, "Brand, direction and music"), lead),
+    brandBox, dirBox, musicBox), ro ? null : footer);
+
+  const busy = (...steps) => { const r = running(events); return r && steps.includes(r.step); };
+  const brandBusy = () => !!snap.brand && (snap.brand.partial === true || snap.brand.status === "partial" || busy("brand", "brand-scout"));
+
+  /* ---------- brand card */
+  let brandKey = "";
+  function drawBrand() {
+    const b = snap.brand;
+    const key = JSON.stringify(b) + (colors ? "c" : "");
+    if (key === brandKey) return;
+    brandKey = key;
+    const head = h("div", { class: "section-head" }, h("h2", { class: "type-h3", id: "brand-h" }, b?.name ? `Brand · ${b.name}` : "Brand"));
+    if (!b) {
+      brandBox.replaceChildren(head, h("div", { class: "brand-card" },
+        h("div", { class: "swatches-v2" }, ...[0, 1, 2, 3, 4].map(() => skeleton("chip-sk", "Finding colours"))),
+        skeleton("line-sk", "Finding fonts"), skeleton("line-sk short", "Finding the logo")));
+      return;
+    }
+    const logos = (b.logos || []).filter((l) => l.file);
+    const shots = [].concat(b.images || [], b.posters || [], b.screenshots || []).map((x) => (typeof x === "string" ? { file: x } : x)).filter((x) => x?.file && IMG.test(x.file));
+    brandBox.replaceChildren(head, h("div", { class: "brand-card" },
+      h("div", { class: "brand-row" },
+        h("span", { class: "field-label" }, "Logo"),
+        logos.length || !brandBusy()
+          ? h("div", { class: "thumbs" }, ...logos.map((l) => IMG.test(l.file) ? thumbImage(assetUrl(l.file), l.label || "Logo", l.on === "dark" ? "on-dark" : "on-light") : h("span", { class: "hint" }, l.file.split("/").pop())), ro ? null : uploadTile())
+          : skeleton("logo-sk", "Finding the logo")),
+      h("div", { class: "brand-row" }, h("span", { class: "field-label" }, "Colours"), drawColours(b)),
+      h("div", { class: "brand-row" }, h("span", { class: "field-label" }, "Fonts"),
+        b.fonts?.length ? h("div", { class: "fonts" }, ...b.fonts.map((f) => h("div", { class: "font-line" },
+          h("p", { class: "font-sample", style: { fontFamily: `"${f.family}", var(--font-sans)`, fontWeight: (f.weights || [400])[0], letterSpacing: f.tracking || "normal" } }, b.sample_headline || b.name || "The quick brown fox"),
+          h("span", { class: "hint" }, [f.family, f.role].filter(Boolean).join(" · ")))))
+          : brandBusy() ? skeleton("line-sk", "Finding fonts") : h("p", { class: "hint" }, "No fonts found")),
+      shots.length ? h("div", { class: "brand-row" }, h("span", { class: "field-label" }, "From the site"), h("div", { class: "thumbs" }, ...shots.map((s) => thumbImage(assetUrl(s.file), s.label || "Image")))) : null,
+      advanced(b)));
+  }
+
+  function drawColours(b) {
+    const list = colors || (b.colors || []).map((c) => ({ ...c, orig: c.name }));
+    const wrap = h("div", { class: "swatches-v2", role: "list" });
+    list.forEach((c, i) => {
+      const picker = h("input", { type: "color", value: hex6(c.hex), tabindex: "-1", "aria-hidden": "true" });
+      const chip = h("button", { class: "chip-v2", type: "button", style: { background: c.hex }, "aria-label": `${c.name || "Colour"} ${c.hex}. Change colour`, disabled: ro, onclick: () => picker.click() });
+      picker.addEventListener("input", () => { chip.style.background = picker.value; hexEl.textContent = picker.value; });
+      picker.addEventListener("change", () => setColour(i, picker.value));
+      const del = h("button", { class: "chip-x", type: "button", "aria-label": `Remove ${c.name || "colour"}`, title: "Remove", onclick: () => removeColour(i) }, icons.close());
+      const hexEl = h("span", { class: "chip-hex" }, c.hex);
+      wrap.append(h("div", { class: "swatch-v2", role: "listitem", title: c.role || "" }, chip, picker, ro ? null : del, h("span", { class: "chip-name" }, c.name || "New"), hexEl));
+    });
+    if (!ro) {
+      const picker = h("input", { type: "color", value: "#888888", tabindex: "-1", "aria-hidden": "true" });
+      picker.addEventListener("change", () => addColour(picker.value));
+      wrap.append(h("div", { class: "swatch-v2" }, h("button", { class: "chip-v2 chip-add", type: "button", "aria-label": "Add a colour", title: "Add a colour", onclick: () => picker.click() }, icons.plus()), picker, h("span", { class: "chip-name" }, "Add")));
+    }
+    if (brandBusy() && !(b.colors || []).length) return h("div", { class: "swatches-v2" }, ...[0, 1, 2, 3].map(() => skeleton("chip-sk", "Finding colours")));
+    return wrap;
+  }
+  const working = () => (colors ||= (snap.brand?.colors || []).map((c) => ({ ...c, orig: c.name })));
+  function setColour(i, v) {
+    const c = working()[i];
+    if (c.orig) {
+      const first = edits.get(c.orig)?.from ?? (snap.brand.colors || []).find((x) => x.name === c.orig)?.hex;
+      if (first && first.toLowerCase() === v.toLowerCase()) edits.delete(c.orig); else edits.set(c.orig, { name: c.orig, from: first, to: v });
+    } else { const a = added.find((x) => x === c); if (a) a.hex = v; }
+    c.hex = v;
+    brandKey = ""; drawBrand(); syncApprove();
+  }
+  function removeColour(i) {
+    const list = working();
+    const [c] = list.splice(i, 1);
+    if (c.orig) { removed.push({ name: c.orig, hex: (snap.brand.colors || []).find((x) => x.name === c.orig)?.hex || c.hex }); edits.delete(c.orig); }
+    else added.splice(added.indexOf(c), 1);
+    brandKey = ""; drawBrand(); syncApprove();
+    toast(`${c.name || "Colour"} removed`);
+  }
+  function addColour(v) {
+    const c = { name: `Colour ${working().length + 1}`, hex: v, role: "" };
+    working().push(c); added.push(c);
+    brandKey = ""; drawBrand(); syncApprove();
+  }
+
+  function uploadTile() {
+    const picker = h("input", { type: "file", multiple: true, hidden: true, accept: ".svg,.png,.jpg,.jpeg,.webp,.gif,.pdf,.ai,.eps,.woff,.woff2,.ttf,.otf" });
+    const tile = h("button", { class: "thumb-img add-file", type: "button", "aria-label": "Add a logo or brand file", onclick: () => picker.click() }, icons.plus(), h("span", {}, "Add"));
+    picker.addEventListener("change", async () => {
+      for (const f of picker.files) {
+        try {
+          const r = await fetch(`/api/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+          if (!r.ok) throw new Error(await r.text());
+          const { file } = await r.json();
+          uploads.push({ file, label: f.name });
+          tile.before(IMG.test(file) ? thumbImage(assetUrl(file), f.name) : h("span", { class: "hint" }, f.name));
+          syncApprove();
+        } catch (e) { toast(String(e.message || e)); }
+      }
+      picker.value = "";
+    });
+    return h("span", { class: "add-wrap" }, tile, picker);
+  }
+
+  function advanced(b) {
+    const rows = [];
+    if (b.type_scale?.length) rows.push(["Type scale", h("ul", { class: "bullets" }, ...b.type_scale.map((s) => h("li", {}, `${s.name}: ${s.size} px, ${s.weight || 400}${s.font ? ` · ${s.font}` : ""}`)))]);
+    const pats = [...(b.radius != null ? [`Corners: ${b.radius}`] : []), ...(b.gradients != null ? [b.gradients ? "Gradients are part of the brand" : "Flat colour only, no gradients"] : []), ...(b.patterns || [])];
+    if (pats.length) rows.push(["Shapes and patterns", h("ul", { class: "bullets" }, ...pats.map((p) => h("li", {}, typeof p === "string" ? p : p.text, p.image ? thumbImage(assetUrl(p.image), p.text || "Pattern") : null)))]);
+    const mt = b.motion_tokens;
+    const motion = [...(b.motion || []), ...(mt ? [`Feels ${[].concat(mt.personality || []).join(", ")}`, mt.transition && `Transitions: ${[mt.transition, ...(mt.transitions_ok || [])].join(", ")}`, mt.dont?.length && `Never: ${mt.dont.join(", ")}`] : [])].filter(Boolean);
+    if (motion.length) rows.push(["Motion", h("ul", { class: "bullets" }, ...motion.map((m) => h("li", {}, typeof m === "string" ? m : m.text)))]);
+    if (b.voice) rows.push(["Voice", h("div", {}, b.voice.tone ? h("p", { class: "type-quote" }, b.voice.tone) : null,
+      b.voice.use?.length ? h("p", { class: "hint" }, `Words they use: ${b.voice.use.join(", ")}`) : null,
+      b.voice.avoid?.length ? h("p", { class: "hint" }, `Words they avoid: ${b.voice.avoid.join(", ")}`) : null)]);
+    if (b.rules) rows.push(["Rules", h("ul", { class: "bullets" }, ...[...(b.rules.do || []), ...(b.rules.dont || []).map((x) => `Never: ${x}`)].map((x) => h("li", {}, x)))]);
+    if (!rows.length) return null;
+    return h("details", { class: "disclosure" }, h("summary", {}, "Advanced"),
+      h("div", { class: "adv" }, ...rows.map(([t, body]) => h("div", { class: "adv-row" }, h("span", { class: "field-label" }, t), body))));
+  }
+
+  /* ---------- directions */
+  let dirKey = "";
+  function drawDirections() {
+    const ds = snap.directions || [];
+    if (direction == null && ds.length) direction = (ds.find((d) => d.recommended) || ds[0]).id;
+    const key = JSON.stringify(ds) + direction + busy("story-writer", "story", "directions", "script");
+    if (key === dirKey) return;
+    dirKey = key;
+    const waiting = ds.length < 3 && (busy("story-writer", "story", "directions") || !ds.length);
+    const cards = ds.map((d) => {
+      const on = d.id === direction;
+      const card = h("div", { class: `dir-card${on ? " on" : ""}`, role: "radio", "aria-checked": String(on), tabindex: on || (direction == null) ? "0" : "-1", "aria-disabled": ro ? "true" : null },
+        h("div", { class: "dir-top" }, h("h3", { class: "dir-name" }, d.name), d.recommended ? h("span", { class: "tag" }, "Recommended") : null),
+        d.logline ? h("p", { class: "dir-pitch" }, d.logline) : null,
+        d.hook ? h("p", { class: "dir-hook" }, h("span", { class: "field-label" }, "Opens on"), d.hook) : null,
+        d.beats?.length ? h("ol", { class: "dir-beats" }, ...d.beats.map((x) => h("li", {}, typeof x === "string" ? x : x.story || x.text || ""))) : null,
+        d.why ? h("p", { class: "hint" }, d.why) : null);
+      if (!ro) {
+        card.addEventListener("click", () => { direction = d.id; dirKey = ""; drawDirections(); syncApprove(); dirBox.querySelector(".dir-card.on")?.focus(); });
+        card.addEventListener("keydown", (e) => {
+          const i = ds.indexOf(d);
+          if (e.key === " " || e.key === "Enter") { e.preventDefault(); card.click(); }
+          if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)) {
+            e.preventDefault();
+            const n = ds[(i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : ds.length - 1)) % ds.length];
+            direction = n.id; dirKey = ""; drawDirections(); syncApprove(); dirBox.querySelector(".dir-card.on")?.focus();
+          }
+        });
+      }
+      return card;
+    });
+    const sk = waiting ? [...Array(Math.max(0, 3 - ds.length))].map(() => skeleton("dir-sk", "Writing a direction")) : [];
+    dirBox.replaceChildren(
+      h("div", { class: "section-head" }, h("h2", { class: "type-h3", id: "dir-h" }, "Direction")),
+      h("div", { class: "dirs", role: "radiogroup", "aria-labelledby": "dir-h" }, ...cards, ...sk));
+  }
+
+  /* ---------- music */
+  const audio = new Audio();
+  let playing = null;
+  audio.addEventListener("ended", () => { playing = null; musicKey = ""; drawMusic(); });
+  const playBtn = (t) => {
+    const on = playing === t.id;
+    const ok = playable(t);
+    return h("button", { class: `play-round${on ? " on" : ""}`, type: "button", disabled: !ok, title: ok ? "" : "Not downloaded yet", "aria-label": `${on ? "Pause" : "Play"} ${t.title || "track"}`,
+      onclick: () => {
+        if (on) { audio.pause(); playing = null; }
+        else { audio.src = trackSrc({ ...t, _project: snap.project }); audio.play().catch(() => toast("Couldn't play this track")); playing = t.id; }
+        musicKey = ""; drawMusic();
+      } }, on ? icons.pause() : icons.play());
+  };
+  let musicKey = "";
+  let showAlts = false;
+  function drawMusic() {
+    const t = snap.track, alts = snap.alternatives || [];
+    if (track == null && t) track = t.id;
+    const key = JSON.stringify([t, alts, track, playing, showAlts]);
+    if (key === musicKey) return;
+    musicKey = key;
+    const head = h("div", { class: "section-head" }, h("h2", { class: "type-h3", id: "music-h" }, "Music"));
+    if (!t) { musicBox.replaceChildren(head, skeleton("track-sk", "Picking a track")); return; }
+    const chosen = [t, ...alts].find((x) => x.id === track) || t;
+    const row = (x, pick) => h("div", { class: `track-row${x.id === track ? " on" : ""}` },
+      playBtn(x),
+      h("div", { class: "track-meta" },
+        h("p", { class: "track-title" }, x.title || x.id, x.artist ? h("span", { class: "hint" }, ` · ${x.artist}`) : null),
+        x.reason ? h("p", { class: "hint" }, x.reason) : null),
+      pick && !ro ? h("button", { class: "btn small", type: "button", "aria-pressed": String(x.id === track), onclick: () => { track = x.id; musicKey = ""; drawMusic(); syncApprove(); } }, x.id === track ? "Chosen" : "Use this") : null);
+    musicBox.replaceChildren(head,
+      row(chosen, false),
+      alts.length && !ro ? (showAlts
+        ? h("div", { class: "alts" }, ...[t, ...alts].filter((x) => x.id !== chosen.id).map((x) => row(x, true)), quiet("Hide other tracks", () => { showAlts = false; musicKey = ""; drawMusic(); }))
+        : quiet("Change track", () => { showAlts = true; musicKey = ""; drawMusic(); }, { "aria-expanded": "false" })) : null);
+  }
+
+  /* ---------- approve */
+  const ready = () => {
+    const missing = [];
+    if (!snap.brand || brandBusy()) missing.push("the brand");
+    if (!(snap.directions || []).length) missing.push("the directions");
+    if (!snap.track && snap.state?.choices?.music !== false) missing.push("the music");
+    return missing;
+  };
+  function syncApprove() {
+    const missing = ready();
+    approve.disabled = missing.length > 0;
+    why.textContent = missing.length ? `Waiting for ${missing.join(", ").replace(/, ([^,]*)$/, " and $1")}` : "";
+    const changed = edits.size || removed.length || added.length || uploads.length || general.trim();
+    approve.textContent = changed ? "Approve with changes" : "Approve";
+    lead.textContent = missing.length ? "Claude is still finding things. They appear here as they're ready." : ro ? "What you approved." : "Nothing to fill in. Check it and press Approve.";
+  }
+  approve.addEventListener("click", async () => {
+    approve.disabled = true;
+    const all = [snap.track, ...(snap.alternatives || [])].filter(Boolean);
+    const t = all.find((x) => x.id === track) || snap.track;
+    try {
+      await ctx.send("brand", {
+        decision: "approve",
+        direction,
+        track: t ? { id: t.id, title: t.title, changed: t.id !== snap.track?.id } : null,
+        edits: [...edits.values()], removedColors: removed, addedColors: added.map(({ name, hex }) => ({ name, hex })), uploads,
+        colors: colors ? colors.map(({ name, hex, role }) => ({ name, hex, role })) : undefined,
+        general,
+      });
+      audio.pause();
+    } catch (e) { approve.disabled = false; toast(String(e.message || e)); }
+  });
+
+  const draw = () => { drawBrand(); drawDirections(); drawMusic(); syncApprove(); };
+  draw();
+  return {
+    update(n) { snap = n.snap; events = n.events; draw(); },
+    destroy() { audio.pause(); },
+  };
+}

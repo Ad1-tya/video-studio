@@ -118,8 +118,24 @@ export function summarise(page, a, snap = {}) {
 
 /* ------------------------------------------------------------ the project snapshot */
 
+function listBrands(root) {
+  const out = [];
+  const add = (folder) => {
+    let j = null;
+    try { j = JSON.parse(fs.readFileSync(path.join(folder, "brand.json"), "utf8")); } catch {}
+    if (!j && !exists(path.join(folder, "BRAND.md"))) return;
+    out.push({ slug: path.basename(folder), name: j?.name || path.basename(folder), status: j?.status || (j ? "draft" : "kit") });
+  };
+  const d = path.join(root, "brands");
+  if (exists(d)) for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory() || e.isSymbolicLink()) add(path.join(d, e.name));
+  if (exists(path.join(root, "Brand"))) add(path.join(root, "Brand"));
+  const seen = new Set();
+  return out.filter((b) => b.slug !== "example" && !seen.has(b.name) && seen.add(b.name));
+}
+
 function makeSnapshotter(projectDir, root) {
   const last = new Map(); // file -> last good parsed value (writers may be mid-write)
+  let unsettled = false;
   const readJson = (rel) => {
     const f = path.join(projectDir, rel);
     if (!exists(f)) { last.delete(rel); return null; }
@@ -129,10 +145,13 @@ function makeSnapshotter(projectDir, root) {
   const outFiles = () => {
     const d = path.join(projectDir, "out");
     if (!exists(d)) return [];
-    return fs.readdirSync(d).filter((f) => /\.(mp4|mov|webm)$/i.test(f)).map((f) => {
+    // Leave out files still being written (changed in the last 1.5 s, or temp names); the poll looks again.
+    const now = Date.now();
+    return fs.readdirSync(d).filter((f) => /\.(mp4|mov|webm)$/i.test(f) && !/\.(tmp|part)\b|\.tmp\./i.test(f)).map((f) => {
       const st = fs.statSync(path.join(d, f));
+      if (now - st.mtimeMs < 1500) { unsettled = true; return null; }
       return { name: f, file: path.relative(root, path.join(d, f)), mtime: st.mtimeMs, size: st.size };
-    }).sort((a, b) => b.mtime - a.mtime);
+    }).filter(Boolean).sort((a, b) => b.mtime - a.mtime);
   };
   const timings = () => {
     const g = (() => { try { return JSON.parse(fs.readFileSync(path.join(os.homedir(), ".video-studio", "timings.json"), "utf8")); } catch { return null; } })();
@@ -148,6 +167,7 @@ function makeSnapshotter(projectDir, root) {
     return parts.join("|");
   };
   const build = () => {
+    unsettled = false;
     const track = readJson("music/track.json");
     let alternatives = track?.alternatives || readJson("music/alternatives.json") || readJson("music/candidates.json") || [];
     if (!Array.isArray(alternatives)) alternatives = alternatives.alternatives || alternatives.tracks || [];
@@ -157,7 +177,11 @@ function makeSnapshotter(projectDir, root) {
       const a = readJson(`answers/${p}.json`);
       if (a) answers[p] = a;
     }
-    const pending = PAGES.filter((p) => exists(path.join(projectDir, "answers", `${p}.request`)));
+    // A page is pending while its request is newer than its answer (wait removes the request once it hands over).
+    const pending = PAGES.filter((p) => {
+      const r = mtime(path.join(projectDir, "answers", `${p}.request`));
+      return r && r > mtime(path.join(projectDir, "answers", `${p}.json`));
+    });
     const brand = readJson("brand.json");
     const out = outFiles();
     const previews = out.filter((f) => /^preview/i.test(f.name));
@@ -175,6 +199,7 @@ function makeSnapshotter(projectDir, root) {
       track,
       alternatives,
       state: readJson("state.json"),
+      stateMtime: mtime(path.join(projectDir, "state.json")),
       video: readJson("video.json"),
       credits: readText("credits.txt") || readText("music/credits.txt"),
       answers,
@@ -184,9 +209,10 @@ function makeSnapshotter(projectDir, root) {
       finals,
       timings: timings(),
       ffprobe: !!findBin("ffprobe"),
+      brands: answers.brief ? [] : listBrands(root),
     };
   };
-  return { build, signature };
+  return { build, signature, unsettled: () => unsettled };
 }
 
 /* ------------------------------------------------------------ http helpers */
@@ -330,7 +356,7 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
   const poll = setInterval(() => {
     readEvents();
     const s = snapper.signature();
-    if (s !== sig) { sig = s; snap = snapper.build(); broadcast("snap", snap); }
+    if (s !== sig || snapper.unsettled()) { sig = s; snap = snapper.build(); broadcast("snap", snap); }
   }, 300);
   const beat = setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 15000);
 

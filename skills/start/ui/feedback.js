@@ -10,9 +10,15 @@ import { h, getData, submit, bar, sentScreen, fail, fmt, fileUrl, toast, toastAc
  */
 const FPS = 30;
 
-try {
-  const data = await getData();
-  const app = $("#app");
+/**
+ * mountFeedback(app, data, opts): the review page inside `app`.
+ * data: { video, name, project, duration, thumbs, beats, history }
+ * opts (studio page): { embedded: true, signal, quality: "preview", onSend(action: "notes"|"final", body) }
+ * Without opts it is the one-shot page: its own bar and one "Send feedback" button.
+ */
+export async function mountFeedback(app, data, opts = {}) {
+  const signal = opts.signal;
+  let syncFoot = () => {};
   const KEY = `studio-feedback:${data.video}`;
   const versionOf = (v) => (v || "").split("/").pop().replace(/\.[^.]+$/, "").match(/v\d+$/)?.[0] || "an earlier version";
   const history = data.history || [];
@@ -45,6 +51,9 @@ try {
   const video = h("video", { src: fileUrl(data.video), preload: "auto", playsinline: true });
   let duration = data.duration || 0;
   video.addEventListener("loadedmetadata", () => { duration = video.duration || duration; drawAll(); });
+  // A file that was still being written when it was opened: try again a few times.
+  let retries = 0;
+  video.addEventListener("error", () => { if (retries++ < 4) setTimeout(() => video.load(), 1200); });
 
   /* ---------- timeline */
   const pct = (t) => `${(100 * t) / (duration || 1)}%`;
@@ -168,6 +177,7 @@ try {
   const drawAll = () => { drawRuler(); drawBeats(); drawPins(); drawList(); drawSelection(); updateComposer(); };
   let lastT = -1;
   const tick = () => {
+    if (signal?.aborted) return;
     if (video.currentTime !== lastT) { lastT = video.currentTime; if (!sel) { wholeVideo = false; updateComposer(); } }
     playhead.style.left = pct(video.currentTime); headTime.textContent = fmt(video.currentTime); time.textContent = `${fmt(video.currentTime)} / ${fmt(duration)}`; requestAnimationFrame(tick); };
 
@@ -272,13 +282,13 @@ try {
   // A drawn range lives while you work on the timeline or write about it; clicking anywhere else drops it.
   document.addEventListener("pointerdown", (e) => {
     if (sel && !e.target.closest(".tracks, .compose-box")) { sel = null; drawSelection(); updateComposer(); }
-  }, true);
+  }, { capture: true, signal });
   document.addEventListener("pointerdown", (e) => {
     if (activeId == null || e.target.closest(".comment, .pin, .tools, .track.scrub, .controls")) return;
     activeId = null;
     for (const el of list.querySelectorAll(".comment.active")) el.classList.remove("active");
     drawPins();
-  }, true);
+  }, { capture: true, signal });
 
   /* ---------- player */
   const playBtn = h("button", { class: "play", type: "button", "aria-label": "Play", title: "Play (Space)", onclick: () => toggle() }, icons.play());
@@ -302,6 +312,10 @@ try {
   const muteBtn = h("button", { class: "icon-ctl", type: "button", title: "Mute (M)", "aria-label": "Mute" }, icons.sound());
   const syncMute = () => { muteBtn.replaceChildren(video.muted ? icons.muted() : icons.sound()); muteBtn.setAttribute("aria-label", video.muted ? "Unmute" : "Mute"); muteBtn.title = video.muted ? "Unmute (M)" : "Mute (M)"; };
   muteBtn.addEventListener("click", () => { video.muted = !video.muted; syncMute(); });
+  // Volume: remembered between rounds, so every preview plays at the level you set.
+  const volume = h("input", { class: "volume", type: "range", min: "0", max: "1", step: "0.05", value: localStorage.getItem("studio-volume") || "1", "aria-label": "Volume" });
+  video.volume = Number(volume.value);
+  volume.addEventListener("input", () => { video.volume = Number(volume.value); video.muted = video.volume === 0; syncMute(); try { localStorage.setItem("studio-volume", volume.value); } catch {} });
   const fullBtn = h("button", { class: "icon-ctl", type: "button", title: "Full screen (F)", "aria-label": "Full screen" }, icons.full());
   const goFull = () => (document.fullscreenElement ? document.exitFullscreen() : (player.requestFullscreen?.() ?? video.webkitEnterFullscreen?.()));
   fullBtn.addEventListener("click", goFull);
@@ -339,6 +353,7 @@ try {
     for (const el of list.querySelectorAll(".comment")) el.classList.toggle("hover", el.id === `c${id}`);
   }
   function drawList() {
+    syncFoot();
     comments.sort((a, b) => b.id - a.id);
     count.textContent = comments.length ? String(comments.length) : "";
     if (showHistory) return drawHistory();
@@ -498,43 +513,70 @@ try {
     else if (e.key === "f" || e.key === "F") { goFull(); }
     else if (e.key === "c" || e.key === "C") { e.preventDefault(); video.pause(); sel = { t: video.currentTime }; drawSelection(); updateComposer(); input.focus(); }
     else if (e.key === "Escape") { sel = null; rangeIn = null; activeId = null; drawSelection(); drawPins(); drawList(); updateComposer(); }
-  });
+  }, { signal });
 
   /* ---------- send */
   const asText = () => [
     `Feedback on ${data.video}`,
     ...[...comments].sort((a, b) => a.id - b.id).map((c, i) => `${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`),
   ].filter(Boolean).join("\n");
+  const payload = () => ({ video: data.video, project: data.project, duration, comments: [...comments].sort((a, b) => a.id - b.id).map(({ id, ...c }, i) => ({ n: i + 1, ...c })), general: "" });
   const sendBtn = h("button", { class: "btn primary", type: "button" }, "Send feedback");
-  sendBtn.addEventListener("click", async () => {
-    if (!comments.length && !confirm("No comments yet. Send this as approved?")) return;
-    sendBtn.disabled = true;
+  const finalBtn = h("button", { class: "btn", type: "button" }, "Make the final video");
+  // Studio page: "Send notes" is the main button when there are comments; with none, "Make the final video" is.
+  syncFoot = () => {
+    if (!opts.embedded) return;
+    const has = comments.length > 0;
+    sendBtn.textContent = "Send notes";
+    sendBtn.className = `btn${has ? " primary" : " quiet-btn"}`;
+    sendBtn.disabled = !has;
+    finalBtn.className = `btn${has ? " quiet-btn" : " primary"}`;
+  };
+  const send = async (action) => {
+    sendBtn.disabled = finalBtn.disabled = true;
     try {
-      await submit({ video: data.video, project: data.project, duration, comments: [...comments].sort((a, b) => a.id - b.id).map(({ id, ...c }, i) => ({ n: i + 1, ...c })), general: "" });
-      const text = asText();
-      localStorage.removeItem(KEY);
-      sentScreen("Sent to Claude", comments.length ? `${comments.length} comment${comments.length > 1 ? "s" : ""}. Claude works through them and brings back the next version.` : "Marked as approved.", text);
+      if (opts.onSend) {
+        await opts.onSend(action, payload());
+        localStorage.removeItem(KEY);
+      } else {
+        await submit(payload());
+        const text = asText();
+        localStorage.removeItem(KEY);
+        sentScreen("Sent to Claude", comments.length ? `${comments.length} comment${comments.length > 1 ? "s" : ""}. Claude works through them and brings back the next version.` : "Marked as approved.", text);
+      }
     } catch (e) {
-      sendBtn.disabled = false;
+      sendBtn.disabled = finalBtn.disabled = false;
+      syncFoot();
       // The page can't reach Claude: keep the comments and offer them as text.
       await navigator.clipboard?.writeText(asText()).catch(() => {});
       toast("Couldn't reach Claude. Copied as text: paste it in the chat");
     }
+  };
+  sendBtn.addEventListener("click", () => {
+    if (!opts.embedded && !comments.length && !confirm("No comments yet. Send this as approved?")) return;
+    send("notes");
   });
+  finalBtn.addEventListener("click", () => send("final"));
+  syncFoot();
 
   app.replaceChildren(
     h("div", { class: "fb" },
-      bar(h("span", { class: "type-label" }, "Feedback"), h("span", { class: "name" }, data.name)),
+      opts.embedded ? h("div", {}) : bar(h("span", { class: "type-label" }, "Feedback"), h("span", { class: "name" }, data.name)),
       h("div", { class: "fb-main" },
         h("section", { class: "stage" }, player,
           h("div", {},
-            h("div", { class: "controls" }, playBtn, time, h("div", { class: "ctl-right" }, keysBtn, muteBtn, fullBtn)),
+            h("div", { class: "controls" }, playBtn, time, h("div", { class: "ctl-right" }, opts.quality === "preview" ? h("span", { class: "badge", title: "Fast render for checking. The final video is full quality." }, "Preview quality") : null, keysBtn, muteBtn, opts.embedded ? volume : null, fullBtn)),
             tracks)),
         h("aside", { class: "side" },
           h("div", { class: "side-head" }, h("div", { class: "row", style: { gap: ".5rem" } }, sideTitle, count), historyBtn),
           list,
           h("div", { class: "composer" }, composeBox))),
-      h("footer", { class: "fb-foot" }, h("p", { class: "hint grow" }, "Notes without a time are about the whole video."), sendBtn)),
+      h("footer", { class: "fb-foot" }, h("p", { class: "hint grow" }, "Notes without a time are about the whole video."), ...(opts.embedded ? [opts.chatLink, finalBtn, sendBtn] : [sendBtn]))),
   );
   drawAll(); tick();
-} catch (e) { fail(e); }
+  return { video, destroy() { video.pause(); } };
+}
+
+if (document.body.dataset.mode === "feedback") {
+  try { await mountFeedback($("#app"), await getData()); } catch (e) { fail(e); }
+}

@@ -193,3 +193,53 @@ export function chips(options, { multi = false, value = multi ? [] : "" } = {}) 
   wrap.get = () => state;
   return wrap;
 }
+
+/* ------------------------------------------------------------ studio page (v2) helpers */
+
+/** A brand file: resolved by the server against the project, its public/ folder and the brand folders. */
+export const assetUrl = (p) => (!p ? "" : /^(https?:|data:)/.test(p) ? p : `/asset?p=${encodeURIComponent(p)}`);
+
+/** Load a brand's fonts once: its own files, its css link, or Google Fonts by family name as a last try. */
+const loadedFonts = new Set();
+export function loadBrandFonts(brand, urlFor = assetUrl) {
+  for (const f of brand?.fonts || []) {
+    if (!f?.family || loadedFonts.has(f.family)) continue;
+    loadedFonts.add(f.family);
+    if (f.css) document.head.append(h("link", { rel: "stylesheet", href: f.css }));
+    else if (f.file) {
+      const st = h("style");
+      st.textContent = `@font-face{font-family:"${f.family}";src:url("${urlFor(f.file)}");font-weight:${(f.weights || [400]).length > 1 ? (f.weights || []).slice(0, 2).join(" ") : (f.weights || [400])[0]};font-display:swap;}`;
+      document.head.append(st);
+    } else {
+      document.head.append(h("link", { rel: "stylesheet", href: `https://fonts.googleapis.com/css2?family=${encodeURIComponent(f.family).replace(/%20/g, "+")}:wght@300;400;500;600;700&display=swap` }));
+    }
+  }
+}
+
+/** One lightbox for the page: a native dialog, so Esc and focus are handled by the browser. */
+let lightboxEl = null;
+export function openLightbox(src, alt = "") {
+  if (!lightboxEl) {
+    const img = h("img", { alt: "" });
+    const close = h("button", { class: "lightbox-close", type: "button", "aria-label": "Close" }, icons.close());
+    lightboxEl = h("dialog", { class: "lightbox", "aria-label": "Image" }, img, close);
+    close.addEventListener("click", () => lightboxEl.close());
+    lightboxEl.addEventListener("click", (e) => { if (e.target === lightboxEl) lightboxEl.close(); });
+    document.body.append(lightboxEl);
+  }
+  const img = lightboxEl.querySelector("img");
+  img.src = src; img.alt = alt;
+  lightboxEl.showModal();
+}
+
+/** An image as a thumbnail (never taller than 240 px) that opens larger on click. */
+export function thumbImage(src, alt = "", cls = "") {
+  return h("button", { class: `thumb-img ${cls}`, type: "button", "aria-label": `Show ${alt || "image"} larger`, onclick: () => openLightbox(src, alt) },
+    h("img", { src, alt, loading: "lazy" }));
+}
+
+/** A grey placeholder that shimmers while something is on its way. */
+export const skeleton = (cls = "", label = "Loading") => h("div", { class: `skeleton ${cls}`, role: "status", "aria-label": label });
+
+/** A quiet text link (the secondary action on a page). */
+export const quiet = (label, onclick, attrs = {}) => h("button", { class: "quiet", type: "button", onclick, ...attrs }, label);

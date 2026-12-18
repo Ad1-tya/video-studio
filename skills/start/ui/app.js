@@ -1,0 +1,126 @@
+// The studio page: one page that stays open for the whole video.
+// A step rail on top, live activity in the bar, a banner when Claude needs you in chat, and the page for the step.
+import { h, $, themeToggle, toast, quiet, loadBrandFonts } from "./common.js";
+import { connect, STEPS, currentStep, chatWait, running, ago, answer } from "./live.js";
+import { mountBrief } from "./page-brief.js";
+import { mountBrand } from "./page-brand.js";
+import { mountScript } from "./page-script.js";
+import { mountPreview } from "./page-preview.js";
+import { mountFeedbackStep } from "./page-feedback.js";
+import { mountFinal } from "./page-final.js";
+
+const MOUNT = { brief: mountBrief, brand: mountBrand, script: mountScript, preview: mountPreview, feedback: mountFeedbackStep, final: mountFinal };
+const ORDER = STEPS.map((s) => s.id);
+// Steps where Claude (not the user) is working, so a long silence may mean it's stuck on a question in chat.
+const QUIET_AFTER = 20000;
+
+let snap = null;
+let events = [];
+let shown = null; // { id, readOnly, view }
+let follow = null; // the step the page should be on
+let connected = true;
+
+const app = $("#app");
+const activity = h("div", { class: "activity", role: "status", "aria-live": "polite" }, h("span", { class: "dot", "aria-hidden": "true" }), h("span", { class: "activity-msg" }, "Connecting"), h("span", { class: "activity-age" }));
+const title = h("span", { class: "name" }, "");
+const rail = h("nav", { class: "rail", "aria-label": "Steps" });
+const bannerMsg = h("p", { class: "banner-msg" });
+const banner = h("div", { class: "banner", role: "alert", hidden: true },
+  h("div", { class: "banner-inner" },
+    h("span", { class: "banner-icon", "aria-hidden": "true" }, "!"),
+    h("div", {},
+      h("p", { class: "banner-title" }, "Waiting for you in Claude"),
+      bannerMsg)));
+const soft = h("div", { class: "banner soft", role: "status", hidden: true },
+  h("div", { class: "banner-inner" }, h("p", { class: "banner-msg" }, "Claude may need you in chat. If nothing moves here, look at the Claude window.")));
+const view = h("main", { class: "view", id: "view", tabindex: "-1" });
+const readBar = h("div", { class: "readonly-bar", hidden: true });
+
+app.replaceChildren(h("div", { class: "studio" },
+  h("header", { class: "bar" }, h("div", { class: "left" }, h("span", { class: "type-label" }, "Studio"), title), h("div", { class: "bar-right" }, activity, themeToggle())),
+  rail, banner, soft, readBar, view));
+
+/* ---------- step rail */
+function drawRail() {
+  const cur = ORDER.indexOf(follow);
+  rail.replaceChildren(h("ol", {}, ...STEPS.map((s, i) => {
+    const state = i < cur ? "is-done" : i === cur ? "is-now" : "is-next";
+    const on = shown?.id === s.id;
+    const b = h("button", {
+      type: "button", class: `rail-step ${state}${on ? " on" : ""}`,
+      "aria-current": on ? "step" : null, disabled: state === "is-next",
+      "aria-label": `${i + 1}. ${s.label}${state === "is-done" ? ", done, open to look back" : state === "is-now" ? ", current step" : ""}`,
+      onclick: () => show(s.id),
+    }, h("span", { class: "rail-n", "aria-hidden": "true" }, state === "is-done" ? "✓" : String(i + 1)), h("span", { class: "rail-label" }, s.label));
+    return h("li", {}, b);
+  })));
+}
+
+/* ---------- the page for a step */
+function show(id, { focus = true } = {}) {
+  const readOnly = ORDER.indexOf(id) < ORDER.indexOf(follow);
+  if (shown?.id === id && shown.readOnly === readOnly) return;
+  shown?.view?.destroy?.();
+  const el = h("div", { class: `step step-${id}` });
+  view.replaceChildren(el);
+  view.classList.toggle("full", id === "feedback" && !readOnly);
+  view.scrollTop = 0;
+  const ctx = {
+    snap, events, readOnly,
+    send: async (page, body) => {
+      await answer(page, body);
+    },
+    useChat: async (page) => {
+      await answer(page, { mode: "chat" });
+      toast("Claude will ask you in chat instead");
+    },
+  };
+  shown = { id, readOnly, view: MOUNT[id](el, ctx) };
+  readBar.hidden = !readOnly;
+  if (readOnly) readBar.replaceChildren(h("p", {}, `${STEPS.find((s) => s.id === id).label} is done. This is what you sent.`), quiet(`Back to ${STEPS.find((s) => s.id === follow).label}`, () => show(follow)));
+  drawRail();
+  if (focus) view.focus({ preventScroll: true });
+}
+
+/* ---------- live activity, banner, quiet check */
+function drawActivity() {
+  const last = events[events.length - 1];
+  const msg = activity.querySelector(".activity-msg");
+  const age = activity.querySelector(".activity-age");
+  if (!connected) { activity.className = "activity lost"; msg.textContent = "Reconnecting to the studio"; age.textContent = ""; return; }
+  const run = running(events);
+  activity.className = `activity${run ? " busy" : ""}`;
+  msg.textContent = last ? last.msg || "Working" : "Ready";
+  age.textContent = last ? ago(Date.now() - last.t) : "";
+  const wait = chatWait(events);
+  banner.hidden = !wait;
+  if (wait) bannerMsg.textContent = `${wait.msg ? wait.msg.replace(/\.?$/, ".") + " " : ""}Switch to the Claude window and answer there. This page carries on by itself.`;
+  // A step that normally reports has gone quiet: Claude may be waiting on a permission prompt we weren't told about.
+  const quietTooLong = !wait && run && last && Date.now() - last.t > QUIET_AFTER && !(snap?.pending || []).length;
+  soft.hidden = !quietTooLong;
+}
+
+function refresh() {
+  if (!snap) return;
+  const next = currentStep(snap);
+  const moved = next !== follow;
+  follow = next;
+  title.textContent = snap.brief?.title || snap.script?.title || snap.slug || "";
+  document.title = `${title.textContent || "Studio"} · Studio`;
+  if (snap.brand) loadBrandFonts(snap.brand);
+  if (!shown || (moved && !shown.readOnly) || (moved && shown.id === follow)) show(follow, { focus: !!shown });
+  else shown.view?.update?.({ snap, events, readOnly: shown.readOnly });
+  drawRail();
+  drawActivity();
+}
+
+connect({
+  onSnap: (s) => { snap = s; refresh(); },
+  onEvents: (all, fresh) => {
+    events = all;
+    drawActivity();
+    if (shown) shown.view?.update?.({ snap, events, readOnly: shown.readOnly, fresh });
+  },
+  onStatus: (s) => { connected = s === "live"; drawActivity(); },
+});
+setInterval(drawActivity, 1000);
