@@ -107,7 +107,7 @@ async function main(argv) {
   writeWav(raw, x, { sr: SR, ch: 2 });
   let g = target - measure(raw).lufs;
   let I = 0, P = 0;
-  const limit = lin(tp - 0.6);
+  const limit = lin(tp - 1.5); // headroom for AAC encoding, which overshoots the WAV peak by ~1 dB
   for (let pass = 0; pass < 6; pass++) {
     run(['-i', raw, '-af', `volume=${g.toFixed(3)}dB,aresample=192000,alimiter=limit=${limit.toFixed(4)}:attack=3:release=60:level=false,aresample=${SR}`, '-c:a', 'pcm_s24le', out]);
     ({ lufs: I, peak: P } = measure(out));

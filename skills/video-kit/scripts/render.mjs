@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { kitDir, projectDir, studioHome, toolsFile, ensureDir, isMain as isMainOf } from './lib/paths.mjs';
 import { readJson, writeJson } from './lib/json.mjs';
-import { run as ffrun, probe } from './lib/ffmpeg.mjs';
+import { run as ffrun, probe, runAac } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
 import { readSettings } from './lib/settings.mjs';
 import { checkRenderArgs, stillFrames } from './lib/render-args.mjs';
@@ -353,7 +353,7 @@ async function main() {
   const durS = video.duration / video.fps;
   let note = '';
   if (audio && fs.existsSync(audio)) {
-    ffrun(['-i', joined, '-i', audio, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', quality === 'final' ? '256k' : '160k', '-t', String(durS), '-movflags', '+faststart', outFile]);
+    runAac(['-i', joined, '-i', audio, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '__AAC__', '-t', String(durS), '-movflags', '+faststart', outFile], quality === 'final' ? '256k' : '160k');
   } else {
     note = audio ? ', audio file missing' : ', no audio';
     ffrun(['-i', joined, '-c', 'copy', '-movflags', '+faststart', outFile]);

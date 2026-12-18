@@ -154,3 +154,29 @@ export function writeWav(file, samples, { sr = 48000, ch = 2 } = {}) {
   fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
   fs.writeFileSync(file, buf);
 }
+
+// AAC with the least overshoot. The native AAC encoder in ffmpeg 6–7 can push true peak up to ~3.5 dB
+// (measured: a -4.1 dBTP mix came out at -0.6). Remotion's own ffmpeg ships libfdk_aac, which keeps the
+// peak (-4.0). `args` must contain the literal '__AAC__' where the audio codec options go.
+let fdkCache;
+function fdkFfmpeg() {
+  if (fdkCache !== undefined) return fdkCache;
+  fdkCache = null;
+  const bin = remotionBin('ffmpeg');
+  if (!bin) return null;
+  const dir = path.dirname(bin);
+  const env = { ...process.env, DYLD_LIBRARY_PATH: dir, LD_LIBRARY_PATH: dir };
+  const r = spawnSync(bin, ['-hide_banner', '-encoders'], { cwd: dir, env, encoding: 'utf8' });
+  if (r.status === 0 && /libfdk_aac/.test(r.stdout)) fdkCache = { bin, dir, env };
+  return fdkCache;
+}
+export function runAac(args, bitrate = '256k') {
+  const fdk = fdkFfmpeg();
+  if (fdk) {
+    const a = args.flatMap((x) => (x === '__AAC__' ? ['-c:a', 'libfdk_aac', '-b:a', bitrate] : [x]));
+    const r = spawnSync(fdk.bin, ['-hide_banner', '-v', 'error', '-y', ...a], { cwd: fdk.dir, env: fdk.env, encoding: 'utf8', maxBuffer: 1 << 26 });
+    if (r.status === 0) return 'libfdk_aac';
+  }
+  run(args.flatMap((x) => (x === '__AAC__' ? ['-c:a', 'aac', '-b:a', bitrate] : [x])));
+  return 'aac';
+}

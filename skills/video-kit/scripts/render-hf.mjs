@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 import { kitDir, projectDir, ensureDir } from './lib/paths.mjs';
 import { readJson, writeJson } from './lib/json.mjs';
 import { checkRenderArgs, stillFrames } from './lib/render-args.mjs';
-import { run as ffrun, probe, ffmpegPath } from './lib/ffmpeg.mjs';
+import { run as ffrun, probe, ffmpegPath, runAac } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
 
 export const HF_VERSION = process.env.VIDEO_STUDIO_HF_VERSION || '0.9.107';
@@ -195,7 +195,7 @@ async function main() {
   const secs = (video.duration ?? 0) / fps;
   const audio = video.audio?.src ? path.join(publicDir, String(video.audio.src).replace(/^public\//, '')) : null;
   if (audio && fs.existsSync(audio)) {
-    ffrun(['-i', silent, '-ss', (offset / fps).toFixed(3), '-i', audio, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', quality === 'final' ? '256k' : '160k', '-t', secs.toFixed(3), '-movflags', '+faststart', name]);
+    runAac(['-i', silent, '-ss', (offset / fps).toFixed(3), '-i', audio, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '__AAC__', '-t', secs.toFixed(3), '-movflags', '+faststart', name], quality === 'final' ? '256k' : '160k');
   } else {
     fs.copyFileSync(silent, name);
   }
