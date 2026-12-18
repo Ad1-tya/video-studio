@@ -15,7 +15,8 @@ import { ffmpegWith } from './native/ff.mjs';
 const HELP = `usage: node matte.mjs <video> --out public/presenter.webm [options]
   --mode instance|person   Vision request (default instance on macOS 14+, else person)
   --start <s> --dur <s>    cut-out only this part
-  --audio                  keep the audio (Opus); default is silent, the voice goes in the mix
+  --audio                  keep the input's audio (Opus); default is silent
+  --voice <file>           put this audio in instead (e.g. the cleaned voice), trimmed like the picture
   --despill                pull a green cast out of the edges
   --crf <n>                VP9 quality, lower is better (default 30)
   --cuts <s,s,...>         where takes were joined (seconds in the input); found automatically too
@@ -69,6 +70,7 @@ async function main(argv) {
   const input = a._[0];
   if (!input || !a.out) throw new Error('usage: node matte.mjs <video> --out public/presenter.webm');
   if (!fs.existsSync(input)) throw new Error(`no such file: ${input}`);
+  if (a.voice && !fs.existsSync(a.voice)) throw new Error(`no such file: ${a.voice}`);
   const mode = a.mode || (macMajor() >= 14 ? 'instance' : 'person');
   if (!['instance', 'person'].includes(mode)) throw new Error('--mode is instance or person');
 
@@ -96,7 +98,9 @@ async function main(argv) {
   const ffArgs = ['-hide_banner', '-loglevel', 'error', '-y',
     ...(start ? ['-ss', String(start)] : []), ...(a.dur ? ['-t', String(dur)] : []), '-i', input,
     '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${W}x${H}`, '-r', String(fps), '-i', 'pipe:0',
-    '-filter_complex', fc, '-map', '[o]', ...(a.audio ? ['-map', '0:a?', '-c:a', 'libopus', '-b:a', '128k'] : ['-an']),
+    ...(a.voice ? [...(start ? ['-ss', String(start)] : []), ...(a.dur ? ['-t', String(dur)] : []), '-i', a.voice] : []),
+    '-filter_complex', fc, '-map', '[o]',
+    ...(a.voice ? ['-map', '2:a', '-c:a', 'libopus', '-b:a', '128k'] : a.audio ? ['-map', '0:a?', '-c:a', 'libopus', '-b:a', '128k'] : ['-an']),
     '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-crf', String(a.crf || 30), '-b:v', '0',
     '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', '-auto-alt-ref', '0', '-r', String(fps), tmp];
 

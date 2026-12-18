@@ -67,6 +67,7 @@ function parts(ff, wav, total, joins = []) {
     return [...split([a, m]), ...split([m, b])];
   };
   out = out.flatMap(split);
+  out.silenceEnds = en;
   return out;
 }
 
@@ -140,7 +141,9 @@ async function main(argv) {
     if (r.status !== 0) throw new Error(`cannot read audio: ${String(r.stderr).trim().split('\n').pop()}`);
     const total = (fs.statSync(wav).size - 44) / 32000;
     const joins = a.cuts ? String(a.cuts).split(',').map(Number).filter((x) => x > 0) : [];
-    const ranges = a['no-split'] ? [[0, total]] : parts(ff, wav, total, joins);
+    const ranges = parts(ff, wav, total, joins);
+    if (a['no-split']) ranges.splice(0, ranges.length, [0, total]);
+    const silenceEnds = ranges.silenceEnds || [];
 
     const words = [];
     ranges.forEach(([s, e], i) => {
@@ -151,17 +154,27 @@ async function main(argv) {
       r = spawnSync(bin, ['-m', model, '-f', part + '.wav', '-l', lang, '-ml', '1', '-sow', '-oj', '-of', part, '-np'], { encoding: 'utf8', maxBuffer: 1 << 26 });
       if (r.status !== 0 || !fs.existsSync(part + '.json')) throw new Error(`whisper-cli failed: ${String(r.stderr).trim().split('\n').pop()}`);
       const j = JSON.parse(fs.readFileSync(part + '.json', 'utf8'));
+      let first = true;
       for (const seg of j.transcription || []) {
         const w = String(seg.text || '').trim();
         if (!w || /^\[.*\]$|^\(.*\)$/.test(w) || !/[\p{L}\p{N}]/u.test(w)) continue;
-        const t0 = ps + seg.offsets.from / 1000, t1 = ps + seg.offsets.to / 1000;
+        let t0 = ps + seg.offsets.from / 1000;
+        const t1 = ps + seg.offsets.to / 1000;
         if (t1 <= s + 0.05 || t0 >= e - 0.05) continue; // belongs to the neighbouring part
+        if (first && t0 - ps < 0.02) {
+          // whisper pins a part's first word to the part's start: move it to where the speech starts
+          const se = silenceEnds.find((x) => x >= s - PAD && x <= s + 0.4);
+          t0 = Math.min(se !== undefined ? se : s, t1 - 0.05);
+        }
+        first = false;
         words.push({ w, start: +t0.toFixed(3), end: +Math.max(t1, t0 + 0.05).toFixed(3) });
       }
     });
     // keep times in order across part joins
     for (let i = 1; i < words.length; i++) {
-      if (words[i].start < words[i - 1].end) words[i - 1].end = Math.max(words[i - 1].start + 0.05, words[i].start);
+      const p = words[i - 1], w = words[i];
+      if (w.start <= p.start) w.start = +Math.min(p.end, w.end - 0.03).toFixed(3); // two words on one start: the second waits
+      if (w.start < p.end) p.end = +Math.max(p.start + 0.05, w.start).toFixed(3);
     }
     let result = words, note = '';
     if (a.script) {
