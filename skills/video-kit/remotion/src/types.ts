@@ -1,0 +1,38 @@
+// video.json: the engine's whole input. See ARCHITECTURE.md -> "A project".
+import type { BrandJson } from "./lib/brand";
+import type { TransitionSpec } from "./pieces/transitions";
+
+export type SceneSpec = {
+  id: number | string;
+  scene: string;
+  from: number;
+  dur: number;
+  props?: Record<string, any>;
+  in?: TransitionSpec;
+  type?: Record<string, any>;
+  camera?: { push?: number; drift?: [number, number] };
+};
+
+export type VideoProps = {
+  fps: number;
+  width: number;
+  height: number;
+  duration: number;
+  brand: BrandJson;
+  template: string;
+  scenes: SceneSpec[];
+  beats?: { beats?: number[]; bars?: number[]; hits?: number[] };
+  audio?: { src?: string; volume?: number } | null;
+  sfx?: { t: number; kind: string }[];
+  quality?: "preview" | "final";
+};
+
+/** Every scene component gets these. `brand` is the resolved brand API (same as useBrand()). */
+export type SceneProps<P = Record<string, any>> = {
+  brand: import("./lib/brand").BrandApi;
+  props: P;
+  dur: number;
+  enter: number;
+  spec: SceneSpec;
+};
+export type SceneComponent = React.FC<SceneProps<any>>;

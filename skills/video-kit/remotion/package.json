@@ -1,0 +1,20 @@
+{
+  "name": "video-kit-remotion",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Remotion engine for the video studio kit. node_modules live in ~/.video-studio/engine/remotion.",
+  "dependencies": {
+    "@remotion/bundler": "4.0.547",
+    "@remotion/cli": "4.0.547",
+    "@remotion/media-utils": "4.0.547",
+    "@remotion/paths": "4.0.547",
+    "@remotion/player": "4.0.547",
+    "@remotion/renderer": "4.0.547",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
