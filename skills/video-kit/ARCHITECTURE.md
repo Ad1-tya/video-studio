@@ -59,7 +59,7 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 | `brief.json` | studio page | what, brand, brand_source, type, ratios, length_s, voice, footage, references |
 | `brand.json` | brand-scout, or copied from `ROOT/brands/<b>/` | the brand (below) plus `motion_tokens` |
 | `look.md` | look-scout | style brief, at most 15 lines (always written) |
-| `treatment.md` | director | the creative treatment, written before any shot: big idea, signature move, motif, 2 or 3 carries, pacing curve, borrowed real-film moves, how the taste file shapes it |
+| `treatment.md` | director | the creative treatment, written before any shot: one concept derived from this brand, the bespoke hero moment, big idea, signature move, motif, 2 or 3 carries, pacing curve, borrowed real-film moves, how the taste file shapes it |
 | `shots-lint.json` | shots-lint | `{ pass, problems, stats }`; the director builds only on a pass |
 | `review.json` | taste-check | Claude's notes on a preview, shown on the feedback page: `{ version, pass, notes: [{ t, t2, shot, must_fix, kind: creative\|taste\|checklist\|technical, text }] }` |
 | `directions.json` | story-writer | `[{ id, name, logline, hook, beats: [string], tone, why, risk, recommended: bool }]`, exactly 3, exactly one recommended |
@@ -159,8 +159,8 @@ The director's shot list, written after `treatment.md` and checked by `shots-lin
                "sound": ["tap@in"], "note": "screen fills as the background snaps to indigo",
                "carry": "screen-fill", "signature": true, "layout": "device-center" } ] }
 ```
-- `start_s`/`end_s` (or `beats`) time the shot. `carry`: an object-led transition that takes an element across the cut into this shot (`screen-fill`, `pile-sweep`, `drop-flip`, `team-pop`, `tagline-closeup`, `match-cut`; see `pieces.md`). `signature: true` marks the shot(s) that carry the treatment's signature move. `layout` (optional) names the composition, for the lint; without it the lint uses scene + text position + device.
-- **shots-lint** fails when more than half the shots share one reveal or one camera move, shot lengths are near-uniform (stddev under 25% of the mean), a launch of 15 s or more has fewer than 2 carries or object-led transitions, no shot is `signature`, one layout repeats more than twice in a row, or the end card holds more than 2.5 s after its last element lands.
+- `start_s`/`end_s` (or `beats`) time the shot. `carry`: an object-led transition that takes an element across the cut into this shot (`screen-fill`, `pile-sweep`, `drop-flip`, `team-pop`, `tagline-closeup`, `match-cut`; see `pieces.md`). `signature: true` marks the shot(s) that carry the treatment's signature move; `hero: true` the one bespoke hero moment (a custom scene). Top level: `"brand": "<slug>"`, and `"series": true` only when the brief asks for a series. `layout` (optional) names the composition, for the lint; without it the lint uses scene + text position + device.
+- **shots-lint** fails when more than half the shots share one reveal or one camera move, shot lengths are near-uniform (stddev under 25% of the mean), a launch of 15 s or more has fewer than 2 carries or object-led transitions, no shot is `signature`, one layout repeats more than twice in a row, or the end card holds more than 2.5 s after its last element lands, or no shot is `hero`. **Originality** (against `~/.video-studio/history.jsonl`, `--history` to override): it fails when the ordered scene-and-transition sequence overlaps more than 60% (longest common subsequence over the longer list) with a video of a different brand, or reuses another brand's hero or signature shot; it notes an over-60% overlap with an earlier video of the same brand unless `series` is true.
 
 ## video.json
 

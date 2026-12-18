@@ -26,7 +26,7 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 - **Pacing:** average shot length, where the energy rises
 
 **Rules:**
-- Take principles from references, never their logos or layouts.
+- References inform **craft only** (pace, cut rhythm, transitions, type behaviour), never the concept: the concept comes from this brand. Take principles, never their logos, layouts or hero moments.
 - The taste file overrides any reference.
 - If the brief names reference videos, look at them only through the page (frames grabbed in the browser). Never download them.
 

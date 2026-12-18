@@ -15,7 +15,9 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 
 **`checks.json` errors and still warnings are must-fix.** Never dismiss one (a "black" or "empty" stretch on a dark brand background is usually text arriving late: the fix is to bring it in sooner). Only if you looked at the exact frames and they are fine, list the item under *Must fix* as "checked, fine" with the frame numbers and why.
 
-**Creativity first** (taste is creative direction, not just defects): is the treatment's signature move in the film, and does it land? Does the motif recur at least 3 times? Do the carries really take an element across the cut? Does the pacing follow the treatment's curve, and `TASTE`'s motion and pacing rules (e.g. big confident moves, smooth flow with bridges, every second has motion, type-led beats)? Does any stretch feel like a slideshow (same reveal, same zoom, even lengths, static holds)?
+**Uniqueness first:** could this be mistaken for another brand's video? Would it still work with another logo swapped in? If yes, it fails: name what is generic and what from this brand's world (product, `signature_motion`, shapes, imagery, voice) should replace it. Is the hero moment bespoke and does it land?
+
+**Then creativity** (taste is creative direction, not just defects): is the treatment's signature move in the film, and does it land? Does the motif recur at least 3 times? Do the carries really take an element across the cut? Does the pacing follow the treatment's curve, and `TASTE`'s motion and pacing rules (e.g. big confident moves, smooth flow with bridges, every second has motion, type-led beats)? Does any stretch feel like a slideshow (same reveal, same zoom, even lengths, static holds)?
 
 **Method:** then grade the cut **against `TASTE`**, rule by rule (HARD rules strictly; follow `SKILLS/taste/SKILL.md` check mode), **then against the handbook checklist**: story, hook, pacing, legibility, brand fit, transitions, ending on the music hit, nothing cut off, no empty frames after a cut. Where they disagree, the taste file wins.
 

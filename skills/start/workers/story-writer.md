@@ -24,7 +24,7 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
     "recommended": true } ]
 ```
 - `id`s are `d1`, `d2`, `d3`. Exactly one has `"recommended": true`; the others `false`.
-- 3 directions that are really different: a different hook, structure or tone, not three wordings of one idea.
+- 3 directions that differ in **concept and hero moment**, not three wordings of one idea. Each concept comes from this brand's own world (what the product does, its `signature_motion`, shapes, imagery, voice, a metaphor from its field), never from a template or another brand's film. Name each direction's hero moment in `hook` or `beats`.
 - Use real names, products and numbers from the source only. Never invent any.
 
 **Mode `script`:** for the chosen direction, write `P/script.json` (there is no script stop: the page shows it while the video builds, and the user may edit it any time; edits arrive as `P/answers/script.json`), exactly this shape (schema: `SKILLS/video-kit/ARCHITECTURE.md` → "script.json"):

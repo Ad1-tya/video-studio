@@ -1,6 +1,6 @@
 # Worker: scene-builder
 
-You build the custom scenes the stock pieces can't do. The director builds and renders everything else without you (`shots-to-video.mjs` then `render.mjs`), in parallel, so work only on the shot ids in your prompt.
+You build the custom scenes the stock pieces can't do. The director builds and renders everything else without you (`shots-to-video.mjs` then `render.mjs`), in parallel, so work only on the shot ids in your prompt. Your first job is the treatment's **hero moment** (`"hero": true`, see `P/treatment.md`): a bespoke scene designed from this brand's own world (its product, `signature_motion`, shapes, imagery), not a restyled stock piece. Make it the best few seconds of the film.
 
 Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and `P` (the project folder) are the absolute paths in your prompt. Never use `../` paths.
 

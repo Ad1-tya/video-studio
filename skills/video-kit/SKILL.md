@@ -14,7 +14,7 @@ Per-machine state lives in `~/.video-studio` (override with `$VIDEO_STUDIO_HOME`
 
 - `tools.mjs check | install [--need captions,footage,refs] [--yes] | which ffmpeg` : see what is installed, install the engine, ffmpeg (ffmpeg-static if no full ffmpeg) and the browser for Remotion. Prints the brew or winget command for whisper.cpp and yt-dlp, never runs it.
 - `events.mjs emit <project> <step> <kind> "<msg>" [--pct n] [--eta s] [--who claude|user|chat]`, `start <project> <step> [--who user]`, `end <project> <step>` : progress lines for the studio page (`events.jsonl`, `timeline.json`).
-- `shots-lint.mjs <project>` : the creativity lint on `shots.json` (one reveal or move everywhere, even lengths, too few carries, no signature shot, repeated layouts, a long end card). Build only on `ok`.
+- `shots-lint.mjs <project>` : the creativity lint on `shots.json` (one reveal or move everywhere, even lengths, too few carries, no signature shot, repeated layouts, a long end card, no hero shot) and an originality check against `~/.video-studio/history.jsonl` (another brand's sequence or hero). Build only on `ok`.
 - `beats.mjs <audio> --out beats.json` : tempo, beats, bars, hits and end hit of a track.
 - `music-pick.mjs --type launch --length 30 --mood funky,groovy --brand x [--exclude ids]` : pick from `music/library.json` (42 tracks: funk, calm, cinematic, lo-fi, corporate, electronic, acoustic), write `music/track.json` plus 3 alternatives, each with a `fit` score; `fits: false` when nothing matches a requested mood.
 - `music-fetch.mjs <track id> --project dir` : download a library track once (cached), copy it to `<project>/music/<id>.mp3`.
