@@ -85,9 +85,13 @@ test('originality via the CLI reads history.jsonl, with shots given as a path', 
 
 test('shots-lint: a carry without a kind, too many custom scenes and small sizes fail', () => {
   const doc = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
-  doc.shots[2] = { ...doc.shots[2], carry: 'match-cut' };
+  doc.shots[2] = { ...doc.shots[2], carry: 'wobble' };
   let text = lint(doc).problems.join('\n');
-  assert.match(text, /shot 3: carry "match-cut" has no kind/);
+  assert.match(text, /shot 3: carry "wobble" has no kind/);
+  // a named move the build expands (match-cut, screen-fill...) is fine as a bare string
+  const named = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
+  named.shots[2] = { ...named.shots[2], carry: 'match-cut' };
+  assert.doesNotMatch(lint(named).problems.join('\n'), /has no kind/);
   const custom = { ...GOOD, shots: GOOD.shots.map((s, i) => (i < 3 ? { ...s, fallback: 'statement' } : s)) };
   assert.match(lint(custom).problems.join('\n'), /3 shots need custom scenes/);
   const small = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
