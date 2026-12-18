@@ -22,6 +22,20 @@ Product launches ran 38 to 80 s (median about 68 s); brand films up to 2.5 min. 
 
 Ending: wordmark or end card held 2 to 4 s, or the product's empty input with a blinking caret, then the URL 10 frames later. Mistakes: 8+ features, a hero after 20 s, a slow logo intro first, a feature list with no hierarchy.
 
+## Short launch (15 to 30 s, the most common brief)
+
+The brief's length wins: never pad a 25 s brief to a 45 s structure. A hook, three short chapters (what it is, proof, name) and the end card, each one idea; 5 to 7 shots in all, 2.5 to 4 s each (UI shots up to 5 s).
+
+| Time (25 s) | Beat | Direction |
+|---|---|---|
+| 0 to 2.5 s | Hook | one of the hook options above; calm frame or one huge word, on the first bar |
+| 2.5 to 9 s | What it is | the product in one line of type, then the real UI in context (device or floating window), push 1 to 1.04 |
+| 9 to 18 s | Proof | 2 or 3 quick UI moments or one number, each on a bar line; one signature move, used once here |
+| 18 to 22 s | Name | product name as type, the motif returns |
+| 22 to 25 s | End | logo or wordmark on flat brand colour, URL 10 frames later, held to the music's end hit |
+
+Scale it: at 15 s drop the proof to one moment; at 30 s give proof a third moment. One transition family plus hard cuts. Under 6 words per card, about 3 words per second when read.
+
 ## Feature (35 to 60 s)
 
 One job. Context line 3 s; UI action in context 10 to 25 s with a cursor; result and benefit 5 s; name + URL 3 s. Cut straight to the UI. Mistake: showing the whole settings page.

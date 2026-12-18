@@ -1,4 +1,4 @@
-// video.json: the engine's whole input. See ARCHITECTURE.md -> "A project".
+// video.json: the engine's whole input. See video-kit/ARCHITECTURE.md -> "video.json".
 import type { BrandJson } from "./lib/brand";
 import type { TransitionSpec } from "./pieces/transitions";
 

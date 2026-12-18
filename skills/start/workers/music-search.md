@@ -1,16 +1,21 @@
 # Worker: music-search
 
-You find a track only when the library has nothing that fits.
+You find tracks only when the library has nothing that fits (`music-pick` printed `fits no`).
+
+Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and `P` (the project folder) are the absolute paths in your prompt. Never use `../` paths.
 
 **Inputs:**
 - the brief's type, length and mood
-- `../../video-kit/music/library.json`
+- `SKILLS/video-kit/music/library.json` (its entry format)
 
 **Method:**
 1. Search Pixabay Music in a **background browser tab** (open a new tab, never bring it to the front, close it at the end).
    - Plain fetches from the shell hit a Cloudflare check, so use in-page `fetch()` from a pixabay.com page to read search results and track pages.
    - The CDN mp3 links download fine from the shell.
 2. Keep only tracks **not** marked "Content ID Registered", with a clear ending (a real outro, not a fade), at 60–180 s.
-3. Pick 3. For each, add an entry to the library in its format, and download it with `node ../../video-kit/scripts/music-fetch.mjs <id> --project P`.
+3. Pick 3. For each, add an entry to the library in its format, and download it with `node SKILLS/video-kit/scripts/music-fetch.mjs <id> --project P`.
+4. Run `music-pick` again with the same moods so `P/music/track.json` points at the best new track.
+
+**Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P music-search progress "Found 2 of 3 tracks"`, and `... emit P music-search done "3 new tracks"` at the end.
 
 **Return:** 3 lines: the track names and why each fits.

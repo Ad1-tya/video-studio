@@ -37,4 +37,4 @@ Sources: numbers marked "official" come from Material 3, IBM Carbon and Atlassia
 
 ## Defaults when the brief says nothing
 
-Length 45 to 75 s for a launch, 30 to 45 s for a feature, 15 s for a reel. Four to six chapters of 8 to 12 s. Under 6 words per text card. No crossfades. First frame calm, not a headline.
+The brief's length always wins. With no length: 45 to 75 s for a launch, 30 to 45 s for a feature, 15 s for a reel. For a 15 to 30 s launch use the short launch pattern in structures.md. Four to six chapters of 8 to 12 s. Under 6 words per text card. No crossfades. First frame calm, not a headline.

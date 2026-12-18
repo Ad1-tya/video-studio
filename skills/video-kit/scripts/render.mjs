@@ -1,32 +1,55 @@
 #!/usr/bin/env node
 // Render a project's video.json with the kit's Remotion engine.
-//   node render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh]
+//   node render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b]
+//   node render.mjs [<project>] --warm                       bundle, browser and the one-time concurrency benchmark; no video.json needed
+//   node render.mjs <project> --stills [--at mid,transitions] PNG stills at each scene's middle and each transition's midpoint -> out/stills/
 // Cached bundle (~/.video-studio/bundles), concurrency from a one-time benchmark (tools.json), scene segments cached by a
 // hash of what they show, concatenated, audio muxed last. Preview: 720p crf 26. Final: full size crf 17.
+// If ~/.video-studio/settings.json says engine "hyperframes", the same arguments go to render-hf.mjs.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { kitDir, projectDir, studioHome, toolsFile, ensureDir } from './lib/paths.mjs';
-import { readJson, writeJson, parseArgs } from './lib/json.mjs';
+import { readJson, writeJson } from './lib/json.mjs';
 import { run as ffrun, probe } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
+import { readSettings } from './lib/settings.mjs';
+import { checkRenderArgs, stillFrames } from './lib/render-args.mjs';
 
-const args = parseArgs(process.argv.slice(2), { bool: ['fresh', 'no-bench'] });
+const USAGE = 'usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b] [--no-bench] | [<project>] --warm | <project> --stills [--at mid,transitions]';
 const fail = (msg) => {
   console.log(`error: ${msg}`);
   process.exit(1);
 };
-if (!args._[0]) fail('usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh]');
+export const checkArgs = (argv) => checkRenderArgs(argv, { usage: USAGE, bool: ['no-bench'], value: ['frames'] });
 
-const proj = projectDir(args._[0]);
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+const checked = isMain ? checkArgs(process.argv.slice(2)) : { args: { _: [] } };
+if (isMain && checked.error) fail(checked.error);
+const args = checked.args;
+if (isMain && args.help) {
+  console.log(USAGE);
+  process.exit(0);
+}
+// engine switch: settings.json engine "hyperframes" sends everything to render-hf.mjs with the same arguments
+if (isMain && readSettings().engine === 'hyperframes') {
+  const r = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'render-hf.mjs'), ...process.argv.slice(2)], { stdio: 'inherit' });
+  process.exit(r.status ?? 1);
+}
+
+const MODE = args.warm ? 'warm' : args.stills ? 'stills' : 'render';
+const proj = args._[0] ? projectDir(args._[0]) : null;
 const quality = args.quality === 'final' ? 'final' : 'preview';
 const STEP = 'render';
 const LOG = process.env.VIDEO_KIT_LOG || 'error';
 const T0 = Date.now();
+// only a real render reports to the page; warm-up and stills stay quiet so the page doesn't show a render that isn't happening
 const say = (kind, msg, extra) => {
+  if (MODE !== 'render' || !proj) return;
   try {
     emit(proj, STEP, kind, msg, extra);
   } catch {}
@@ -35,17 +58,28 @@ const say = (kind, msg, extra) => {
 const RATIOS = { '16x9': [1920, 1080], '9x16': [1080, 1920], '4x5': [1080, 1350], '1x1': [1080, 1080] };
 const ratioOf = (w, h) => Object.entries(RATIOS).find(([, [a, b]]) => Math.abs(a / b - w / h) < 0.02)?.[0] ?? `${w}x${h}`;
 
-try {
-  await main();
-} catch (e) {
-  say('error', String(e.message || e).split('\n')[0]);
-  fail(String(e.message || e).split('\n')[0]);
+// a tiny built-in video for --warm, so the bundle, the browser and the benchmark can run before any video.json exists
+const WARM_VIDEO = {
+  fps: 30, width: 1920, height: 1080, duration: 60, template: 'launch',
+  brand: { name: 'Warm-up', colors: [{ name: 'Paper', hex: '#f4f1ea', role: 'bg' }, { name: 'Ink', hex: '#161616', role: 'fg' }] },
+  scenes: [{ id: 1, scene: 'statement', from: 0, dur: 60, props: { text: 'Warming up' } }],
+  audio: null, quality: 'preview',
+};
+
+if (isMain) {
+  try {
+    await main();
+  } catch (e) {
+    say('error', String(e.message || e).split('\n')[0]);
+    fail(String(e.message || e).split('\n')[0]);
+  }
 }
 
 async function main() {
   // ---------- inputs ----------
   let video;
-  {
+  if (MODE === 'warm') video = structuredClone(WARM_VIDEO);
+  else {
     const want = args.ratio;
     const alt = want ? path.join(proj, `video-${want}.json`) : null;
     const file = alt && fs.existsSync(alt) ? alt : path.join(proj, 'video.json');
@@ -58,14 +92,20 @@ async function main() {
   }
   video.quality = quality;
   const ratio = ratioOf(video.width, video.height);
-  const publicDir = ensureDir(path.join(proj, 'public'));
-  const outDir = ensureDir(path.join(proj, 'out'));
+  const home = studioHome();
+  const publicDir = MODE === 'warm' ? ensureDir(path.join(home, 'bundles', '_empty-public')) : ensureDir(path.join(proj, 'public'));
+  const outDir = MODE === 'warm' ? null : ensureDir(path.join(proj, 'out'));
 
   // ---------- engine ----------
-  const home = studioHome();
   const engine = path.join(home, 'engine', 'remotion');
   const nm = path.join(engine, 'node_modules');
-  if (!fs.existsSync(path.join(nm, '@remotion', 'renderer'))) fail('Remotion engine not installed. Run: node skills/video-kit/scripts/tools.mjs install');
+  if (!fs.existsSync(path.join(nm, '@remotion', 'renderer'))) {
+    if (MODE === 'warm') {
+      console.log('ok render: warm skipped (the engine is not installed yet; tools.mjs install first)');
+      return;
+    }
+    fail('Remotion engine not installed. Run: node skills/video-kit/scripts/tools.mjs install');
+  }
   const req = createRequire(path.join(engine, 'package.json'));
   const imp = (m) => import(pathToFileURL(req.resolve(m)).href);
   const { bundle } = await imp('@remotion/bundler');
@@ -128,7 +168,7 @@ async function main() {
     for (const { d } of old) fs.rmSync(path.join(bundlesDir, d), { recursive: true, force: true });
   }
   // A per-project view of the shared bundle: same files, with public/ pointing at the project's public folder.
-  const serveDir = path.join(bundlesDir, `serve-${sha(proj).slice(0, 10)}`);
+  const serveDir = path.join(bundlesDir, `serve-${sha(proj ?? `warm-${process.pid}`).slice(0, 10)}`);
   fs.rmSync(serveDir, { recursive: true, force: true });
   ensureDir(serveDir);
   // Remotion's file server refuses symlinked files, so bundle files are hard-linked (copied if that fails);
@@ -182,7 +222,7 @@ async function main() {
 
   // ---------- concurrency: benchmark once, remember in tools.json ----------
   let concurrency = readJson(toolsFile(), {}).remotion?.concurrency;
-  if (!concurrency && !args['no-bench']) {
+  if (!concurrency && !args['no-bench'] && MODE !== 'stills') {
     say('progress', 'Measuring this computer once', { pct: 2 });
     const cpus = os.cpus().length;
     const tries = [...new Set([2, 4, 6, 8, Math.min(12, cpus)].filter((c) => c <= Math.max(2, cpus)))];
@@ -202,6 +242,35 @@ async function main() {
     writeJson(toolsFile(), cur);
   }
   concurrency = concurrency || Math.max(2, Math.floor(os.cpus().length / 2));
+
+  // ---------- --warm: everything is ready, stop here ----------
+  if (MODE === 'warm') {
+    await browser.close({ silent: true }).catch(() => {});
+    fs.rmSync(serveDir, { recursive: true, force: true });
+    console.log(`ok render: warm (bundle ${bundled ? `built in ${bundled.toFixed(0)} s` : 'cached'}, browser ready, concurrency ${concurrency}, ${((Date.now() - T0) / 1000).toFixed(0)} s)`);
+    return;
+  }
+
+  // ---------- --stills: PNGs at each scene's middle and each transition's midpoint ----------
+  if (MODE === 'stills') {
+    const at = String(args.at || 'mid,transitions').split(',');
+    const only = args.scenes ? new Set(String(args.scenes).split(',').map((x) => x.trim())) : null;
+    const frames = stillFrames(video, { at, scenes: only });
+    const dir = path.join(outDir, 'stills');
+    fs.rmSync(dir, { recursive: true, force: true });
+    ensureDir(dir);
+    const files = [];
+    for (const { frame, name } of frames) {
+      const file = path.join(dir, `${String(frame).padStart(5, '0')}-${name}.png`);
+      await R.renderStill({ composition: comp, serveUrl: serveDir, inputProps: video, frame, output: file, imageFormat: 'png', scale, overwrite: true, puppeteerInstance: browser, browserExecutable, logLevel: LOG });
+      files.push(file);
+    }
+    await browser.close({ silent: true }).catch(() => {});
+    fs.rmSync(serveDir, { recursive: true, force: true });
+    console.log(`ok render: ${files.length} stills in ${dir} (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
+    for (const f of files) console.log(f);
+    return;
+  }
 
   // ---------- segments: one per scene, cached by what its frames show ----------
   const scenes = [...video.scenes].sort((a, b) => a.from - b.from);

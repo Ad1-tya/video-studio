@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Render a project's video.json with the HyperFrames fallback engine (same project folder as render.mjs).
 //   node render-hf.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--out file.mp4] [--keep]
+//   node render-hf.mjs [<project>] --warm                       fetch the pinned HyperFrames CLI once (npx cache)
+//   node render-hf.mjs <project> --stills [--at mid,transitions] PNG stills via `hyperframes snapshot` -> out/stills/
+// render.mjs hands its arguments here when ~/.video-studio/settings.json says engine "hyperframes".
 // Used when Remotion can't be (install or render failure, or a company of 4+ without a Remotion licence).
 // Builds an HTML/GSAP composition from video.json (skills/video-kit/hyperframes/build.mjs) in a temp folder, renders
 // it silent with `npx hyperframes render`, then muxes the project's audio (video.json audio.src) with ffmpeg.
@@ -13,24 +16,34 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { kitDir, projectDir, ensureDir } from './lib/paths.mjs';
-import { readJson, writeJson, parseArgs } from './lib/json.mjs';
+import { readJson, writeJson } from './lib/json.mjs';
+import { checkRenderArgs, stillFrames } from './lib/render-args.mjs';
 import { run as ffrun, probe, ffmpegPath } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
 
 export const HF_VERSION = process.env.VIDEO_STUDIO_HF_VERSION || '0.9.107';
 
-const args = parseArgs(process.argv.slice(2), { bool: ['fresh', 'keep'] });
+const USAGE = 'usage: render-hf.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--out file.mp4] [--keep] | [<project>] --warm | <project> --stills [--at mid,transitions]';
 const fail = (msg) => {
   console.log(`error: ${msg}`);
   process.exit(1);
 };
-if (!args._[0]) fail('usage: render-hf.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--out file.mp4]');
-
-const proj = projectDir(args._[0]);
+// --no-bench is accepted (and ignored) so render.mjs can pass its own arguments through unchanged
+const checked = checkRenderArgs(process.argv.slice(2), { usage: USAGE, bool: ['keep', 'no-bench'], value: ['out', 'frames'] });
+if (checked.error) fail(checked.error);
+const args = checked.args;
+if (args.help) {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (args.frames) fail('--frames is Remotion only; use --scenes with HyperFrames');
+const MODE = args.warm ? 'warm' : args.stills ? 'stills' : 'render';
+const proj = args._[0] ? projectDir(args._[0]) : null;
 const quality = args.quality === 'final' ? 'final' : 'preview';
 const STEP = 'render';
 const T0 = Date.now();
 const say = (kind, msg, extra) => {
+  if (MODE !== 'render') return;
   try {
     emit(proj, STEP, kind, msg, extra);
   } catch {}
@@ -49,6 +62,19 @@ try {
 async function main() {
   const [maj] = process.versions.node.split('.').map(Number);
   if (maj < 22) fail(`HyperFrames needs Node 22 or newer (this is ${process.versions.node})`);
+  const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+  const env = { ...process.env, HYPERFRAMES_NO_TELEMETRY: '1', DO_NOT_TRACK: '1' };
+  try {
+    env.PATH = `${path.dirname(ffmpegPath())}${path.delimiter}${env.PATH}`; // HyperFrames needs ffmpeg on PATH
+  } catch {}
+
+  // ---------- --warm: get the pinned CLI into the npx cache, nothing else ----------
+  if (MODE === 'warm') {
+    const r = await runNpx(npx, ['--yes', `hyperframes@${HF_VERSION}`, '--version'], { env, cwd: os.tmpdir() });
+    if (r.code !== 0) fail(`could not fetch hyperframes@${HF_VERSION}: ${r.out.trim().split('\n').pop()}`);
+    console.log(`ok render-hf: warm (hyperframes ${HF_VERSION} ready, ${((Date.now() - T0) / 1000).toFixed(0)} s)`);
+    return;
+  }
 
   // ---------- inputs (same rules as render.mjs) ----------
   const want = args.ratio;
@@ -72,7 +98,7 @@ async function main() {
   }
   // --scenes: only those scenes, moved to start at 0
   let offset = 0;
-  if (args.scenes) {
+  if (args.scenes && MODE === 'render') {
     const want = new Set(String(args.scenes).split(',').map((s) => s.trim()));
     const all = [...video.scenes].sort((a, b) => a.from - b.from);
     const keep = all.filter((s) => want.has(String(s.id)));
@@ -95,20 +121,50 @@ async function main() {
   ensureDir(work);
   const built = buildHf(video, { publicDir, dir: work });
 
+  // ---------- --stills: `hyperframes snapshot` at each scene's middle and each transition's midpoint ----------
+  if (MODE === 'stills') {
+    const at = String(args.at || 'mid,transitions').split(',');
+    const only = args.scenes ? new Set(String(args.scenes).split(',').map((x) => x.trim())) : null;
+    const frames = stillFrames(video, { at, scenes: only });
+    const dir = path.join(outDir, 'stills');
+    fs.rmSync(dir, { recursive: true, force: true });
+    ensureDir(dir);
+    const files = [];
+    if (frames.length) {
+      const times = frames.map((f) => +(f.frame / fps).toFixed(3));
+      const r = await runNpx(npx, ['--yes', `hyperframes@${HF_VERSION}`, 'snapshot', work, '--at', times.join(','), '--no-end', '--keep', '-o', dir], { env: { ...env, HYPERFRAMES_EXTRACT_CACHE_DIR: path.join(work, 'extract') }, cwd: work });
+      if (r.code !== 0) {
+        if (!args.keep) fs.rmSync(work, { recursive: true, force: true });
+        fail(`HyperFrames snapshot failed: ${r.out.trim().split('\n').filter((l) => /error|Error|✗/.test(l)).slice(-2).join(' | ').slice(0, 300) || `exit ${r.code}`}`);
+      }
+      // snapshot names stills at-<seconds>s.png; give them the same names render.mjs uses
+      const shots = fs.readdirSync(dir).filter((f) => /^at-[\d.]+s\.png$/.test(f));
+      frames.forEach((f, i) => {
+        const hit = shots.find((x) => Math.abs(parseFloat(x.slice(3)) - times[i]) < 0.002);
+        if (!hit) return;
+        const file = path.join(dir, `${String(f.frame).padStart(5, '0')}-${f.name}.png`);
+        fs.copyFileSync(path.join(dir, hit), file);
+        files.push(file);
+      });
+      for (const x of shots) fs.rmSync(path.join(dir, x), { force: true });
+    }
+    if (!args.keep) fs.rmSync(work, { recursive: true, force: true });
+    console.log(`ok render-hf: ${files.length} stills in ${dir} (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
+    for (const f of files) console.log(f);
+    return;
+  }
+
   // ---------- render (silent) ----------
   const silent = path.join(work, 'silent.mp4');
   const hfArgs = ['--yes', `hyperframes@${HF_VERSION}`, 'render', work, '-o', silent, '--fps', String(fps), '--quality', quality === 'final' ? 'standard' : 'draft', '--crf', quality === 'final' ? '17' : '26'];
   // extracted video frames go into the work folder (deleted afterwards), not HyperFrames' shared temp cache, which
   // grows by gigabytes with a cut-out presenter and is never cleaned
-  const env = { ...process.env, HYPERFRAMES_NO_TELEMETRY: '1', DO_NOT_TRACK: '1', HYPERFRAMES_EXTRACT_CACHE_DIR: path.join(work, 'extract') };
-  try {
-    env.PATH = `${path.dirname(ffmpegPath())}${path.delimiter}${env.PATH}`; // HyperFrames needs ffmpeg on PATH
-  } catch {}
+  env.HYPERFRAMES_EXTRACT_CACHE_DIR = path.join(work, 'extract');
   const tr = Date.now();
   let lastPct = -1;
   const log = [];
   const code = await new Promise((resolve) => {
-    const child = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', hfArgs, { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(npx, hfArgs, { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const onData = (buf) => {
       const s = buf.toString();
       log.push(s);
@@ -167,4 +223,15 @@ async function main() {
   say('done', `HyperFrames ${quality} ready`, { pct: 100 });
   const w = built.warnings.length ? `, ${built.warnings.length} warning${built.warnings.length > 1 ? 's' : ''} in out/hf-render.json` : '';
   console.log(`ok render-hf: ${path.relative(process.cwd(), name) || name} (${info.width}x${info.height}, ${info.duration.toFixed(1)} s, ${total.toFixed(0)} s${w})`);
+}
+
+function runNpx(cmd, argv, { env, cwd }) {
+  return new Promise((resolve) => {
+    let out = '';
+    const child = spawn(cmd, argv, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.on('data', (b) => (out = (out + b).slice(-20000)));
+    child.stderr.on('data', (b) => (out = (out + b).slice(-20000)));
+    child.on('error', (e) => resolve({ code: -1, out: String(e.message) }));
+    child.on('close', (code) => resolve({ code, out }));
+  });
 }

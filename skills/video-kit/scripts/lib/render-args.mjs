@@ -1,0 +1,36 @@
+// Shared argument rules for render.mjs and render-hf.mjs: unknown flags, missing values and bad choices are errors,
+// so a typo never starts a full render. Also the frame list for --stills.
+import { parseArgs } from './json.mjs';
+
+/** checkRenderArgs(argv, {usage, bool, value}) -> {args} or {error}. */
+export function checkRenderArgs(argv, { usage, bool = [], value = [] }) {
+  const B = ['fresh', 'warm', 'stills', 'help', ...bool];
+  const V = ['quality', 'scenes', 'ratio', 'at', ...value];
+  const args = parseArgs(argv, { bool: B });
+  for (const k of Object.keys(args)) {
+    if (k === '_') continue;
+    if (!B.includes(k) && !V.includes(k)) return { error: `unknown flag --${k}. ${usage}` };
+    if (V.includes(k) && (args[k] === undefined || String(args[k]).startsWith('--'))) return { error: `--${k} needs a value` };
+  }
+  if (args.quality && !['preview', 'final'].includes(args.quality)) return { error: '--quality must be preview or final' };
+  if (args.at) for (const a of String(args.at).split(',')) if (!['mid', 'transitions'].includes(a)) return { error: `--at takes mid and/or transitions, not "${a}"` };
+  if (args.at && !args.stills) return { error: '--at only goes with --stills' };
+  if (args.warm && args.stills) return { error: 'use --warm or --stills, not both' };
+  if (!args.help && !args._[0] && !args.warm) return { error: usage };
+  return { args };
+}
+
+/** Frames for --stills: each scene's middle ("mid") and each entry transition's midpoint ("transitions"). */
+export function stillFrames(video, { at = ['mid', 'transitions'], scenes = null } = {}) {
+  const fps = video.fps || 30;
+  const out = [];
+  for (const s of [...video.scenes].sort((a, b) => a.from - b.from)) {
+    if (scenes && !scenes.has(String(s.id))) continue;
+    if (at.includes('transitions') && s.in?.type && s.in.type !== 'cut' && s.from > 0) {
+      const d = s.in.dur ?? (s.in.ms ? Math.round((s.in.ms * fps) / 1000) : 0);
+      if (d > 0) out.push({ frame: Math.min(video.duration - 1, s.from + Math.floor(d / 2)), name: `transition-into-${s.id}-${s.in.type}` });
+    }
+    if (at.includes('mid')) out.push({ frame: Math.min(video.duration - 1, s.from + Math.floor((s.dur || 1) / 2)), name: `scene-${s.id}-mid` });
+  }
+  return out;
+}

@@ -56,3 +56,40 @@ test('music-fetch downloads once, then uses the cache', async () => {
     assert.equal(fs.statSync(path.join(proj, 'music', 'q1.mp3')).size, 40000);
   } finally { srv.close(); rm(home); rm(proj); }
 });
+
+test('music-pick reports fit and fits, and fits is false when no track matches a requested mood', () => {
+  const home = tmpDir('homefit'), proj = tmpDir('projfit');
+  try {
+    const lib = path.join(home, 'lib.json');
+    fs.writeFileSync(lib, JSON.stringify(LIB.filter((t) => t.genres.includes('Funk'))));
+    const env = { ...process.env, VIDEO_STUDIO_HOME: home };
+    const go = (mood) => spawnSync('node', [pick, '--length', '30', '--mood', mood, '--library', lib, '--project', proj, '--reuse'], { encoding: 'utf8', env });
+    const read = () => JSON.parse(fs.readFileSync(path.join(proj, 'music', 'track.json'), 'utf8'));
+    const r1 = go('funky,groovy');
+    assert.match(r1.stdout, /fit [\d.]+, fits yes/, r1.stdout);
+    const t1 = read();
+    assert.equal(t1.fits, true);
+    assert.ok(t1.fit > 0.5 && t1.fit <= 1, `fit ${t1.fit}`);
+    for (const a of t1.alternatives) assert.ok(typeof a.fit === 'number' && a.fit >= 0 && a.fit <= 1);
+    const r2 = go('calm,warm,minimal');
+    assert.match(r2.stdout, /fits no/, r2.stdout);
+    const t2 = read();
+    assert.equal(t2.fits, false);
+    assert.ok(t2.fit < t1.fit);
+    assert.deepEqual(t2.moods_matched, []);
+  } finally { rm(home); rm(proj); }
+});
+
+test('music-pick ranks a track that matches a mood above one that matches none', () => {
+  const home = tmpDir('homerank'), proj = tmpDir('projrank');
+  try {
+    const lib = path.join(home, 'lib.json');
+    // x: no mood match but perfect length and analysed; y: matches "calm" but a poor length
+    fs.writeFileSync(lib, JSON.stringify([
+      { id: 'x', title: 'X', artist: 'A', url: 'u', duration_s: 40, moods: ['Energetic'], genres: ['Funk'], bpm: 110, end_hit_s: 39 },
+      { id: 'y', title: 'Y', artist: 'B', url: 'u', duration_s: 300, moods: ['Calm'], genres: ['Ambient'] },
+    ]));
+    const r = spawnSync('node', [pick, '--length', '30', '--mood', 'calm,warm', '--library', lib, '--project', proj], { encoding: 'utf8', env: { ...process.env, VIDEO_STUDIO_HOME: home } });
+    assert.match(r.stdout, /\(y\).*fits yes/, r.stdout);
+  } finally { rm(home); rm(proj); }
+});

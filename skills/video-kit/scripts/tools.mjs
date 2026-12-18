@@ -7,11 +7,15 @@ import { spawnSync } from 'node:child_process';
 import { studioHome, kitDir, ensureDir, toolsFile } from './lib/paths.mjs';
 import { readJson, writeJson, parseArgs, cli } from './lib/json.mjs';
 import { ffmpegInfo, ffprobePath, resetCache } from './lib/ffmpeg.mjs';
+import { settingsFile, firstRun, readSettings, setSettings, getSetting } from './lib/settings.mjs';
 
 const HELP = `usage: tools.mjs check | install [--need captions,footage,refs] [--yes] | which <ffmpeg|ffprobe|whisper|yt-dlp>
-  check    print what is installed (and write ~/.video-studio/tools.json)
+       tools.mjs settings get [key] | settings set key=value [key=value ...]
+  check    print what is installed (and write ~/.video-studio/tools.json); says "first run" when settings.json is missing
   install  engine (npm), ffmpeg (ffmpeg-static if no full ffmpeg), Chrome for Remotion; extras via --need
-           whisper model download only with --yes; brew/winget commands are printed, never run`;
+           whisper model download only with --yes; brew/winget commands are printed, never run
+  settings ~/.video-studio/settings.json: { engine: "remotion"|"hyperframes", company4plus: bool, asked: { install: iso, licence: iso } }
+           set merges; dotted keys nest (asked.install=2026-12-18); true/false/numbers are typed`;
 const say = (m) => console.log(m);
 const isWin = process.platform === 'win32';
 const npm = isWin ? 'npm.cmd' : 'npm';
@@ -141,12 +145,29 @@ cli(async (argv) => {
     say(`engine:  ${t.engine.remotion || 'not installed'}`);
     say(`whisper: ${t.whisper ? `${t.whisper.path} models: ${t.whisper.models.join(', ') || 'none'}` : 'not installed'}`);
     say(`yt-dlp:  ${t.ytdlp || 'not installed'}`);
-    console.log(`ok check: ffmpeg ${t.ffmpeg ? 'yes' : 'no'}, engine ${t.engine.remotion ? 'yes' : 'no'}`);
+    const first = firstRun();
+    say(`settings: ${first ? 'missing (first run)' : `engine ${readSettings().engine || 'remotion'}`}`);
+    console.log(`ok check: ffmpeg ${t.ffmpeg ? 'yes' : 'no'}, engine ${t.engine.remotion ? 'yes' : 'no'}, first run ${first ? 'yes' : 'no'}`);
   } else if (cmd === 'install') await install(a);
+  else if (cmd === 'settings') {
+    const sub = a._[1];
+    if (sub === 'get') {
+      if (a._[2]) {
+        const v = getSetting(a._[2]);
+        if (v === undefined) throw new Error(`${a._[2]} is not set${firstRun() ? ' (no settings.json yet: first run)' : ''}`);
+        console.log(typeof v === 'object' ? JSON.stringify(v) : String(v));
+      } else console.log(firstRun() ? '{}' : JSON.stringify(readSettings()));
+    } else if (sub === 'set') {
+      const pairs = a._.slice(2);
+      if (!pairs.length) throw new Error('usage: tools.mjs settings set key=value [key=value ...]');
+      setSettings(pairs);
+      console.log(`ok settings: ${pairs.join(' ')} -> ${settingsFile()}`);
+    } else throw new Error('usage: tools.mjs settings get [key] | settings set key=value ...');
+  }
   else if (cmd === 'which') {
     const t = gather();
     const m = { ffmpeg: t.ffmpeg?.path, ffprobe: t.ffprobe, whisper: t.whisper?.path, 'yt-dlp': t.ytdlp }[a._[1]];
     if (!m) throw new Error(`${a._[1]} not found`);
     console.log(m);
-  } else throw new Error('usage: tools.mjs check|install|which (see --help)');
+  } else throw new Error('usage: tools.mjs check|install|which|settings (see --help)');
 }, HELP);

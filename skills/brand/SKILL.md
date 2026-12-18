@@ -35,9 +35,10 @@ If the brand already has a kit, update it and say what changed. Never mix two br
    JSON.stringify({ colours: top(c, 24), type: top(f, 16), radii: top(r, 8), css_vars: [...document.styleSheets].flatMap(ss => { try { return [...ss.cssRules] } catch { return [] } }).filter(x => x.selectorText === ":root").map(x => x.cssText.slice(0, 3000)) });
    ```
    CSS custom properties on `:root` usually name the real tokens: prefer their names and values.
-3. Fonts: the family from computed styles, the file from the network requests or `@font-face`. Google Fonts →
-   record the CSS URL. Licensed fonts → note the family and ask the user for the files; never ship a paid font
-   you can't license.
+3. Fonts: the family from computed styles, the file from the network requests or `@font-face`. Resolve relative
+   `url()`s against the stylesheet's URL (inline styles: the page URL), never guess a path. Prefer the site's own
+   font file when it downloads: save it in `fonts/` for this brand's videos only. Google Fonts → record the CSS URL.
+   A font file you can't download or use → record the family, use the closest Google font, and say so in `notes`.
 4. Logo: the header SVG (copy the markup to `logos/logo.svg`), the favicon, any light/dark versions.
 5. Patterns: screenshot the hero and two sections. Note the recurring moves: card style, radius, borders,
    shadows, grids, illustration or photo style, icon style, textures, and **whether gradients are used at all**.

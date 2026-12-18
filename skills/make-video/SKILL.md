@@ -14,7 +14,7 @@ Never start without a storyboard the user has picked and a script they approved 
 - Tools: `node <skills>/video-kit/scripts/tools.mjs check`. If something is missing, ask once, then
   `tools.mjs install` (never Homebrew unless the user asks).
 - The script, the music beat map from `/music` and the style brief from `/inspo`.
-- `KIT` = `<skills>/video-kit`. Pieces and ids: `KIT/pieces.md`. Contract: `ARCHITECTURE.md`.
+- `KIT` = `<skills>/video-kit`. Pieces and ids: `KIT/pieces.md`. Contract: `KIT/ARCHITECTURE.md`.
 
 ## 1. Inputs
 - `ffprobe` every source (duration, fps, resolution, rotation, audio). Never modify `Assets/`; write new files.

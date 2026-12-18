@@ -7,7 +7,9 @@ import { loadLibrary, loadUsed, markUsed } from './lib/library.mjs';
 
 const HELP = `usage: music-pick.mjs --type launch --length 30 --mood funky,groovy --brand preamb [--exclude id,id] [--project dir] [--library file] [--reuse]
   writes <project>/music/track.json with the pick and 3 alternatives; records the use per brand in ~/.video-studio/music/used.json
-  a track a brand has used is skipped unless --reuse`;
+  a track a brand has used is skipped unless --reuse
+  fit: 0-1 score of the pick; fits: false when no track in the library matches even one requested mood
+  (then run the music-search worker). Tracks that match a mood always rank above tracks that match none.`;
 
 const norm = (s) => String(s).toLowerCase().trim();
 
@@ -27,7 +29,7 @@ export function scoreTrack(t, { moods, type, length }) {
   else lenScore = Math.max(0, 0.5 - (length * 0.93 - d) / length);
   const analysed = t.bpm && t.end_hit_s ? 0.1 : 0;
   const score = moodScore * 0.5 + typeScore * 0.15 + lenScore * 0.3 + analysed;
-  return { score, hits, lenScore };
+  return { score, fit: Math.round(Math.min(1, score) * 100) / 100, hits, lenScore };
 }
 
 cli(async (argv) => {
@@ -48,9 +50,12 @@ cli(async (argv) => {
     ok.push({ t, ...scoreTrack(t, { moods, type: a.type ? norm(a.type) : null, length }) });
   }
   if (!ok.length) throw new Error(`no track left in the library (${skippedUsed} already used by ${brand}, ${skippedCid} Content ID registered). Add tracks with the music-search worker or pass --reuse`);
-  ok.sort((x, y) => y.score - x.score || String(x.t.id).localeCompare(String(y.t.id)));
+  // a track that matches at least one requested mood beats any track that matches none
+  const matches = (x) => (moods.length === 0 || x.hits.length > 0 ? 1 : 0);
+  ok.sort((x, y) => matches(y) - matches(x) || y.score - x.score || String(x.t.id).localeCompare(String(y.t.id)));
   const best = ok[0];
   const t = best.t;
+  const fits = matches(best) === 1;
   const reason = [
     best.hits.length ? `matches ${best.hits.join(', ')}` : 'closest mood in the library',
     t.duration_s ? `${t.duration_s} s long for a ${length} s video` : null,
@@ -63,11 +68,14 @@ cli(async (argv) => {
     content_id_checked: t.content_id_checked || null,
     bpm: t.bpm ?? null, end_hit_s: t.end_hit_s ?? null, duration_s: t.duration_s ?? null,
     reason,
-    alternatives: ok.slice(1, 4).map((x) => ({ id: String(x.t.id), title: x.t.title, artist: x.t.artist, url: x.t.url, bpm: x.t.bpm ?? null, duration_s: x.t.duration_s ?? null })),
+    fit: best.fit,
+    fits,
+    moods_matched: best.hits,
+    alternatives: ok.slice(1, 4).map((x) => ({ id: String(x.t.id), title: x.t.title, artist: x.t.artist, url: x.t.url, bpm: x.t.bpm ?? null, duration_s: x.t.duration_s ?? null, fit: x.fit, moods_matched: x.hits })),
   };
   const proj = path.resolve(a.project || '.');
   const out = path.join(proj, 'music', 'track.json');
   writeJson(out, track);
   markUsed(brand, t.id);
-  console.log(`ok music-pick: "${t.title}" by ${t.artist} (${t.id}), ${track.alternatives.length} alternatives -> ${out}`);
+  console.log(`ok music-pick: "${t.title}" by ${t.artist} (${t.id}), fit ${best.fit}, fits ${fits ? 'yes' : 'no'}, ${track.alternatives.length} alternatives -> ${out}`);
 }, HELP);
