@@ -916,3 +916,11 @@ a.btn { text-decoration: none; color: inherit; }
 a.btn.primary { color: var(--fg-inverse); }
 .final-card figcaption > div { min-width: 0; }
 .final-card figcaption .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 40rem) {
+  .actions.sticky { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.75rem 1.25rem; }
+  .actions.sticky .grow { flex: 0 1 auto; order: 2; }
+  .actions.sticky .row { flex: 1 1 100%; justify-content: flex-end; gap: 0.5rem 1rem; }
+  .actions.sticky .row > .hint { flex: 1 1 100%; font-size: 0.8125rem; line-height: 1.125rem; text-align: right; }
+  .actions.sticky .row > .hint:empty { display: none; }
+  .actions.sticky:has(.add-note textarea:not([hidden])) .grow { flex-basis: 100%; order: 0; }
+}

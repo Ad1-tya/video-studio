@@ -136,7 +136,7 @@ export function mountScript(el, ctx) {
     }
     function stopIt() { playing = false; cancelAnimationFrame(raf); audio.pause(); btn.replaceChildren(icons.play()); btn.setAttribute("aria-label", "Play the read-through"); }
     stop = stopIt;
-    idle = () => { if (!playing) show(0); };
+    idle = () => { if (!playing) show(0); btn.disabled = !beats().length; };
     show(0);
     preview.replaceChildren(frame, h("div", { class: "row" }, btn, h("span", { class: "hint" }, snap.track ? `Read-through with ${snap.track.title || "the music"}` : "Read-through")));
   }

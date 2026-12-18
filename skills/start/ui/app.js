@@ -57,9 +57,9 @@ function drawRail() {
 }
 
 /* ---------- the page for a step */
-function show(id, { focus = true } = {}) {
+function show(id, { focus = true, force = false } = {}) {
   const readOnly = ORDER.indexOf(id) < ORDER.indexOf(follow);
-  if (shown?.id === id && shown.readOnly === readOnly) return;
+  if (!force && shown?.id === id && shown.readOnly === readOnly) return;
   shown?.view?.destroy?.();
   const el = h("div", { class: `step step-${id}` });
   view.replaceChildren(el);
@@ -75,11 +75,24 @@ function show(id, { focus = true } = {}) {
       toast("Claude will ask you in chat instead");
     },
   };
-  shown = { id, readOnly, view: MOUNT[id](el, ctx) };
+  // "Use chat instead" was pressed for this step: say so, and offer the page again.
+  const a = snap.answers?.[id];
+  const inChat = !readOnly && a?.mode === "chat" && !pageAgain.has(id) && Date.parse(a.at) >= (Date.parse(snap.state?.updated) || 0);
+  shown = { id, readOnly, view: inChat ? chatNotice(el, id) : MOUNT[id](el, ctx) };
   readBar.hidden = !readOnly;
   if (readOnly) readBar.replaceChildren(h("p", {}, `${STEPS.find((s) => s.id === id).label} is done. This is what you sent.`), quiet(`Back to ${STEPS.find((s) => s.id === follow).label}`, () => show(follow)));
   drawRail();
   if (focus) view.focus({ preventScroll: true });
+}
+
+const pageAgain = new Set();
+let lastChatKey = "";
+function chatNotice(el, id) {
+  el.replaceChildren(h("div", { class: "page narrow" }, h("div", { class: "head" },
+    h("h1", { class: "type-display" }, "Answering in chat"),
+    h("p", { class: "type-lead" }, "Claude asks the questions for this step in the Claude window. This page keeps showing what's happening."),
+    h("div", {}, quiet("Use this page instead", () => { pageAgain.add(id); show(id, { force: true }); })))));
+  return {};
 }
 
 /* ---------- live activity, banner, quiet check */
@@ -108,7 +121,12 @@ function refresh() {
   title.textContent = snap.brief?.title || snap.script?.title || snap.slug || "";
   document.title = `${title.textContent || "Studio"} · Studio`;
   if (snap.brand) loadBrandFonts(snap.brand);
+  const a = snap.answers?.[follow];
+  const chatKey = a?.mode === "chat" ? a.at : "";
+  const chatChanged = chatKey !== lastChatKey;
+  lastChatKey = chatKey;
   if (!shown || (moved && !shown.readOnly) || (moved && shown.id === follow)) show(follow, { focus: !!shown });
+  else if (chatChanged && shown.id === follow) show(follow, { force: true });
   else shown.view?.update?.({ snap, events, readOnly: shown.readOnly });
   drawRail();
   drawActivity();
