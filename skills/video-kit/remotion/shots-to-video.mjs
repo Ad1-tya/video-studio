@@ -11,9 +11,13 @@
 //                                      -> seconds to frames, same key
 // Shot fields: text, media, title, subtitle, logo -> props; type {reveal, stagger_ms, size, speed_cps|cps, within_ms,
 // weight} -> scene.type; in {type, ms, ease, props} -> scene.in {type, dur (frames), ease, props}; camera {push, origin}.
+// Custom scenes: every P/custom/scenes/<scene>.tsx is checked and registered here (custom-scenes.mjs, TOOLKIT.md); a file
+// that does not compile is left out with a warning and its shot is drawn as its `fallback`. Run this again after any
+// scene file changes. `handoff` on a shot = the element it shares with the shot before it; `in.move` names the cut.
 // Unknown shot fields are copied into props with a warning. Unknown scenes warn (the engine draws them as a statement).
 import fs from 'node:fs';
 import path from 'node:path';
+import { syncCustom } from './custom-scenes.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -102,9 +106,22 @@ const total = Math.round(lengthS * fps);
 
 const IN_TYPES = new Set(['cut', 'color-flip', 'wipe-linear', 'wipe-radial', 'wipe-iris', 'iris', 'wipe-shape', 'wipe-torn', 'push', 'soft-push', 'match-cut', 'object', 'zoom-through', 'morph', 'mask-reveal', 'light-streak', 'whip', 'flip', 'glitch', 'over', 'wipe', 'torn']);
 const KIT_SCENES = new Set(['pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'quote', 'step', 'ui-screens', 'cards-pick', 'typed-prompt', 'wordmark', 'pile-sweep', 'screen-fill', 'tagline-closeup', 'color-bridge', 'drop-flip', 'team-pop', 'presenter', 'face-window', 'full-page']);
+const custom = syncCustom(dir);
+for (const [name, c] of Object.entries(custom.scenes)) if (!c.ok) warn(`custom scene "${name}" does not compile: ${c.error} (its shot is drawn as its fallback until the file is fixed)`);
+if (custom.handWritten && Object.keys(custom.scenes).length) warn('custom/index is hand-written, so custom/scenes/*.tsx are not registered for you: delete custom/index.ts(x) or add them to it');
 let customSrc = '';
 for (const f of ['custom/index.tsx', 'custom/index.ts']) if (exists(f)) customSrc += fs.readFileSync(path.join(dir, f), 'utf8');
-const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback', 'draw', 'hero', 'signature', 'layout']);
+// in.move: the designed transition between two hand-written scenes, and the engine type it runs on when none is given
+const IN_MOVES = { 'object-carry': 'object', 'match-cut': 'match-cut', 'push-shared': 'over', 'colour-wipe': 'over', 'color-wipe': 'over', 'mask-reveal': 'over', 'camera-through': 'over' };
+const handoffList = (s) => (s.handoff == null ? [] : Array.isArray(s.handoff) ? s.handoff : [s.handoff]).map((e, k) => {
+  const { rect, ...rest } = e ?? {};
+  const r = rect === 'full' ? [0, 0, W, H] : rect;
+  const box = Array.isArray(r) ? { x: r[0], y: r[1], w: r[2], h: r[3] } : r ?? {};
+  const el = { id: `handoff-${k + 1}`, ...rest, ...box };
+  if (![el.x, el.y, el.w, el.h].every(Number.isFinite)) { warn(`shot ${s.id}: handoff "${el.id}" needs rect: [x, y, w, h] (frame px) or "full"; skipped`); return null; }
+  return el;
+}).filter(Boolean);
+const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback', 'draw', 'hero', 'signature', 'layout', 'handoff']);
 
 // ---------- object-led transitions named on a shot: carry: "match-cut" | "screen-fill" | "pile-sweep" | "drop-flip" |
 // "team-pop" | "tagline-closeup" (ARCHITECTURE.md). Each becomes concrete settings here, so lint and build agree.
@@ -156,7 +173,7 @@ const scenes = list.map((s, i) => {
   const from = Math.round(s.start_s * fps);
   const next = list[i + 1];
   const to = next ? Math.round(next.start_s * fps) : total;
-  if (!KIT_SCENES.has(s.scene) && !customSrc.includes(s.scene)) warn(`shot ${s.id}: scene "${s.scene}" is not in the kit or P/custom yet (drawn as ${s.fallback ?? 'a statement'} until it lands)`);
+  if (!KIT_SCENES.has(s.scene) && !custom.scenes[s.scene] && !customSrc.includes(s.scene)) warn(`shot ${s.id}: scene "${s.scene}" is not in the kit or P/custom yet (drawn as ${s.fallback ?? 'a statement'} until it lands)`);
   const props = conv(s.props ?? {});
   for (const k of ['text', 'media', 'title', 'subtitle', 'logo']) if (s[k] != null && props[k] == null) props[k] = s[k];
   for (const k of Object.keys(s)) {
@@ -165,6 +182,15 @@ const scenes = list.map((s, i) => {
     Object.assign(props, conv({ [k]: s[k] }));
   }
   const sc = { id: s.id, scene: s.scene, ...(s.fallback ? { fallback: s.fallback } : {}), from, dur: to - from, props };
+  if (custom.scenes[s.scene]?.ok && !custom.handWritten) sc.src = custom.scenes[s.scene].hash;
+  const hin = handoffList(s), hout = next ? handoffList(next) : [];
+  if (i === 0 && hin.length) warn(`shot ${s.id}: handoff on the first shot has no shot before it`);
+  if (hin.length || hout.length) sc.handoff = { ...(hin.length ? { in: hin } : {}), ...(hout.length ? { out: hout } : {}) };
+  if (s.in?.move) {
+    if (!IN_MOVES[s.in.move]) warn(`shot ${s.id}: unknown in.move "${s.in.move}" (${Object.keys(IN_MOVES).filter((k) => k !== 'color-wipe').join(', ')})`);
+    s.in = { ...s.in, type: s.in.type ?? IN_MOVES[s.in.move] ?? 'cut' };
+    if (s.in.type === 'over' && s.in.ms == null && s.in.dur_ms == null && s.in.dur_s == null) s.in.ms = 500;
+  }
   if (s.type) {
     const t = conv(s.type);
     if (t.cps != null && t.speed_cps == null) t.speed_cps = t.cps;
@@ -177,9 +203,10 @@ const scenes = list.map((s, i) => {
     const ms = s.in.ms ?? s.in.dur_ms ?? (s.in.dur_s != null ? s.in.dur_s * 1000 : 0);
     sc.in = { type: s.in.type, dur: Math.round((ms / 1000) * fps) };
     if (s.in.ease) sc.in.ease = s.in.ease;
+    if (s.in.move) sc.in.move = s.in.move;
     if (s.in.props) sc.in.props = conv(s.in.props);
     for (const k of Object.keys(s.in)) {
-      if (['type', 'ms', 'dur_ms', 'dur_s', 'ease', 'props', 'on'].includes(k)) continue;
+      if (['type', 'ms', 'dur_ms', 'dur_s', 'ease', 'props', 'on', 'move'].includes(k)) continue;
       warn(`shot ${s.id}: in.${k} copied into in.props`);
       (sc.in.props ??= {})[k] = s.in[k];
     }

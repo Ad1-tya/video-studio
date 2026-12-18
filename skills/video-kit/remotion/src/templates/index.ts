@@ -78,6 +78,9 @@ export const templates: Record<string, Template> = {
   "talking-head": { ...make("talking-head", (i, n) => (i === n - 1 ? "end-card" : "presenter"), talkingHead), defaultShots: (s, b) => talkingHeadShots(s, b) as unknown as Shots },
 };
 
+/** True when the project's own custom scenes have this one. */
+export const isCustom = (scene: string) => !!(custom as Record<string, SceneComponent>)[scene];
+
 export function resolveScene(template: string, scene: string): SceneComponent | undefined {
   return (custom as Record<string, SceneComponent>)[scene] ?? templates[template]?.scenes[scene] ?? (sharedScenes as Record<string, SceneComponent>)[scene] ?? talkingHead[scene];
 }

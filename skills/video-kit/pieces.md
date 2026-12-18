@@ -4,6 +4,10 @@ The parts every template is built from (Remotion engine, `remotion/src/pieces`).
 brand: colours by role or name, the brand font, and `motion_tokens` (easing, durations, distance, stagger, overshoot,
 transition, type reveal, texture, shapes). The same piece looks different for two brands.
 
+**Films are no longer assembled from these.** Every shot is a hand-written custom scene (see "Custom scenes" below
+and `remotion/TOOLKIT.md`); the stock scenes here are each shot's `fallback`, and the pieces are parts a custom scene
+may use.
+
 Positions in scene props are in a 1920×1080 reference frame and scale to the real frame. Times in `video.json` are
 frames, local to the scene (0 = the scene's `from`; the scene's entry transition ends at `enter`).
 
@@ -261,49 +265,25 @@ keeps a slow move until `hitAt` (the music hit, seconds in shots.json), then lan
 drift slowly by default (`camera.drift` [from, to] in % of the frame height; `[0, 0]` turns it off). The scale always
 covers the drift, so no frame edge shows.
 
-## The hero moment: one custom scene per video
+## Custom scenes
 
-Stock scenes and moves are vocabulary, not a recipe; templates' default shot lists are neutral scaffolds. What makes
-a film this brand's own is usually one bespoke moment, built as a custom scene in `P/custom/index.tsx`:
+**Every shot in a film is a hand-written scene**: one file per shot in `P/custom/scenes/<scene>.tsx`, written for this
+brand with the scene toolkit. The pieces and stock scenes in this file are what a shot falls back to (its `fallback`)
+when its scene file is missing, does not compile or throws; a custom scene may also use any piece
+(`@kit/pieces/...`: `Device`, `Shape`, `Logo`, `ScrollPage`…) as a part.
 
-- **Contract.** Export `scenes: Record<string, SceneComponent>`. Each scene gets `{ brand, props, dur, enter, spec }`
-  (frames local to the scene; `enter` = when its entry transition ends) and must render from `brand` plus its props.
-  Import the kit through `@kit/...`: `@kit/lib/brand` (`useBrand()`, colours by role, fonts, shapes, devices),
-  `@kit/lib/motion` (`useMotion()`: `ease()`, `dur()`, `enter()`, `stagger()`, `springIn()`; `useBeat()` for the
-  music grid), `@kit/lib/layout` (`useLayout()`: frame size, safe areas, type scale), `@kit/lib/text` (`useText()`
-  for the text rules), and any piece in `@kit/pieces/...` (Words, Device, Shape, ShapeMotif, ScreenHighlight…).
-  No hard-coded colours, fonts or timings: read them from the brand and motion tokens.
-- **Carry hooks.** A custom scene can hand an object to the continuity layer instead of drawing it itself: give the
-  shot `carry` keys (see above) so the object enters, survives the cut and lands in the next shot.
-- **Never blocks the preview.** In `shots.json` give the shot `"scene": "hero-<name>"` and `"fallback": "statement"`
-  (or any stock scene). Until `P/custom` has that scene, the shot renders as its fallback; when it lands, `render.mjs`
-  re-renders only that shot (and the one whose entry shows it underneath). Other shots keep their cached segments.
-
-```tsx
-// P/custom/index.tsx
-import React from "react";
-import { AbsoluteFill, useCurrentFrame } from "remotion";
-import type { SceneComponent, SceneProps } from "@kit/types";
-import { mix, prog, useMotion } from "@kit/lib/motion";
-import { useLayout } from "@kit/lib/layout";
-import { Words } from "@kit/pieces/type";
-
-const HeroLedger: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter }) => {
-  const f = useCurrentFrame(), m = useMotion(), L = useLayout();
-  const bg = b.color(p.bg ?? "bg");
-  const fold = prog(f, dur * 0.45, dur * 0.45 + m.dur("slow"), m.ease("move")); // ledger lines fold into the number
-  return (
-    <AbsoluteFill style={{ background: bg }}>
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <div key={i} style={{ position: "absolute", left: L.w * 0.3, top: mix(L.h * 0.25 + i * 70 * L.unit, L.cy, fold),
-          width: L.w * 0.4 * m.enter(f, enter + m.stagger(i, 90), "base"), height: 6 * L.unit, background: i % 2 ? b.accent() : b.fg(), opacity: 1 - fold * 0.9 }} />
-      ))}
-      <Words text={p.text} at={Math.round(dur * 0.45 + m.dur("base"))} size="display" align="center" color={b.on(bg)} style={{ left: 0, width: L.w, top: L.cy - L.type("display") * 1.1 }} />
-    </AbsoluteFill>
-  );
-};
-export const scenes: Record<string, SceneComponent> = { "hero-ledger": HeroLedger };
-```
+- **How to write and register one:** `remotion/TOOLKIT.md` (file location, the props a scene gets, `in.move` and
+  `handoff` for the cut, and the toolkit: brand tokens, spring and easing presets, text reveals, hand-off helpers,
+  transition wrappers, beat timing, layout guards, secondary motion). Import it as `@kit/toolkit`.
+- **The quality bar:** `remotion/examples/launch/`, five scenes with designed cuts between them.
+- **Registration is automatic.** `shots-to-video.mjs` writes `P/custom/index.ts` from `custom/scenes/`, leaves out any
+  file that does not compile (with a warning) and stamps each shot with a hash of its scene file, so a changed scene
+  re-renders only its own shot. Run it after every scene change. A hand-written `P/custom/index.ts(x)` exporting
+  `scenes: Record<string, SceneComponent>` (the older way) is still honoured and left alone.
+- **Never blocks the render.** Until a scene file lands, and whenever it is broken, the shot is drawn as its
+  `fallback` (default `statement`, with the shot's `text`).
+- **Carry layer.** The older `carry` objects (above) still work with custom scenes; for a join between two
+  hand-written scenes prefer `handoff`, where both scenes draw the element themselves.
 
 ## Templates
 

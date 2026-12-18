@@ -19,7 +19,13 @@ export const seeded = (seed: number) => {
 };
 
 /** Scene timing (set by Video for each scene): global start frame and the frames its entry transition takes. */
-export type SceneInfo = { id: number | string; from: number; dur: number; enter: number };
+export type SceneInfo = {
+  id: number | string; from: number; dur: number; enter: number;
+  /** frames this scene keeps playing under the next scene's entry */
+  tail?: number;
+  /** elements shared with the neighbouring scenes (toolkit/handoff) */
+  handoff?: { in?: any[]; out?: any[] };
+};
 export const SceneCtx = createContext<SceneInfo>({ id: 0, from: 0, dur: 0, enter: 0 });
 export const useScene = () => useContext(SceneCtx);
 

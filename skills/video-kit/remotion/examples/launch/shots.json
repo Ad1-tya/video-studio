@@ -1,0 +1,25 @@
+{
+  "fps": 30,
+  "ratio": "16x9",
+  "template": "launch",
+  "length_s": 17,
+  "shots": [
+    { "id": 1, "scene": "s01-pile", "fallback": "statement", "start_s": 0, "end_s": 5, "hero": true, "type": { "reveal": "stamp" },
+      "text": "Software got\neasy to make", "props": { "text2": "Now make it\nworth using" } },
+    { "id": 2, "scene": "s02-window", "fallback": "statement", "start_s": 5, "end_s": 7, "type": { "reveal": "word-stagger" },
+      "text": "Research that reads the room",
+      "in": { "move": "object-carry" },
+      "handoff": { "id": "window", "rect": [110, 250, 1700, 1100], "r": 36 } },
+    { "id": 3, "scene": "s03-sheet", "fallback": "statement", "start_s": 7, "end_s": 11, "signature": true, "type": { "reveal": "stamp" },
+      "text": "Plan the day\naround what\nmatters", "props": { "text2": "Money, in\nplain numbers", "number": 248, "flipAt_s": 1.6 },
+      "in": { "move": "colour-wipe", "ms": 400 },
+      "handoff": { "id": "sheet", "rect": "full", "color": "Clay" } },
+    { "id": 4, "scene": "s04-team", "fallback": "statement", "start_s": 11, "end_s": 13.5, "type": { "reveal": "line-stagger" },
+      "text": "You always talk to\nthe people doing the work", "props": { "people": ["A", "M", "R", "K"] },
+      "in": { "move": "mask-reveal", "ms": 600 },
+      "handoff": { "id": "card", "rect": [1200, 130, 440, 860], "r": 48 } },
+    { "id": 5, "scene": "s05-name", "fallback": "end-card", "start_s": 13.5, "end_s": 17, "type": { "reveal": "mask-up" },
+      "in": { "move": "camera-through", "ms": 500 },
+      "handoff": { "id": "dive", "rect": [600, 670, 240, 240] } }
+  ]
+}

@@ -32,7 +32,7 @@ import { useBrand } from "../lib/brand";
 import { mix, prog, seeded } from "../lib/motion";
 import { shapeUri, src, useSvg } from "../lib/assets";
 
-export type TransitionSpec = { type: string; dur?: number; ease?: string | number[]; props?: Record<string, any> };
+export type TransitionSpec = { type: string; dur?: number; ease?: string | number[]; props?: Record<string, any>; /** the designed transition's name (shots.json in.move), for the checks */ move?: string };
 
 // Every id the handbook uses (brand-motion.md section 3), plus aliases. Unknown ids fall back to a cut with a warning.
 export const TRANSITIONS = ["cut", "color-flip", "wipe-linear", "wipe-radial", "wipe-iris", "iris", "wipe-shape", "wipe-torn", "push", "soft-push", "match-cut", "object", "zoom-through", "morph", "mask-reveal", "light-streak", "whip", "flip", "glitch", "over"];

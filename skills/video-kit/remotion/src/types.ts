@@ -16,6 +16,10 @@ export type SceneSpec = {
   camera?: { push?: number; origin?: string; drift?: [number, number] };
   /** strokes drawn over the scene (pieces/draw.tsx) */
   draw?: import("./pieces/draw").DrawSpec[];
+  /** shared elements on the cuts into (`in`) and out of (`out`) this scene: { id, x, y, w, h, r, rotate, color } */
+  handoff?: { in?: Record<string, any>[]; out?: Record<string, any>[] };
+  /** hash of the custom scene's source, so its cached segment is redone when the file changes */
+  src?: string;
 };
 
 export type VideoProps = {

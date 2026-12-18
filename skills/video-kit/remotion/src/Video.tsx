@@ -10,7 +10,8 @@ import { CarryLayer } from "./pieces/carry";
 import { DrawLayer } from "./pieces/draw";
 import { TypeCtx } from "./pieces/type";
 import { Easing } from "remotion";
-import { resolveScene } from "./templates";
+import { isCustom, resolveScene } from "./templates";
+import { SceneGuard } from "./toolkit/guard";
 import type { SceneSpec, VideoProps } from "./types";
 
 const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string }> = ({ spec, next, template }) => {
@@ -33,6 +34,9 @@ const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string
     warnOnce(`scene "${spec.scene}" not found yet, drawn as "${fb}"`);
     Comp = resolveScene(template, fb) ?? resolveScene(template, "statement");
   }
+  // a custom scene that throws is replaced by the shot's stock fallback
+  const custom = isCustom(spec.scene);
+  const Fallback = custom ? resolveScene(template, spec.fallback && !isCustom(spec.fallback) ? spec.fallback : "statement") : undefined;
   const enter = overlapOf(spec.in) || (spec.in?.type === "match-cut" ? spec.in.dur ?? 0 : 0);
 
   let style: React.CSSProperties = {};
@@ -60,11 +64,15 @@ const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string
   const cam = camParts.length ? camParts.join(" ") : undefined;
 
   return (
-    <SceneCtx.Provider value={{ id: spec.id, from: spec.from, dur: spec.dur, enter }}>
+    <SceneCtx.Provider value={{ id: spec.id, from: spec.from, dur: spec.dur, enter, tail: next ? overlapOf(next.in) : 0, handoff: spec.handoff }}>
       <AbsoluteFill style={{ overflow: "hidden", ...style }}>
         <AbsoluteFill style={{ transform: cam, transformOrigin: origin }}>
           <TypeCtx.Provider value={spec.type ?? {}}>
-            {Comp ? <Comp brand={b} props={spec.props ?? {}} dur={spec.dur} enter={enter} spec={spec} /> : <Missing name={spec.scene} />}
+            {!Comp ? <Missing name={spec.scene} /> : custom && Fallback ? (
+              <SceneGuard name={spec.scene} fallback={<Fallback brand={b} props={spec.props ?? {}} dur={spec.dur} enter={enter} spec={spec} />}>
+                <Comp brand={b} props={spec.props ?? {}} dur={spec.dur} enter={enter} spec={spec} />
+              </SceneGuard>
+            ) : <Comp brand={b} props={spec.props ?? {}} dur={spec.dur} enter={enter} spec={spec} />}
             <DrawLayer items={spec.draw} />
           </TypeCtx.Provider>
         </AbsoluteFill>
