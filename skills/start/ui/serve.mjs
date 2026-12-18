@@ -1,0 +1,504 @@
+/**
+ * The studio page for one project: a persistent server (`serve`) and the `wait` command Claude runs in the background.
+ *
+ *   node studio.mjs serve --project Projects/<slug> [--port n] [--no-open] [--root dir] [--hours 12]
+ *   node studio.mjs wait  <brief|brand|script|feedback|final> --project Projects/<slug> [--timeout min] [--fresh]
+ *
+ * serve   One page with a step rail. Streams events.jsonl and the project files to the page over SSE.
+ *         Answers are written to Projects/<slug>/answers/<page>.json plus an `answered` event.
+ *         Writes Projects/<slug>/.studio.json { port, pid, url } so hooks and `wait` can find it.
+ *         A second `serve` for the same project prints the running page's URL and exits.
+ * wait    Blocks until answers/<page>.json is newer than the request, prints a markdown summary, exits 0.
+ *         The request is answers/<page>.request: made on the first wait, kept until answered, so a wait that
+ *         timed out (exit 2) can simply run again and still sees an answer sent in between.
+ *
+ * Endpoints: GET /api/project (snapshot), GET /api/stream (SSE: snap, history, ev), POST /api/answer/<page>,
+ * POST /api/notify (Claude Code Notification hook), GET /api/probe?p= (ffprobe), GET /api/thumbs?p=,
+ * POST /api/upload?name=, GET /file?p=, GET /asset?p= (brand files), GET /api/ping.
+ * Never requires npm packages. Listens on 127.0.0.1 only.
+ */
+import http from "node:http";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import crypto from "node:crypto";
+import { execFile, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const PAGES = ["brief", "brand", "script", "feedback", "final"];
+
+const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
+const mtime = (p) => { try { return fs.statSync(p).mtimeMs; } catch { return 0; } };
+const stamp = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "").replace("T", "-");
+const fmt = (t) => {
+  if (t == null || Number.isNaN(t)) return "";
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return `${m}:${s.toFixed(1).padStart(4, "0")}`;
+};
+
+/* ------------------------------------------------------------ ffmpeg / ffprobe */
+
+/** $FFPROBE_PATH, a sibling of $FFMPEG_PATH, the full Homebrew build, then PATH. null when none is found. */
+export function findBin(name) {
+  const env = process.env[`${name.toUpperCase()}_PATH`];
+  const cands = [];
+  if (env) cands.push(env);
+  if (process.env.FFMPEG_PATH) cands.push(path.join(path.dirname(process.env.FFMPEG_PATH), name));
+  cands.push(`/opt/homebrew/opt/ffmpeg-full/bin/${name}`, `/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`);
+  for (const d of (process.env.PATH || "").split(path.delimiter)) if (d) cands.push(path.join(d, name));
+  return cands.find((c) => { try { fs.accessSync(c, fs.constants.X_OK); return fs.statSync(c).isFile(); } catch { return false; } }) || null;
+}
+const run = (cmd, args) => new Promise((res) => execFile(cmd, args, { maxBuffer: 1 << 24 }, (e, out) => res(e ? null : out)));
+
+/* ------------------------------------------------------------ events */
+
+export function appendEvent(projectDir, ev) {
+  const line = JSON.stringify({ ts: new Date().toISOString(), ...ev });
+  fs.mkdirSync(projectDir, { recursive: true });
+  fs.appendFileSync(path.join(projectDir, "events.jsonl"), line + "\n");
+}
+
+function writeAtomic(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+}
+
+/* ------------------------------------------------------------ summaries (what `wait` prints) */
+
+const list = (v) => (Array.isArray(v) ? v.join(", ") : v);
+export function summarise(page, a, snap = {}) {
+  const L = [];
+  if (a.mode === "chat") {
+    return `# ${page}: the user chose chat\n\nThe user pressed "Use chat instead" on the ${page} page. Ask the ${page} questions in chat (buttons where possible) instead of the page.`;
+  }
+  if (page === "brief") {
+    L.push("# New video brief", "");
+    for (const [k, v] of Object.entries(a.brief || a)) if (!["page", "at", "mode"].includes(k) && v !== "" && v != null && (!Array.isArray(v) || v.length)) L.push(`- **${k}:** ${list(v)}`);
+    return L.join("\n");
+  }
+  if (page === "brand") {
+    L.push(`# Brand, direction and music: ${a.decision === "changes" ? "CHANGES REQUESTED" : "APPROVED"}`, "");
+    const dir = (snap.directions || []).find((d) => d.id === a.direction);
+    if (a.direction != null) L.push(`- **Direction:** ${dir ? `${dir.name} (${a.direction})` : a.direction}${dir?.recommended ? " (the recommended one)" : ""}`);
+    if (a.track) L.push(`- **Music:** ${a.track.title || a.track.id}${a.track.changed ? " (changed from the pick)" : " (kept the pick)"}`);
+    for (const e of a.edits || []) L.push(`- Change colour ${e.name}: ${e.from} -> ${e.to}`);
+    for (const c of a.removedColors || []) L.push(`- Remove colour ${c.name} ${c.hex}`);
+    for (const c of a.addedColors || []) L.push(`- Add colour ${c.name || "(no name)"} ${c.hex}`);
+    for (const u of a.uploads || []) L.push(`- Uploaded ${u.file}: add it to brand.json`);
+    if (a.colors) L.push("", `Final colours (apply to brand.json): ${a.colors.map((c) => `${c.name} ${c.hex}`).join(", ")}`);
+    if (a.general?.trim()) L.push("", `Note: ${a.general.trim()}`);
+    return L.join("\n");
+  }
+  if (page === "script") {
+    L.push(`# Script: ${a.decision === "changes" ? "CHANGES REQUESTED" : "APPROVED"}`, "");
+    for (const e of a.edits || []) L.push(`- Scene ${e.beat} ${e.field === "story" ? "story" : "on-screen words"}: "${e.from}" -> "${e.to}"`);
+    for (const [k, v] of Object.entries(a.notes || {})) if (v?.trim()) L.push(`- Note on scene ${k}: ${v.trim()}`);
+    if (a.general?.trim()) L.push("", `Note: ${a.general.trim()}`);
+    if (!(a.edits || []).length && !Object.values(a.notes || {}).some((v) => v?.trim()) && !a.general?.trim()) L.push("Approved as written.");
+    return L.join("\n");
+  }
+  if (page === "feedback") {
+    L.push(a.action === "final" ? `# Make the final video (${a.video || "latest preview"})` : `# Notes on ${a.video || "the preview"}`, "");
+    (a.comments || []).forEach((c, i) => L.push(`${c.n ?? i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`));
+    if (a.general?.trim()) L.push("", `General: ${a.general.trim()}`);
+    if (a.action === "final") L.push((a.comments || []).length ? "\nApply these small notes in the final render." : "No notes: render the final video at full quality.");
+    else if (!(a.comments || []).length) L.push("No comments.");
+    return L.join("\n");
+  }
+  if (page === "final") {
+    if (a.action === "format") return `# Make another format\n\n- **Ratios:** ${list(a.ratios)}\n\nLay each one out on its own (not a crop of the 16:9).`;
+    return `# Final: ${a.action || "done"}`;
+  }
+  return `# ${page}\n\n${JSON.stringify(a, null, 2)}`;
+}
+
+/* ------------------------------------------------------------ the project snapshot */
+
+function makeSnapshotter(projectDir, root) {
+  const last = new Map(); // file -> last good parsed value (writers may be mid-write)
+  const readJson = (rel) => {
+    const f = path.join(projectDir, rel);
+    if (!exists(f)) { last.delete(rel); return null; }
+    try { const v = JSON.parse(fs.readFileSync(f, "utf8")); last.set(rel, v); return v; } catch { return last.get(rel) ?? null; }
+  };
+  const readText = (rel) => { try { return fs.readFileSync(path.join(projectDir, rel), "utf8"); } catch { return null; } };
+  const outFiles = () => {
+    const d = path.join(projectDir, "out");
+    if (!exists(d)) return [];
+    return fs.readdirSync(d).filter((f) => /\.(mp4|mov|webm)$/i.test(f)).map((f) => {
+      const st = fs.statSync(path.join(d, f));
+      return { name: f, file: path.relative(root, path.join(d, f)), mtime: st.mtimeMs, size: st.size };
+    }).sort((a, b) => b.mtime - a.mtime);
+  };
+  const timings = () => {
+    const g = (() => { try { return JSON.parse(fs.readFileSync(path.join(os.homedir(), ".video-studio", "timings.json"), "utf8")); } catch { return null; } })();
+    return { global: g, project: readJson("timeline.json") };
+  };
+  const watched = ["brief.json", "brand.json", "directions.json", "script.json", "music/track.json", "music/alternatives.json", "music/candidates.json", "state.json", "credits.txt", "music/credits.txt", "timeline.json", "video.json"];
+  const signature = () => {
+    const parts = watched.map((f) => mtime(path.join(projectDir, f)));
+    const ans = path.join(projectDir, "answers");
+    if (exists(ans)) for (const f of fs.readdirSync(ans).sort()) parts.push(f, mtime(path.join(ans, f)));
+    const out = path.join(projectDir, "out");
+    if (exists(out)) for (const f of fs.readdirSync(out).sort()) parts.push(f, mtime(path.join(out, f)));
+    return parts.join("|");
+  };
+  const build = () => {
+    const track = readJson("music/track.json");
+    let alternatives = track?.alternatives || readJson("music/alternatives.json") || readJson("music/candidates.json") || [];
+    if (!Array.isArray(alternatives)) alternatives = alternatives.alternatives || alternatives.tracks || [];
+    alternatives = alternatives.filter((t) => t && (!track || t.id !== track.id)).slice(0, 3);
+    const answers = {};
+    for (const p of PAGES) {
+      const a = readJson(`answers/${p}.json`);
+      if (a) answers[p] = a;
+    }
+    const pending = PAGES.filter((p) => exists(path.join(projectDir, "answers", `${p}.request`)));
+    const brand = readJson("brand.json");
+    const out = outFiles();
+    const previews = out.filter((f) => /^preview/i.test(f.name));
+    const latest = previews.find((f) => f.name === "preview-latest.mp4") || previews[0] || null;
+    const finals = out.filter((f) => /^final/i.test(f.name));
+    let directions = readJson("directions.json");
+    if (directions && !Array.isArray(directions)) directions = directions.directions || [];
+    return {
+      slug: path.basename(projectDir),
+      project: path.relative(root, projectDir) || ".",
+      brief: readJson("brief.json"),
+      brand,
+      directions,
+      script: readJson("script.json"),
+      track,
+      alternatives,
+      state: readJson("state.json"),
+      video: readJson("video.json"),
+      credits: readText("credits.txt") || readText("music/credits.txt"),
+      answers,
+      pending,
+      previews,
+      preview: latest,
+      finals,
+      timings: timings(),
+      ffprobe: !!findBin("ffprobe"),
+    };
+  };
+  return { build, signature };
+}
+
+/* ------------------------------------------------------------ http helpers */
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf", ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8" };
+
+export function sendFile(req, res, file, { download = false } = {}) {
+  const stat = fs.statSync(file);
+  const type = TYPES[path.extname(file).toLowerCase()] || "application/octet-stream";
+  const head = { "Cache-Control": "no-store", "Content-Type": type, "Accept-Ranges": "bytes" };
+  if (download) head["Content-Disposition"] = `attachment; filename="${path.basename(file).replace(/"/g, "")}"`;
+  const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
+  if (range && stat.size) {
+    const start = range[1] ? Number(range[1]) : Math.max(0, stat.size - Number(range[2] || 0));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), stat.size - 1) : stat.size - 1;
+    res.writeHead(206, { ...head, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Content-Length": end - start + 1 });
+    fs.createReadStream(file, { start, end }).pipe(res);
+  } else {
+    res.writeHead(200, { ...head, "Content-Length": stat.size });
+    fs.createReadStream(file).pipe(res);
+  }
+}
+const json = (res, obj, code = 200) => { res.writeHead(code, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); };
+async function body(req, limit = 4 << 20) {
+  let raw = "";
+  for await (const c of req) { raw += c; if (raw.length > limit) throw new Error("too large"); }
+  return raw;
+}
+
+export const pageHtml = (mode, title) => `<!doctype html>
+<html lang="en" data-theme="${process.env.STUDIO_THEME || ""}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Brygada+1918:ital,wght@0,400..700;1,400..700&family=Familjen+Grotesk:ital,wght@0,400..700;1,400..700&display=swap">
+<link rel="stylesheet" href="/ui/studio.css">
+<script>try{var t=localStorage.getItem("studio-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body data-mode="${mode}">
+<div id="app"></div>
+<script type="module" src="/ui/${mode === "serve" ? "app" : mode}.js"></script>
+</body>
+</html>`;
+
+/* ------------------------------------------------------------ thumbnails for the feedback timeline */
+
+const thumbCache = new Map(); // key -> { dir, data }
+export async function thumbsFor(video) {
+  const key = crypto.createHash("sha1").update(`${video}:${mtime(video)}`).digest("hex").slice(0, 12);
+  if (thumbCache.has(key)) return thumbCache.get(key).data;
+  const probeBin = findBin("ffprobe"), ffmpeg = findBin("ffmpeg");
+  const probe = probeBin ? await run(probeBin, ["-v", "error", "-show_entries", "format=duration:stream=width,height", "-of", "json", video]) : null;
+  const info = probe ? JSON.parse(probe) : {};
+  const duration = Number(info.format?.duration) || 0;
+  const v = (info.streams || []).find((s) => s.width);
+  let thumbs = [];
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "studio-thumbs-"));
+  if (duration && ffmpeg) {
+    const count = Math.max(8, Math.min(40, Math.round(duration / 1.5)));
+    const ok = await run(ffmpeg, ["-v", "error", "-i", video, "-vf", `fps=${count}/${duration},scale=-2:120`, "-frames:v", String(count), "-q:v", "5", path.join(dir, "t%03d.jpg")]);
+    thumbs = ok === null ? [] : fs.readdirSync(dir).filter((f) => f.endsWith(".jpg")).sort().map((f) => `/thumbs/${key}/${f}`);
+  }
+  const data = { duration, width: v?.width, height: v?.height, thumbs };
+  thumbCache.set(key, { dir, data });
+  return data;
+}
+export function thumbFile(urlPath) {
+  const [, , key, f] = urlPath.split("/");
+  const c = thumbCache.get(key);
+  if (!c) return null;
+  const file = path.join(c.dir, path.basename(f || ""));
+  return exists(file) ? file : null;
+}
+export function cleanThumbs() { for (const { dir } of thumbCache.values()) fs.rmSync(dir, { recursive: true, force: true }); }
+
+export async function probe(file) {
+  const bin = findBin("ffprobe");
+  if (!bin) return { checked: false, reason: "ffprobe isn't installed, so the sound couldn't be checked." };
+  const out = await run(bin, ["-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", file]);
+  if (!out) return { checked: false, reason: "ffprobe couldn't read this file." };
+  const info = JSON.parse(out);
+  const s = info.streams || [];
+  const v = s.find((x) => x.codec_type === "video");
+  return { checked: true, audio: s.some((x) => x.codec_type === "audio"), video: !!v, width: v?.width, height: v?.height, duration: Number(info.format?.duration) || 0 };
+}
+
+/* ------------------------------------------------------------ serve */
+
+export async function serve({ root, project, port = 4321, noOpen = false, hours = 12 }) {
+  const PROJECT = path.resolve(root, project);
+  if (!exists(PROJECT)) fs.mkdirSync(PROJECT, { recursive: true });
+  const discovery = path.join(PROJECT, ".studio.json");
+
+  // One server per project: if one is already up, hand back its address.
+  const prev = (() => { try { return JSON.parse(fs.readFileSync(discovery, "utf8")); } catch { return null; } })();
+  if (prev?.url) {
+    const alive = await new Promise((res) => {
+      const r = http.get(`${prev.url}api/ping`, { timeout: 800 }, (x) => { x.resume(); res(x.statusCode === 200); });
+      r.on("error", () => res(false)); r.on("timeout", () => { r.destroy(); res(false); });
+    });
+    if (alive) { console.log(`Studio page (already running): ${prev.url}`); return; }
+  }
+
+  const snapper = makeSnapshotter(PROJECT, root);
+  let snap = snapper.build();
+  let sig = snapper.signature();
+  const clients = new Set();
+  const send = (res, event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const broadcast = (event, data) => { for (const c of clients) send(c, event, data); };
+
+  // events.jsonl: polled by size (fs.watch is unreliable on iCloud folders), partial lines held until complete.
+  const evFile = path.join(PROJECT, "events.jsonl");
+  const history = [];
+  let offset = 0, partial = "";
+  const readEvents = () => {
+    let size;
+    try { size = fs.statSync(evFile).size; } catch { return; }
+    if (size < offset) { offset = 0; partial = ""; history.length = 0; broadcast("history", []); }
+    if (size === offset) return;
+    const fd = fs.openSync(evFile, "r");
+    const buf = Buffer.alloc(size - offset);
+    fs.readSync(fd, buf, 0, buf.length, offset);
+    fs.closeSync(fd);
+    offset = size;
+    const text = partial + buf.toString("utf8");
+    const lines = text.split("\n");
+    partial = lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let ev;
+      try { ev = JSON.parse(line); } catch { continue; }
+      history.push(ev);
+      if (history.length > 2000) history.shift();
+      broadcast("ev", ev);
+    }
+  };
+  readEvents();
+  const poll = setInterval(() => {
+    readEvents();
+    const s = snapper.signature();
+    if (s !== sig) { sig = s; snap = snapper.build(); broadcast("snap", snap); }
+  }, 300);
+  const beat = setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 15000);
+
+  // Files the page may read: anything in the studio folder or the project, plus the exact music files track.json names.
+  const allowed = (f) => {
+    const inside = (p, base) => p === base || p.startsWith(base + path.sep);
+    const real = (() => { try { return fs.realpathSync(f); } catch { return f; } })();
+    if ([root, PROJECT].some((b) => inside(f, b) || inside(real, b))) return true;
+    const named = [snap.track, ...(snap.alternatives || [])].filter(Boolean).flatMap((t) => [t.file, t.preview, t.audio]).filter(Boolean).map((p) => path.resolve(PROJECT, p));
+    return named.includes(f);
+  };
+  // Brand files: relative to the project, its public/ folder, then brands/<slug>/ and Brand/.
+  const brandBases = () => {
+    const s = snap.brand?.slug;
+    return [PROJECT, path.join(PROJECT, "public"), snap.brand?.dir && path.resolve(root, snap.brand.dir), s && path.join(root, "brands", s), path.join(root, "Brand")].filter(Boolean);
+  };
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, "http://x");
+      const p = url.pathname;
+      if (p === "/") { res.writeHead(200, { "Cache-Control": "no-store", "Content-Type": TYPES[".html"] }); return res.end(pageHtml("serve", "Studio")); }
+      if (p === "/api/ping") return json(res, { ok: true, project: snap.project });
+      if (p === "/api/project") return json(res, snap);
+      if (p === "/api/stream") {
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+        res.write("retry: 1000\n\n");
+        send(res, "snap", snap);
+        send(res, "history", history);
+        clients.add(res);
+        req.on("close", () => clients.delete(res));
+        return;
+      }
+      if (p.startsWith("/ui/")) {
+        const f = path.join(HERE, path.basename(p));
+        if (exists(f) && !f.endsWith(".mjs")) return sendFile(req, res, f);
+      }
+      if (p.startsWith("/thumbs/")) { const f = thumbFile(p); if (f) return sendFile(req, res, f); }
+      if (p === "/file" || p === "/asset") {
+        const q = url.searchParams.get("p") || "";
+        let f = null;
+        if (p === "/asset" && !path.isAbsolute(q)) f = brandBases().map((b) => path.resolve(b, q)).find((c) => exists(c) && fs.statSync(c).isFile());
+        else f = path.resolve(root, q);
+        if (f && allowed(f) && exists(f) && fs.statSync(f).isFile()) return sendFile(req, res, f, { download: url.searchParams.has("download") });
+        res.writeHead(404); return res.end("not found");
+      }
+      if (p === "/api/probe") {
+        const f = path.resolve(root, url.searchParams.get("p") || "");
+        if (!allowed(f) || !exists(f)) return json(res, { checked: false, reason: "File not found." }, 404);
+        return json(res, await probe(f));
+      }
+      if (p === "/api/thumbs") {
+        const f = path.resolve(root, url.searchParams.get("p") || "");
+        if (!allowed(f) || !exists(f)) return json(res, { error: "not found" }, 404);
+        const fbDir = path.join(PROJECT, "feedback");
+        const hist = [];
+        if (exists(fbDir)) for (const n of fs.readdirSync(fbDir).filter((n) => n.endsWith(".json")).sort().reverse()) {
+          try { const r = JSON.parse(fs.readFileSync(path.join(fbDir, n), "utf8")); if (r?.comments?.length || r?.general) hist.push({ video: r.video || "", at: r.at || "", comments: r.comments || [], general: r.general || "" }); } catch {}
+        }
+        return json(res, { ...(await thumbsFor(f)), history: hist });
+      }
+      if (p === "/api/notify" && req.method === "POST") {
+        let b = {};
+        try { b = JSON.parse((await body(req)) || "{}"); } catch {}
+        const msg = b.message || b.msg || b.title || "Claude needs your answer in chat.";
+        appendEvent(PROJECT, { step: snap.state?.step || "", kind: "notification", who: "chat", msg, type: b.notification_type || b.type || undefined });
+        readEvents();
+        return json(res, { ok: true });
+      }
+      if (p === "/api/upload" && req.method === "POST") {
+        const OK = /\.(svg|png|jpe?g|webp|gif|pdf|ai|eps|woff2?|ttf|otf|mp4|mov|mp3|wav)$/i;
+        const name = path.basename(url.searchParams.get("name") || "").replace(/[^\w.\- ]+/g, "").trim();
+        if (!name || !OK.test(name)) { res.writeHead(400); return res.end("That file type isn't supported here."); }
+        const chunks = []; let size = 0;
+        for await (const c of req) { size += c.length; if (size > 80 * 1024 * 1024) { res.writeHead(413); return res.end("Files up to 80 MB."); } chunks.push(c); }
+        const dir = path.join(PROJECT, "public", "uploads");
+        await fsp.mkdir(dir, { recursive: true });
+        let file = path.join(dir, name);
+        for (let n = 2; exists(file); n++) file = path.join(dir, name.replace(/(\.[^.]+)$/, `-${n}$1`));
+        await fsp.writeFile(file, Buffer.concat(chunks));
+        return json(res, { ok: true, file: path.relative(PROJECT, file) });
+      }
+      const m = p.match(/^\/api\/answer\/([a-z]+)$/);
+      if (m && req.method === "POST") {
+        const page = m[1];
+        if (!PAGES.includes(page)) return json(res, { error: `unknown page ${page}` }, 400);
+        const a = { ...JSON.parse((await body(req)) || "{}"), page, at: new Date().toISOString() };
+        if (page === "brief" && a.mode !== "chat" && a.brief) {
+          a.brief.slug = path.basename(PROJECT);
+          writeAtomic(path.join(PROJECT, "brief.json"), JSON.stringify(a.brief, null, 2));
+        }
+        if (page === "feedback" && a.mode !== "chat") {
+          const base = `${path.basename(a.video || "preview").replace(/\.[^.]+$/, "")}-${stamp()}`;
+          writeAtomic(path.join(PROJECT, "feedback", `${base}.json`), JSON.stringify(a, null, 2));
+          writeAtomic(path.join(PROJECT, "feedback", `${base}.md`), summarise(page, a, snap) + "\n");
+        }
+        writeAtomic(path.join(PROJECT, "answers", `${page}.json`), JSON.stringify(a, null, 2));
+        const words = { brief: "You sent the brief", brand: "You approved the brand, direction and music", script: "You approved the script", feedback: a.action === "final" ? "You asked for the final video" : "You sent your notes", final: "You asked for another format" };
+        appendEvent(PROJECT, { step: page, kind: "answered", who: "user", msg: a.mode === "chat" ? "You chose to answer in chat" : (a.decision === "changes" ? "You sent changes" : words[page]) });
+        readEvents();
+        snap = snapper.build(); sig = snapper.signature(); broadcast("snap", snap);
+        return json(res, { ok: true });
+      }
+      res.writeHead(404); res.end("not found");
+    } catch (e) {
+      if (!res.headersSent) res.writeHead(500, { "Content-Type": "text/plain" });
+      res.end(String(e.message || e));
+    }
+  });
+
+  const cleanup = () => {
+    clearInterval(poll); clearInterval(beat);
+    try { const d = JSON.parse(fs.readFileSync(discovery, "utf8")); if (d.pid === process.pid) fs.rmSync(discovery); } catch {}
+    cleanThumbs();
+  };
+  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { cleanup(); process.exit(0); });
+  setTimeout(() => { cleanup(); process.exit(0); }, hours * 3600 * 1000).unref();
+
+  server.on("listening", () => {
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    writeAtomic(discovery, JSON.stringify({ port: server.address().port, pid: process.pid, url, started: new Date().toISOString() }, null, 2));
+    console.log(`Studio page: ${url}`);
+    if (!noOpen) {
+      const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
+      try { spawn(opener, [url], { stdio: "ignore", detached: true }).unref(); } catch {}
+    }
+  });
+  const listen = (port, tries = 20) => {
+    server.once("error", (e) => (e.code === "EADDRINUSE" && tries > 0 ? listen(port + 1, tries - 1) : (console.error(e.message), process.exit(1))));
+    server.listen(port, "127.0.0.1");
+  };
+  listen(port);
+}
+
+/* ------------------------------------------------------------ wait */
+
+export async function wait({ root, project, page, timeoutMin = 30, fresh = false }) {
+  if (!PAGES.includes(page)) { console.error(`wait: page must be one of ${PAGES.join(", ")}`); process.exit(1); }
+  const PROJECT = path.resolve(root, project);
+  const ans = path.join(PROJECT, "answers", `${page}.json`);
+  const req = path.join(PROJECT, "answers", `${page}.request`);
+  const seen = path.join(PROJECT, "answers", `${page}.seen`);
+  // An answer counts when it is newer than the last one a wait handed to Claude (answers/<page>.seen). So an answer
+  // sent before the wait started, or between a timed-out wait and its rerun, is still picked up. --fresh ignores
+  // whatever answer is already there.
+  if (fresh) writeAtomic(seen, new Date().toISOString() + "\n");
+  if (!exists(req)) {
+    writeAtomic(req, new Date().toISOString() + "\n");
+    appendEvent(PROJECT, { step: page, kind: "wait", who: "user", msg: { brief: "Waiting for your brief", brand: "Ready for you to check", script: "The script is ready for you", feedback: "The preview is ready for your notes", final: "Your video is ready" }[page] });
+  }
+  const asked = mtime(seen);
+  const disc = (() => { try { return JSON.parse(fs.readFileSync(path.join(PROJECT, ".studio.json"), "utf8")); } catch { return null; } })();
+  if (!disc) console.error(`No studio page is running for ${project}. Start it with: node studio.mjs serve --project ${project}`);
+  const deadline = Date.now() + timeoutMin * 60 * 1000;
+  while (Date.now() < deadline) {
+    const t = mtime(ans);
+    if (t && t > asked) {
+      let a = null;
+      for (let i = 0; i < 5 && !a; i++) { try { a = JSON.parse(fs.readFileSync(ans, "utf8")); } catch { await new Promise((r) => setTimeout(r, 100)); } }
+      if (!a) break;
+      try { fs.rmSync(req); } catch {}
+      writeAtomic(seen, new Date().toISOString() + "\n");
+      const snapDirs = (() => { try { const d = JSON.parse(fs.readFileSync(path.join(PROJECT, "directions.json"), "utf8")); return Array.isArray(d) ? d : d.directions; } catch { return []; } })();
+      process.stdout.write(summarise(page, a, { directions: snapDirs }) + `\n\nSaved: ${path.relative(root, ans)}\n`);
+      process.exit(0);
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  console.log(`No answer on the ${page} page yet (it is still open). Run the same wait again; an answer sent meanwhile is kept.`);
+  process.exit(2);
+}
