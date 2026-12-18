@@ -2,10 +2,10 @@
 // window kicks and settles, its content arrives in a stagger and scrolls, and it tips off the frame as shot 3 lands.
 import React from "react";
 import { AbsoluteFill } from "remotion";
-import { Reveal, mix, slowPush, useCarryIn, useGuards, useMo, useShot, useTokens, type SceneProps } from "@kit/toolkit";
+import { FitText, mix, slowPush, useCarryIn, useGuards, useMo, useShot, useTokens, type SceneProps } from "@kit/toolkit";
 import { Window } from "../parts";
 
-export default function WindowShot({ props }: SceneProps) {
+export default function WindowShot(_: SceneProps) {
   const s = useShot(), t = useTokens(), mo = useMo(), G = useGuards();
   const on = t.on(t.accent);
   // starts on the hand-off rect, springs a little lower and wider so the headline has room
@@ -16,7 +16,7 @@ export default function WindowShot({ props }: SceneProps) {
   const rows = 7, rowH = win.h * 0.105;
   return (
     <AbsoluteFill style={{ background: t.accent }}>
-      <Reveal text={props.text} kind="stamp" at={5} size={G.type(104, "headline")} color={on} align="center" style={{ position: "absolute", left: 0, width: s.w, top: G.safe.y }} />
+      <FitText field="headline" kind="stamp" at={5} within_ms={400} color={on} align="center" box={{ w: G.safe.w, h: s.h * 0.12, x: G.safe.x, y: G.safe.y }} />
       <div style={{ position: "absolute", inset: 0, transformOrigin: `${s.w * 0.5}px ${s.h * 0.2}px`, transform: `translateY(${s.h * 0.85 * fall}px) rotate(${7 * fall}deg) scale(${slowPush(s.frame, s.dur, 1, 1.045) * kick})` }}>
         <Window rect={win} frame={t.fg} dot={t.bg} screen={t.bg}>
           <div style={{ position: "absolute", inset: 0, transform: `translateY(${-rowH * 2.2 * scroll}px)` }}>

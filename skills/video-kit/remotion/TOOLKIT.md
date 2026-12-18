@@ -23,7 +23,9 @@ the scenes closest to yours before writing. Borrow the patterns, never the conte
 4. Imports: `react`, `remotion`, `@remotion/paths`, `@remotion/media-utils`, and the kit through `@kit/...`
    (`@kit/toolkit` for everything below; `@kit/pieces/...` for stock pieces such as `Device`, `Shape`, `Logo`). Nothing else
    is installed. Media comes from `P/public/` through `src("img/x.png")`.
-5. **If a scene breaks, the film still renders.** A file that does not compile is left out of the registry
+5. **No words in the file.** Text comes from the shot's `text` fields ("Text is data" below). `findLiteralText`
+   in `custom-scenes.mjs` lists any words typed into the JSX, and the compile check fails on them.
+6. **If a scene breaks, the film still renders.** A file that does not compile is left out of the registry
    (`shots-to-video` prints `warning: custom scene "<name>" does not compile: ...`) and a scene that throws while
    rendering is caught; either way the shot is drawn as its `fallback` stock scene (default `statement`, fed the
    shot's `text`). So every shot carries `fallback` and `text`.
@@ -35,7 +37,9 @@ import type { SceneProps } from "@kit/toolkit";
 export default function MyShot({ props, dur, enter, brand, spec }: SceneProps) { ... }
 ```
 
-- `props`: the shot's `props` plus its `text`, `media`, `title`, `subtitle`, `logo`. Times are converted to frames:
+- **Words never come from `props` or from the file.** They are the shot's `text` fields, read with `useText` and
+  drawn with `<FitText>` (see "Text is data" below).
+- `props`: the shot's `props` plus its `media`, `title`, `subtitle`, `logo`. Times are converted to frames:
   write `"flipAt_s": 1.6` in `shots.json`, read `props.flipAt` (48 at 30 fps). Seconds are from the shot's start.
 - `dur`: frames until the cut to the next shot. Frame 0 is the shot's first frame (`useCurrentFrame()` is local).
 - `enter`: frames of the entry transition (`in.ms`). During them the previous shot is still drawn **underneath**,
@@ -94,14 +98,51 @@ const pop = mo.spring(B.at(1), "snappy");                 // lands on the second
 const y = (1 - mo.ease(12 + mo.stagger(i), "base")) * mo.distance;
 ```
 
-### Text: `<Reveal>`
+### Text is data: `useText(field)` and `<FitText>`
+The user edits on-screen words from a list, without Claude, and only that shot re-renders. So **a scene never types
+words**: the compile check fails a scene with words in its JSX (text between tags, strings in `{ }`, or strings given
+to `text`, `lines`, `label`, `title`, `caption`, `prefix`, `suffix`…). Punctuation, numbers and single letters pass.
+
+Every word is a field of the shot in `shots.json`:
+```json
+"text": {
+  "headline": { "value": "Plan the day\naround what\nmatters", "role": "headline",
+                "max_chars": 32, "hard_max_chars": 48, "max_lines": 3, "box_px": [960, 480], "size_px": 128 },
+  "stat":     { "value": "248", "role": "number", "max_chars": 4, "hard_max_chars": 6, "max_lines": 1 }
+}
+```
+You set the limits from your layout: `max_chars` = the longest text that still renders exactly as designed,
+`hard_max_chars` = the most the box can take at the role's minimum size, `max_lines` = lines the layout has room for.
+`box_px` `[w, h]` and `size_px` (the designed font size at a 1080 frame) are optional: write them and `<FitText>`
+uses them, and the editor can warn about wide text before the user applies it. `role` is `headline`, `sub`, `label`,
+`ui`, `number`, `url` or `caption`.
+
+```tsx
+<FitText field="headline" kind="stamp" at={land + 1} stagger_ms={90} within_ms={600}
+  style={{ position: "absolute", left: G.safe.x, top: s.h * 0.29 }} />          // box and size from shots.json
+<FitText field="headline" box={{ w: G.safe.w, h: s.h * 0.24, x: G.safe.x, y: G.safe.y }} size={100} align="center" />
+const stat = useText("stat");                    // { has, value, words, role, max_chars, hard_max_chars, max_lines }
+<Ticker to={Number(stat.value) || 0} />          // anything that is not a plain line of type reads the value
+```
+- **`<FitText>`** draws the field at its designed size while the words fit, shrinks it (never below the role's
+  minimum: headline and number 6 % of the frame's short side, sub 3.7 %, caption 3.4 %, url 3 %, label 2.6 %, ui 2.2 %),
+  wraps to `max_lines` and never leaves its box. It measures with the brand font, so the same words always break the
+  same way. Line breaks in the value are kept. Props: `field` (or `text` for words that are not a field), `box`
+  `{ w, h?, x?, y? }`, `size`, `min`, `max_lines`, plus every `<Reveal>` prop for the entrance.
+- **Timing follows the words.** Never time a reveal from a fixed word count: use `within_ms` (every unit has started
+  within that time, however many there are) or `times={(i, count) => frame}`. A `times` list continues at its last
+  interval when the text grows.
+- A shot whose `text` is still a plain string reaches the scene as the field `text`. Stock scenes and fallbacks get
+  each field's value as a prop of the same name, and the headline as `props.text`.
+
+### Text reveals: `<Reveal>`
+`<FitText>` is a `<Reveal>` with the fit; use `<Reveal>` directly only with lines you computed yourself.
 `by` `"word" | "char" | "line"`; `kind` `"rise" | "mask" | "stamp" | "fade" | "blur"`; `at` or `times` (one frame per
-unit, for words on beats); `stagger_ms`; `out` (exit frame); `size` (a type-scale name or px at 1080, floored for
+unit, for words on beats: a list or `(i, count) => frame`); `stagger_ms`; `within_ms`; `out` (exit frame); `size` (a type-scale name or px at 1080, floored for
 video); `color`, `font`, `align`, `accent` (words drawn in the accent colour); `style` to place it.
 ```tsx
-<Reveal text={props.text} by="word" kind="stamp" times={words.map((_, i) => B.at(i))} size={132} align="center"
-  style={{ position: "absolute", left: 0, width: s.w, top: s.h * 0.36 }} />
-<Reveal text={t.name} by="char" kind="mask" stagger_ms={35} size="display" />
+<FitText field="headline" by="word" kind="stamp" times={(i) => B.at(i)} align="center" box={{ w: 1100, x: 410, y: 390 }} />
+<FitText field="name" by="char" kind="mask" stagger_ms={35} within_ms={400} size="display" />
 ```
 
 ### Hand-off: `useHandoff`, `useCarryOut`, `useCarryIn`, `<Shared>`
@@ -143,7 +184,7 @@ of the short side, body 40 px, small 26 px at 1080), `subject(size, share)` (nev
 ```tsx
 const G = useGuards();
 const hero = G.fit(16, 10, G.safe);                // the largest 16:10 box in the safe area
-<Reveal text={props.text} size={G.type(120, "headline")} style={{ position: "absolute", left: G.safe.x, top: G.safe.y }} />
+<FitText field="headline" size={120} box={{ ...hero, h: undefined }} />
 ```
 
 ### Secondary motion
@@ -156,8 +197,8 @@ slowPush(s.frame, s.dur, 1, 1.04)                                   // scale for
 <Ticker to={248} at={flipAt + 4} dur_ms={1300} />                   // a number counting up, digits fixed width
 ```
 
-Also exported: `mix`, `prog`, `clamp01`, `seeded` (stable random), `src` (a file in `P/public/`), `useText`
-(the user's text rules; `Reveal` applies them), and from `@kit/lib/motion` the lower-level `useMotion`, `useBeat`.
+Also exported: `mix`, `prog`, `clamp01`, `seeded` (stable random), `src` (a file in `P/public/`), `fitText` (the fit
+on its own: `{ px, lines, shrunk, fits }`), `ROLE_MIN`, and from `@kit/lib/motion` the lower-level `useMotion`, `useBeat`.
 
 ## The example set: `KIT/remotion/examples/launch/`
 

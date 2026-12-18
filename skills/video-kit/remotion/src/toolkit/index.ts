@@ -1,8 +1,9 @@
 // The scene toolkit: everything a hand-written scene needs. import { ... } from "@kit/toolkit". Guide: remotion/TOOLKIT.md.
 export { useShot, useTokens, useMo } from "./core";
 export type { SpringPreset } from "./core";
-export { Reveal } from "./text";
-export type { RevealProps } from "./text";
+export { Reveal, FitText, useText } from "./text";
+export type { RevealProps, FitTextProps, TextField } from "./text";
+export { fitText, roleMin, ROLE_MIN } from "./fit";
 export { useHandoff, useCarryOut, useCarryIn, Shared, rect, rectMix, rectStyle, useFrameRect } from "./handoff";
 export type { Rect, HandoffEl } from "./handoff";
 export { useTransition, Push, Pinned, MaskIn, GrowFrom, Sheet, Camera, Through } from "./transitions";
@@ -12,5 +13,4 @@ export { SceneGuard } from "./guard";
 // basics from the kit, so a scene needs one import
 export { clamp01, mix, prog, seeded } from "../lib/motion";
 export { src } from "../lib/assets";
-export { useText } from "../lib/text";
 export type { SceneProps, SceneComponent } from "../types";

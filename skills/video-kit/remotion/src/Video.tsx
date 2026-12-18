@@ -64,7 +64,7 @@ const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string
   const cam = camParts.length ? camParts.join(" ") : undefined;
 
   return (
-    <SceneCtx.Provider value={{ id: spec.id, from: spec.from, dur: spec.dur, enter, tail: next ? overlapOf(next.in) : 0, handoff: spec.handoff }}>
+    <SceneCtx.Provider value={{ id: spec.id, from: spec.from, dur: spec.dur, enter, tail: next ? overlapOf(next.in) : 0, handoff: spec.handoff, text: spec.text ?? (typeof spec.props?.text === "string" ? { text: { value: spec.props.text, role: "headline" } } : undefined) }}>
       <AbsoluteFill style={{ overflow: "hidden", ...style }}>
         <AbsoluteFill style={{ transform: cam, transformOrigin: origin }}>
           <TypeCtx.Provider value={spec.type ?? {}}>

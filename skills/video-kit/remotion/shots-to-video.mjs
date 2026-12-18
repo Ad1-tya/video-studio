@@ -14,6 +14,8 @@
 // Custom scenes: every P/custom/scenes/<scene>.tsx is checked and registered here (custom-scenes.mjs, TOOLKIT.md); a file
 // that does not compile is left out with a warning and its shot is drawn as its `fallback`. Run this again after any
 // scene file changes. `handoff` on a shot = the element it shares with the shot before it; `in.move` names the cut.
+// Text: a shot's `text` is a string (old form, -> props.text) or fields { <field>: { value, role, max_chars,
+// hard_max_chars, max_lines, box_px?, size_px? } } -> scene.text for the toolkit, and each value into props.
 // Unknown shot fields are copied into props with a warning. Unknown scenes warn (the engine draws them as a statement).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -116,6 +118,21 @@ let customSrc = '';
 for (const f of ['custom/index.tsx', 'custom/index.ts']) if (exists(f)) customSrc += fs.readFileSync(path.join(dir, f), 'utf8');
 // in.move: the designed transition between two hand-written scenes, and the engine type it runs on when none is given
 const IN_MOVES = { 'object-carry': 'object', 'match-cut': 'match-cut', 'push-shared': 'over', 'colour-wipe': 'over', 'color-wipe': 'over', 'mask-reveal': 'over', 'camera-through': 'over' };
+// a shot's text fields, or null when `text` is a plain string (the old form) or missing
+const TEXT_KEYS = ['value', 'role', 'max_chars', 'hard_max_chars', 'max_lines', 'box_px', 'size_px'];
+const textFields = (s) => {
+  if (!s.text || typeof s.text !== 'object' || Array.isArray(s.text)) return null;
+  const out = {};
+  for (const [name, f] of Object.entries(s.text)) {
+    const e = typeof f === 'string' ? { value: f } : f;
+    if (!e || typeof e !== 'object' || e.value == null) { warn(`shot ${s.id}: text field "${name}" has no value; skipped`); continue; }
+    out[name] = { role: 'headline' };
+    for (const k of TEXT_KEYS) if (e[k] != null) out[name][k] = k === 'value' ? String(e[k]) : e[k];
+    const v = out[name].value;
+    if (out[name].hard_max_chars != null && v.length > out[name].hard_max_chars) warn(`shot ${s.id}: text "${name}" is ${v.length} characters, over its hard_max_chars ${out[name].hard_max_chars}`);
+  }
+  return out;
+};
 const handoffList = (s) => (s.handoff == null ? [] : Array.isArray(s.handoff) ? s.handoff : [s.handoff]).map((e, k) => {
   const { rect, ...rest } = e ?? {};
   const r = rect === 'full' ? [0, 0, W, H] : rect;
@@ -178,13 +195,23 @@ const scenes = list.map((s, i) => {
   const to = next ? Math.round(next.start_s * fps) : total;
   if (!KIT_SCENES.has(s.scene) && !custom.scenes[s.scene] && !customSrc.includes(s.scene)) warn(`shot ${s.id}: scene "${s.scene}" is not in the kit or P/custom yet (drawn as ${s.fallback ?? 'a statement'} until it lands)`);
   const props = conv(s.props ?? {});
-  for (const k of ['text', 'media', 'title', 'subtitle', 'logo']) if (s[k] != null && props[k] == null) props[k] = s[k];
+  // text as data: text: { <field>: { value, role, max_chars, hard_max_chars, max_lines } } goes to the scene whole
+  // (toolkit useText / FitText) and each value into props, so stock scenes and fallbacks draw the same words
+  const fields = textFields(s);
+  if (fields) {
+    const names = Object.keys(fields);
+    const main = fields.text ? 'text' : fields.headline ? 'headline' : names.find((k) => fields[k].role === 'headline') ?? names[0];
+    if (main && props.text == null) props.text = fields[main].value;
+    for (const k of names) if (props[k] == null) props[k] = fields[k].value;
+  }
+  for (const k of ['text', 'media', 'title', 'subtitle', 'logo']) if (s[k] != null && props[k] == null && !(k === 'text' && fields)) props[k] = s[k];
   for (const k of Object.keys(s)) {
     if (KNOWN.has(k)) continue;
     warn(`shot ${s.id}: unknown field "${k}" copied into props`);
     Object.assign(props, conv({ [k]: s[k] }));
   }
   const sc = { id: s.id, scene: s.scene, ...(s.fallback ? { fallback: s.fallback } : {}), from, dur: to - from, props };
+  if (fields && Object.keys(fields).length) sc.text = fields;
   if (custom.scenes[s.scene]?.ok && !custom.handWritten) sc.src = custom.scenes[s.scene].hash;
   const hin = handoffList(s), hout = next ? handoffList(next) : [];
   if (i === 0 && hin.length) warn(`shot ${s.id}: handoff on the first shot has no shot before it`);

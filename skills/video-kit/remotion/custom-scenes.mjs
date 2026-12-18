@@ -84,3 +84,61 @@ export function syncCustom(dir) {
   out.generated = true;
   return out;
 }
+
+// ---------- literal text: scenes never type words (they come from shots.json `text` through useText / FitText) ----------
+const TEXT_PROPS = new Set(['text', 'lines', 'label', 'title', 'subtitle', 'caption', 'placeholder', 'children', 'prefix', 'suffix', 'words', 'alt']);
+const hasWord = (s) => /\p{L}{2,}/u.test(String(s));
+let tsMod;
+function loadTs() {
+  if (tsMod !== undefined) return tsMod;
+  const home = process.env.VIDEO_STUDIO_HOME || path.join(os.homedir(), '.video-studio');
+  try { tsMod = createRequire(path.join(home, 'engine', 'remotion', 'package.json'))('typescript'); } catch { tsMod = null; }
+  return tsMod;
+}
+/**
+ * Words typed into a scene's JSX. findLiteralText(source, { parser?: 'ts' | 'regex' }) ->
+ *   { parser: 'ts' | 'regex', literals: [{ line, text, where }] }
+ * `where` is 'jsx' (text between tags), 'expr' (a string in { } as a child, also inside ?: && || ??), or 'prop:<name>'
+ * (a string given to text, lines, label, title, subtitle, caption, placeholder, children, prefix, suffix, words, alt).
+ * Not flagged: anything without two letters in a row (punctuation, numbers, "%", "A"), every other prop (aria-*,
+ * data-*, className, style values, keys, ids), strings outside JSX (console, colours, role and field names).
+ * Uses the TypeScript parser from the engine; without it, a narrower regex scan ('regex').
+ */
+export function findLiteralText(source, opts = {}) {
+  const ts = opts.parser === 'regex' ? null : loadTs();
+  const literals = [];
+  if (!ts) {
+    const src = source.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:"'`])\/\/.*$/gm, (m, a) => a + ' '.repeat(m.length - a.length));
+    const lineOf = (i) => src.slice(0, i).split('\n').length;
+    const add = (i, text, where) => { if (hasWord(text)) literals.push({ line: lineOf(i), text: text.trim().replace(/\s+/g, ' '), where }); };
+    for (const m of src.matchAll(/>([^<>{}]*)<\//g)) add(m.index + 1 + (m[1].length - m[1].trimStart().length), m[1], 'jsx');
+    for (const m of src.matchAll(/>\s*\{\s*(["'`])((?:(?!\1)[^\\\n$]|\\.)*)\1\s*\}/g)) add(m.index + m[0].indexOf(m[1]), m[2], 'expr');
+    for (const m of src.matchAll(/[\s{]([A-Za-z]+)=\{?\s*(["'`])((?:(?!\2)[^\\\n$]|\\.)*)\2/g)) if (TEXT_PROPS.has(m[1])) add(m.index + m[0].indexOf(m[2]), m[3], `prop:${m[1]}`);
+    literals.sort((a, b) => a.line - b.line);
+    return { parser: 'regex', literals };
+  }
+  const sf = ts.createSourceFile('scene.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const K = ts.SyntaxKind;
+  const add = (node, text, where) => { if (hasWord(text)) literals.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, text: String(text).trim().replace(/\s+/g, ' '), where }); };
+  // every string a value expression can turn into: literals, template text, both arms of ?: and of && || ??, array items
+  const strings = (e, where) => {
+    if (!e) return;
+    if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) add(e, e.text, where);
+    else if (ts.isTemplateExpression(e)) { add(e, [e.head.text, ...e.templateSpans.map((s) => s.literal.text)].join(' '), where); }
+    else if (ts.isParenthesizedExpression(e) || ts.isAsExpression?.(e) || ts.isNonNullExpression?.(e)) strings(e.expression, where);
+    else if (ts.isConditionalExpression(e)) { strings(e.whenTrue, where); strings(e.whenFalse, where); }
+    else if (ts.isBinaryExpression(e) && [K.AmpersandAmpersandToken, K.BarBarToken, K.QuestionQuestionToken, K.PlusToken].includes(e.operatorToken.kind)) { strings(e.left, where); strings(e.right, where); }
+    else if (ts.isArrayLiteralExpression(e)) e.elements.forEach((x) => strings(x, where));
+  };
+  const visit = (n) => {
+    if (ts.isJsxText(n)) add(n, n.text, 'jsx');
+    else if (ts.isJsxExpression(n) && n.expression && (ts.isJsxElement(n.parent) || ts.isJsxFragment(n.parent))) strings(n.expression, 'expr');
+    else if (ts.isJsxAttribute(n) && n.initializer) {
+      const name = n.name.getText(sf);
+      if (TEXT_PROPS.has(name)) strings(ts.isJsxExpression(n.initializer) ? n.initializer.expression : n.initializer, `prop:${name}`);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return { parser: 'ts', literals };
+}

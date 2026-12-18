@@ -275,6 +275,9 @@ when its scene file is missing, does not compile or throws; a custom scene may a
 - **How to write and register one:** `remotion/TOOLKIT.md` (file location, the props a scene gets, `in.move` and
   `handoff` for the cut, and the toolkit: brand tokens, spring and easing presets, text reveals, hand-off helpers,
   transition wrappers, beat timing, layout guards, secondary motion). Import it as `@kit/toolkit`.
+- **Text is data.** A shot's words are `text` fields in `shots.json` (`{ value, role, max_chars, hard_max_chars,
+  max_lines }`), read with `useText(field)` and drawn with `<FitText>`, so the user can edit them without the scene
+  changing. A shot's fallback stock scene gets the same values as props (`text` = the headline).
 - **The quality bar:** `remotion/examples/launch/`, five scenes with designed cuts between them.
 - **Registration is automatic.** `shots-to-video.mjs` writes `P/custom/index.ts` from `custom/scenes/`, leaves out any
   file that does not compile (with a warning) and stamps each shot with a hash of its scene file, so a changed scene

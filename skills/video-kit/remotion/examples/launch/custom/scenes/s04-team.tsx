@@ -3,7 +3,7 @@
 // shot ends by diving into one person (camera move through) whose disc is the hand-off to shot 5.
 import React from "react";
 import { AbsoluteFill } from "remotion";
-import { MaskIn, Reveal, Through, mix, slowPush, useBeats, useGuards, useHandoff, useMo, useShot, useTokens, type SceneProps } from "@kit/toolkit";
+import { FitText, MaskIn, Through, mix, slowPush, useBeats, useGuards, useHandoff, useMo, useShot, useTokens, type SceneProps } from "@kit/toolkit";
 
 export default function Team({ props }: SceneProps) {
   const s = useShot(), t = useTokens(), mo = useMo(), B = useBeats(), G = useGuards();
@@ -20,7 +20,7 @@ export default function Team({ props }: SceneProps) {
     <MaskIn from={h.in} shape="rect">
       <Through role="out" at={dive} depth={9}>
         <AbsoluteFill style={{ background: t.fg }}>
-          <Reveal text={props.text} kind="stamp" at={openAt + 2} stagger_ms={70} size={G.type(100, "headline")} color={t.on(t.fg)} align="center" style={{ position: "absolute", left: 0, width: s.w, top: G.safe.y }} />
+          <FitText field="headline" kind="stamp" at={openAt + 2} stagger_ms={70} within_ms={500} color={t.on(t.fg)} align="center" box={{ w: G.safe.w, h: s.h * 0.24, x: G.safe.x, y: G.safe.y }} />
           {people.map((p, i) => {
             const col = t.palette[i % t.palette.length];
             const pop = mo.spring(B.at(0) + 6 + i * (B.period / 2), "bouncy");

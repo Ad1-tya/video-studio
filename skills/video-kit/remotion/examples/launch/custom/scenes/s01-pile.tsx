@@ -3,13 +3,12 @@
 // a rock that dies away, and a hand-off: the survivor ends exactly on the rect the next shot starts from.
 import React from "react";
 import { AbsoluteFill } from "remotion";
-import { Reveal, mix, rock, seeded, slowPush, useBeats, useCarryOut, useGuards, useMo, useShot, useTokens, type SceneProps } from "@kit/toolkit";
+import { FitText, mix, rock, seeded, slowPush, useBeats, useCarryOut, useGuards, useMo, useShot, useTokens, type SceneProps } from "@kit/toolkit";
 import { Tile, Window } from "../parts";
 
-export default function Pile({ props }: SceneProps) {
+export default function Pile(_: SceneProps) {
   const s = useShot(), t = useTokens(), mo = useMo(), B = useBeats(), G = useGuards();
   const half = B.period / 2;
-  const words = String(props.text ?? "").split(/\s+/).filter(Boolean);
   // the pile: seeded once, kept out of the middle band where the headline sits
   const r = seeded(11);
   const pile = Array.from({ length: 16 }, (_, i) => {
@@ -31,7 +30,8 @@ export default function Pile({ props }: SceneProps) {
       {!cleared && (
         <AbsoluteFill style={{ transform: `scale(${slowPush(s.frame, sweep[1], 1, 1.03)})` }}>
           <AbsoluteFill style={{ clipPath: `inset(0 ${Math.max(0, s.w - (lead - 80))}px 0 0)` }}>
-            <Reveal text={props.text} kind="stamp" times={words.map((_, i) => B.at(0) + 4 + i * half)} size={G.type(132, "headline")} align="center" style={{ position: "absolute", left: 0, width: s.w, top: s.h * 0.36 }} />
+            {/* words land on half beats; with more words the step tightens so the line is always down before the sweep */}
+            <FitText field="headline" kind="stamp" times={(i, n) => B.at(0) + 4 + i * Math.min(half, (sweep[0] - 24) / n)} align="center" box={{ w: s.w * 0.57, h: s.h * 0.3, x: s.w * 0.215, y: s.h * 0.36 }} />
           </AbsoluteFill>
           {pile.map((p, i) => {
             if (s.frame < p.at - 4) return null;
@@ -45,7 +45,7 @@ export default function Pile({ props }: SceneProps) {
           })}
         </AbsoluteFill>
       )}
-      <Reveal text={props.text2} kind="stamp" at={sweep[1] - 6} stagger_ms={130} out={s.dur - 10} size={G.type(140, "headline")} style={{ position: "absolute", left: G.safe.x, top: s.h * 0.34 }} />
+      <FitText field="second" kind="stamp" at={sweep[1] - 6} stagger_ms={130} within_ms={520} out={s.dur - 10} style={{ position: "absolute", left: G.safe.x, top: s.h * 0.34 }} />
       <Window
         rect={{ ...win, rotate: mix(rest.rotate, 0, win.p) + knock * (1 - win.p) + B.bob(1.4) * (1 - win.p) - 8 * (1 - land) }}
         frame={t.fg} dot={t.bg} screen={t.bg}

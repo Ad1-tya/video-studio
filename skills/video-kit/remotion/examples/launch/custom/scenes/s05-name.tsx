@@ -3,10 +3,10 @@
 // bottom and another keeps drifting, so the hold is never a still.
 import React from "react";
 import { AbsoluteFill, Img } from "remotion";
-import { Camera, Drift, MaskIn, Reveal, mix, useBeats, useGuards, useHandoff, useMo, useShot, useTokens, type SceneProps } from "@kit/toolkit";
+import { Camera, Drift, FitText, MaskIn, mix, useBeats, useGuards, useHandoff, useMo, useShot, useText, useTokens, type SceneProps } from "@kit/toolkit";
 import { Tile } from "../parts";
 
-export default function Name({ props }: SceneProps) {
+export default function Name(_: SceneProps) {
   const s = useShot(), t = useTokens(), mo = useMo(), B = useBeats(), G = useGuards();
   const h = useHandoff().in;
   const at: [number, number] = h ? [h.x + h.w / 2, h.y + h.h / 2] : [s.w / 2, s.h / 2];
@@ -17,7 +17,7 @@ export default function Name({ props }: SceneProps) {
   const rise = mo.ease(hit, 700), dropIn = mo.span(hit, hit + 10, "drop");
   const swaps = [0, 1, 2, 3].map((i) => B.at(i) + 2).filter((f) => f < hit);
   const logo = t.logo(end);
-  const url = props.url ?? (t.brand.raw.url as string | undefined);
+  const url = useText("url");
   return (
     <MaskIn from={h} shape="circle">
       <AbsoluteFill style={{ background: bg }}>
@@ -36,10 +36,10 @@ export default function Name({ props }: SceneProps) {
             {logo ? (
               <Img src={logo} style={{ height: G.subject(s.h * 0.2, 0.18), opacity: mo.ease(2, "base") }} />
             ) : (
-              <Reveal text={props.text ?? t.name} by="char" kind="mask" at={2} stagger_ms={35} size="display" color={ink} align="center" />
+              <FitText field="name" by="char" kind="mask" at={2} stagger_ms={35} within_ms={400} color={ink} align="center" />
             )}
           </div>
-          {end && url ? <Reveal text={url} kind="stamp" at={hit + 6} size={G.type(64, "body")} color={ink} align="center" style={{ position: "absolute", left: 0, width: s.w, top: s.h * 0.55 }} /> : null}
+          {end && url.has ? <FitText field="url" kind="stamp" at={hit + 6} color={ink} align="center" box={{ w: 1500, x: (s.w - 1500) / 2, y: s.h * 0.55 }} /> : null}
         </Camera>
         {end && (
           <>

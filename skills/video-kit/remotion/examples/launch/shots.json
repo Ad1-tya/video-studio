@@ -4,22 +4,116 @@
   "template": "launch",
   "length_s": 17,
   "shots": [
-    { "id": 1, "scene": "s01-pile", "fallback": "statement", "start_s": 0, "end_s": 5, "hero": true, "type": { "reveal": "stamp" },
-      "text": "Software got\neasy to make", "props": { "text2": "Now make it\nworth using" } },
-    { "id": 2, "scene": "s02-window", "fallback": "statement", "start_s": 5, "end_s": 7, "type": { "reveal": "word-stagger" },
-      "text": "Research that reads the room",
-      "in": { "move": "object-carry" },
-      "handoff": { "id": "window", "rect": [110, 250, 1700, 1100], "r": 36 } },
-    { "id": 3, "scene": "s03-sheet", "fallback": "statement", "start_s": 7, "end_s": 11, "signature": true, "type": { "reveal": "stamp" },
-      "text": "Plan the day\naround what\nmatters", "props": { "text2": "Money, in\nplain numbers", "number": 248, "flipAt_s": 1.6 },
-      "in": { "move": "colour-wipe", "ms": 400 },
-      "handoff": { "id": "sheet", "rect": "full", "color": "Clay" } },
-    { "id": 4, "scene": "s04-team", "fallback": "statement", "start_s": 11, "end_s": 13.5, "type": { "reveal": "line-stagger" },
-      "text": "You always talk to\nthe people doing the work", "props": { "people": ["A", "M", "R", "K"] },
-      "in": { "move": "mask-reveal", "ms": 600 },
-      "handoff": { "id": "card", "rect": [1200, 130, 440, 860], "r": 48 } },
-    { "id": 5, "scene": "s05-name", "fallback": "end-card", "start_s": 13.5, "end_s": 17, "type": { "reveal": "mask-up" },
-      "in": { "move": "camera-through", "ms": 500 },
-      "handoff": { "id": "dive", "rect": [600, 670, 240, 240] } }
+    {
+      "id": 1,
+      "scene": "s01-pile",
+      "fallback": "statement",
+      "start_s": 0,
+      "end_s": 5,
+      "hero": true,
+      "type": {
+        "reveal": "stamp"
+      },
+      "text": {
+        "headline": { "value": "Software got\neasy to make", "role": "headline", "max_chars": 26, "hard_max_chars": 40, "max_lines": 2, "box_px": [1100, 320], "size_px": 132 },
+        "second": { "value": "Now make it\nworth using", "role": "headline", "max_chars": 24, "hard_max_chars": 36, "max_lines": 2, "box_px": [1000, 340], "size_px": 140 }
+      }
+    },
+    {
+      "id": 2,
+      "scene": "s02-window",
+      "fallback": "statement",
+      "start_s": 5,
+      "end_s": 7,
+      "type": {
+        "reveal": "word-stagger"
+      },
+      "text": {
+        "headline": { "value": "Research that reads the room", "role": "headline", "max_chars": 30, "hard_max_chars": 44, "max_lines": 1, "box_px": [1680, 130], "size_px": 104 }
+      },
+      "in": {
+        "move": "object-carry"
+      },
+      "handoff": {
+        "id": "window",
+        "rect": [110, 250, 1700, 1100],
+        "r": 36
+      }
+    },
+    {
+      "id": 3,
+      "scene": "s03-sheet",
+      "fallback": "statement",
+      "start_s": 7,
+      "end_s": 11,
+      "signature": true,
+      "type": {
+        "reveal": "stamp"
+      },
+      "text": {
+        "headline": { "value": "Plan the day\naround what\nmatters", "role": "headline", "max_chars": 32, "hard_max_chars": 48, "max_lines": 3, "box_px": [960, 480], "size_px": 128 },
+        "second": { "value": "Money, in\nplain numbers", "role": "headline", "max_chars": 24, "hard_max_chars": 38, "max_lines": 2, "box_px": [960, 330], "size_px": 128 },
+        "stat": { "value": "248", "role": "number", "max_chars": 4, "hard_max_chars": 6, "max_lines": 1 }
+      },
+      "props": {
+        "flipAt_s": 1.6
+      },
+      "in": {
+        "move": "colour-wipe",
+        "ms": 400
+      },
+      "handoff": {
+        "id": "sheet",
+        "rect": "full",
+        "color": "Clay"
+      }
+    },
+    {
+      "id": 4,
+      "scene": "s04-team",
+      "fallback": "statement",
+      "start_s": 11,
+      "end_s": 13.5,
+      "type": {
+        "reveal": "line-stagger"
+      },
+      "text": {
+        "headline": { "value": "You always talk to\nthe people doing the work", "role": "headline", "max_chars": 46, "hard_max_chars": 64, "max_lines": 2, "box_px": [1680, 250], "size_px": 100 }
+      },
+      "props": {
+        "people": ["A", "M", "R", "K"]
+      },
+      "in": {
+        "move": "mask-reveal",
+        "ms": 600
+      },
+      "handoff": {
+        "id": "card",
+        "rect": [1200, 130, 440, 860],
+        "r": 48
+      }
+    },
+    {
+      "id": 5,
+      "scene": "s05-name",
+      "fallback": "end-card",
+      "start_s": 13.5,
+      "end_s": 17,
+      "type": {
+        "reveal": "mask-up"
+      },
+      "in": {
+        "move": "camera-through",
+        "ms": 500
+      },
+      "handoff": {
+        "id": "dive",
+        "rect": [600, 670, 240, 240]
+      },
+      "text": {
+        "name": { "value": "Northwind", "role": "headline", "max_chars": 12, "hard_max_chars": 18, "max_lines": 1, "box_px": [1500, 190], "size_px": 150 },
+        "url": { "value": "northwind.example", "role": "url", "max_chars": 24, "hard_max_chars": 36, "max_lines": 1, "box_px": [1500, 80], "size_px": 64 }
+      }
+    }
   ]
 }
