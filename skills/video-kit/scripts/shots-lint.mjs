@@ -1,16 +1,23 @@
 #!/usr/bin/env node
 // shots-lint.mjs <project | shots.json> [--out file] : a deterministic creativity check of the shot list, run before building.
 // Fails a slideshow: one reveal or one camera move everywhere, near-uniform shot lengths, too few carries in a launch,
-// no signature move, the same layout three times in a row, an end card that just sits there.
+// no signature move, the same layout three times in a row, an end card that just sits there, a shot that is a stock piece
+// instead of a scene written for this film, a cut without a named transition and its shared hand-off element.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, readJson, writeJson, cli } from './lib/json.mjs';
 import { isMain, studioHome } from './lib/paths.mjs';
 
+/** The designed transitions a cut can be named as (in.move; keep in step with IN_MOVES in remotion/shots-to-video.mjs). */
+export const TRANSITIONS = ['object-carry', 'match-cut', 'push-shared', 'colour-wipe', 'mask-reveal', 'camera-through'];
 const HELP = `usage: shots-lint.mjs <project | shots.json> [--out shots-lint.json] [--brand slug] [--history file]
   prints "ok shots-lint: ..." or "error: shots-lint: N problems: ..." (exit 1); details in <project>/shots-lint.json
-  rules (also: carries without a kind, more than 2 custom scenes, hero/device under 45% of the frame, headline type under 6%
+  rules (also: carries without a kind, hero/device under 45% of the frame, headline type under 6%
   and statement text under 8% of the frame height):
+  every shot is a custom scene: "scene" is its own id (not a stock piece) and "fallback" names the stock piece drawn only if it fails to compile;
+  every cut is designed: from the second shot on, "in.move" names it (${TRANSITIONS.join(', ')}) and the shot's
+  "handoff": { id, rect: [x, y, w, h] | "full" } is the element it shares with the shot before, where it sits on the cut
+  (frame px, top-left corner); a plain cut has no in.move and needs in.props.why (the treatment asks for it);
   >50% of shots without motion (camera, carry or choreographed move) or sharing one camera move; one reveal everywhere only as a note; shot lengths near-uniform (stddev < 25% of mean);
   a launch of 15 s or more with fewer than 2 carries or object-led transitions; no shot with "signature": true;
   the same layout more than twice in a row; the end card holding more than 2.5 s after its last element lands;
@@ -40,10 +47,42 @@ const carryOk = (e) => {
   if (Array.isArray(e)) return e.some(carryOk);
   return !!(e.kind || carryKinds.get(e.id));
 };
-const isCarry = (s) => carryOk(s.carry) || carryOk(s.in?.carry) || CARRY_TYPES.includes(s.in?.type);
+const handoffs = (s) => (s.handoff == null ? [] : Array.isArray(s.handoff) ? s.handoff : [s.handoff]);
+const hasHandoff = (s) => handoffs(s).some((h) => h && typeof h === 'object' && h.id);
+const isCarry = (s) => carryOk(s.carry) || carryOk(s.in?.carry) || CARRY_TYPES.includes(s.in?.type) || hasHandoff(s);
 const badCarry = (s) => s.carry != null && !carryOk(s.carry);
 const layoutOf = (s) => s.layout ?? [s.scene, s.props?.textPos ?? s.props?.layout ?? '', s.props?.device ?? ''].join(':');
-const isEnd = (s) => /end|logo/.test(String(s.scene));
+const isEnd = (s) => /end|logo/.test(String(s.scene)) || /end|logo/.test(String(s.fallback ?? ''));
+// stock scenes are shared vocabulary; a custom scene has its own id and names one of these (or a template scene) as its fallback
+const STOCK = new Set(['pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'end-card-build', 'quote', 'step', 'ui-screens', ...CARRY_MOVES]);
+/** What a shot's props are judged as: its own scene when stock, else its fallback. */
+const kindOf = (s) => (STOCK.has(s.scene) ? s.scene : s.fallback ?? s.scene);
+
+/** Every shot is a custom scene and every cut a named transition with its shared hand-off element. */
+export function bespokeProblems(shots) {
+  const out = [];
+  const stock = shots.filter((s) => !s.scene || STOCK.has(s.scene) || !s.fallback || s.fallback === s.scene);
+  if (stock.length) out.push(`${stock.length === 1 ? 'shot' : 'shots'} ${stock.map((s) => s.id).join(', ')} ${stock.length === 1 ? 'is' : 'are'} not custom: every shot is a scene written for this film ("scene": its own id, "fallback": the stock piece used only if it fails to compile)`);
+  const num = (v) => typeof v === 'number' && Number.isFinite(v);
+  const missing = (h) => {
+    if (!h || typeof h !== 'object') return ['handoff'];
+    const r = h.rect === 'full' ? [0, 0, 1, 1] : Array.isArray(h.rect) ? h.rect : [h.x, h.y, h.w, h.h];
+    const ok = r.length === 4 && r.every(num) && r[2] > 0 && r[3] > 0;
+    return [...(typeof h.id === 'string' && h.id ? [] : ['id']), ...(ok ? [] : ['rect'])];
+  };
+  shots.slice(1).forEach((s) => {
+    const t = s.in ?? {};
+    if (t.move == null) {
+      if (!t.props?.why) out.push(`shot ${s.id}: the cut into it has no named transition: set in.move to one of ${TRANSITIONS.join(', ')} (a plain cut only with in.props.why, where the treatment asks for it)`);
+      return;
+    }
+    if (!TRANSITIONS.includes(t.move)) { out.push(`shot ${s.id}: in.move "${t.move}" is not a named transition: use one of ${TRANSITIONS.join(', ')}`); return; }
+    const list = handoffs(s);
+    const miss = list.length ? [...new Set(list.flatMap(missing))] : ['handoff'];
+    if (miss.length) out.push(`shot ${s.id}: the ${t.move} into it has no complete hand-off (${miss.join(', ')}): the shot's "handoff" needs the shared element's id and rect: [x, y, w, h] in frame px (or "full"), where it sits on the cut`);
+  });
+  return out;
+}
 
 const RATIO_W = { '16x9': 1920, '9x16': 607.5, '4x5': 864, '1x1': 1080 }; // frame width in px at 1080 frame height
 /** Scale checks from the props the scenes accept (sizes are px at a 1080-high frame; only numbers are checked). */
@@ -54,14 +93,15 @@ export function sizeProblems(shots, ratio = '16x9') {
   const num = (v) => (typeof v === 'number' ? v : null);
   for (const s of shots) {
     const p = s.props ?? {};
-    const sz = num(p.size), dev = s.scene === 'device' || s.scene === 'ui-screens' || p.device;
+    const kind = kindOf(s);
+    const sz = num(p.size), dev = kind === 'device' || kind === 'ui-screens' || p.device;
     // a device's `size` is its frame WIDTH; a phone is about 2.05x as tall as wide, so it is judged by its height
     const phone = dev && (p.device === 'phone' || p.kind === 'phone');
     if (phone && sz != null && sz * 2.05 < 0.45 * 1080) out.push(`shot ${s.id}: the phone is ${Math.round(sz * 2.05)} px tall, under 45% of the frame height (486 px): make it bigger`);
-    else if (!phone && ((s.hero && s.scene !== 'statement') || dev) && sz != null && sz < 0.45 * (dev ? W : short)) out.push(`shot ${s.id}: the ${s.hero ? 'hero subject' : 'device'} is ${sz} px, under 45% of the frame (${Math.round(0.45 * (dev ? W : short))} px): make it bigger`);
+    else if (!phone && ((s.hero && kind !== 'statement') || dev) && sz != null && sz < 0.45 * (dev ? W : short)) out.push(`shot ${s.id}: the ${s.hero ? 'hero subject' : 'device'} is ${sz} px, under 45% of the frame (${Math.round(0.45 * (dev ? W : short))} px): make it bigger`);
     const head = num(p.textSize) ?? num(p.titleSize) ?? num(s.type?.size);
     if (head != null && head < 0.06 * 1080) out.push(`shot ${s.id}: headline type ${head} px is under 6% of the frame height (65 px)`);
-    if (s.scene === 'statement') {
+    if (kind === 'statement') {
       if (sz != null && sz < 0.08 * 1080) out.push(`shot ${s.id}: statement text ${sz} px is under 8% of the frame height (86 px)`);
       if (num(p.fill) != null && p.fill < 0.5) out.push(`shot ${s.id}: statement fill ${p.fill} leaves the line small; use 0.6 or more, or a size of 86 px or more`);
     }
@@ -116,9 +156,9 @@ export function lint(doc, { endHit = doc.end_hit_s ?? null } = {}) {
     if (run === 3) problems.push(`shots ${shots[i - 2].id}, ${shots[i - 1].id} and ${shots[i].id} repeat the same layout (${layoutOf(shots[i])}): change the composition`);
   }
   for (const s of shots.filter(badCarry)) problems.push(`shot ${s.id}: carry ${JSON.stringify(s.carry)} has no kind, so the build skips it: define it in the top-level "carry" list with a kind (shape, device, word, image), or use an object-led "in" transition`);
-  const custom = shots.filter((s) => s.fallback);
-  stats.custom = custom.length;
-  if (custom.length > 2) problems.push(`${custom.length} shots need custom scenes (${custom.map((s) => s.id).join(', ')}): the first preview would be mostly fallbacks; keep custom to the hero (and at most one more), build the rest from stock pieces`);
+  stats.custom = shots.filter((s) => s.fallback && !STOCK.has(s.scene)).length;
+  stats.handoffs = shots.filter(hasHandoff).length;
+  problems.push(...bespokeProblems(shots));
   problems.push(...sizeProblems(shots, doc.ratio));
   const end = [...shots].reverse().find(isEnd);
   if (end) {
@@ -137,10 +177,9 @@ export function lint(doc, { endHit = doc.end_hit_s ?? null } = {}) {
 }
 
 /** One token per shot: what it is and how it arrives. */
-export const tokens = (shots) => (shots ?? []).map((s) => `${s.scene}|${s.carry ?? s.in?.carry ?? s.in?.type ?? 'cut'}`);
+export const tokens = (shots) => (shots ?? []).map((s) => `${s.scene}|${s.carry ?? s.in?.carry ?? s.in?.move ?? s.in?.type ?? 'cut'}`);
 const heroOf = (shots) => (shots ?? []).filter((s) => s.hero === true || s.signature === true);
-// stock scenes are shared vocabulary: another brand's hero only counts as reused when the scene is bespoke, or scene and carry both match
-const STOCK = new Set(['pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'end-card-build', 'quote', 'step']);
+// another brand's hero only counts as reused when the scene is bespoke, or scene and carry both match
 /** Longest common subsequence length of two token lists. */
 export function lcs(a, b) {
   const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
@@ -203,5 +242,5 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   stats.max_overlap_other_brand = orig.max_other;
   writeJson(a.out ? path.resolve(a.out) : path.join(path.dirname(file), 'shots-lint.json'), { pass: !problems.length, problems, warnings, stats });
   if (problems.length) throw new Error(`shots-lint: ${problems.length} problem${problems.length > 1 ? 's' : ''}: ${problems.join('; ')}`);
-  console.log(`ok shots-lint: ${stats.shots} shots, ${stats.carries} carries, length spread ${stats.len_cv ?? '-'}, pass${warnings.length ? ` (${warnings.length} note${warnings.length > 1 ? 's' : ''}: ${warnings.join('; ')})` : ''}`);
+  console.log(`ok shots-lint: ${stats.shots} shots, ${stats.carries} carries, ${stats.custom} custom, length spread ${stats.len_cv ?? '-'}, pass${warnings.length ? ` (${warnings.length} note${warnings.length > 1 ? 's' : ''}: ${warnings.join('; ')})` : ''}`);
 }, HELP);

@@ -59,42 +59,72 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 | `brief.json` | studio page | what, brand, brand_source, type, ratios, length_s, voice, footage, references |
 | `brand.json` | brand-scout, or copied from `ROOT/brands/<b>/` | the brand (below) plus `motion_tokens` |
 | `look.md` | look-scout | style brief, at most 15 lines (always written) |
-| `treatment.md` | director | the creative treatment, written before any shot: one concept derived from this brand, the bespoke hero moment, big idea, signature move, motif, 2 or 3 carries, pacing curve, borrowed real-film moves, how the taste file shapes it |
+| `treatment.md` | director | the creative treatment, written before any shot: one concept derived from this brand, the bespoke hero moment, big idea, signature move, the motif and its job in every shot, the cut plan (each cut's named transition and shared element), pacing curve, borrowed real-film moves, how the taste file shapes it |
 | `shots-lint.json` | shots-lint | `{ pass, problems, stats }`; the director builds only on a pass |
-| `review.json` | taste-check | Claude's notes on a preview, shown on the feedback page: `{ version, pass, notes: [{ t, t2, shot, must_fix, kind: creative\|taste\|checklist\|technical, text }] }` |
+| `review.json` | taste-check; statuses by the director via `events.mjs review` | Claude's review of the cut, shown on the feedback page under "Claude review" (below) |
 | `directions.json` | story-writer | `[{ id, name, logline, hook, beats: [string], tone, why, risk, recommended: bool }]`, exactly 3, exactly one recommended |
 | `script.json` | story-writer | the script (below) |
 | `shots.json` | director | the shot list in handbook vocabulary (below) |
 | `music/track.json` | music-pick | `{ id, title, artist, url, file, content_id_checked, bpm, end_hit_s, duration_s, reason, fit, fits, moods_matched, alternatives: [{ id, title, artist, url, bpm, duration_s, fit, moods_matched }] }` |
 | `beats.json` | beats / music-fit | `{ bpm, offset_s, beats: [s], bars: [s], hits: [s], end_hit_s, duration_s }` |
 | `sfx.json` | director | `[{ t_s: seconds, kind: tap\|tick\|pop\|whoosh\|hit, db?, pan? }]` for `mix.mjs` |
-| `video.json` | `remotion/shots-to-video.mjs` (run by scene-builder) | everything the engine needs (below). Always regenerated from `shots.json`, never hand-patched |
-| `custom/` | scene-builder | `index.ts` exporting `scenes`, plus `*.tsx`, only when no piece can do a shot |
+| `video.json` | `remotion/shots-to-video.mjs` (run by the director) | everything the engine needs (below). Always regenerated from `shots.json`, never hand-patched |
+| `custom/` | scene-builders | **every shot's scene**: one file per shot in `custom/scenes/<scene>.tsx`, checked and registered by `shots-to-video.mjs` (`remotion/TOOLKIT.md`). Only scene code (everything here is hashed into the engine bundle) |
 | `public/` | assets, music-fit, mix | images, screenshots, logos, fonts, `music.wav`, `mix.wav`, cut-outs; the engine's public folder |
 | `events.jsonl` | everyone, via `events.mjs` | progress for the studio page (below) |
 | `timeline.json` | `events.mjs` | `[{ step, who: "claude"\|"user", start, end }]` |
-| `state.json` | director, at every step | where the run is (below) |
+| `state.json` | director, through `events.mjs stage`, `build` and `state` | the stage, the build's steps and percent, and where the run is (below). The page only reads it |
 | `answers/<page>.json` | studio page | the user's answers: brief, brand, feedback, final; `script` whenever the user edits the script on the build page (no stop) |
 | `out/` | render | `preview-v<N>.mp4`, `final-<ratio>-v<N>.mp4`, `segments/`, `stills/`, `renders.jsonl`, `contact.jpg` |
+| `logs/` | scene-builders | `scene-builder-<id>.md`: the craft skills each worker loaded |
 | `checks.json`, `review.md` | checks, taste-check | the automatic checks; the fresh-eyes review in words |
 
-**`script.json`** (story-writer; the Script page shows and edits it; the director turns it into `shots.json`):
+**`script.json`** (story-writer; the build page shows the story as prose and the titles behind a Timeline button, and edits both; the director turns it into `shots.json`):
 ```json
 { "title": "Acme launch", "slug": "acme-launch", "direction": "d2", "template": "launch", "ratio": "16x9", "length_s": 25, "voice": "text",
-  "beats": [ { "id": 1, "start": 0, "end": 2.5, "scene": "statement", "story": "One plain sentence: what happens",
-               "onScreen": "Say what you need", "visual": "How it looks and moves", "media": "images/start.png",
+  "story": "Three to five plain sentences: what the video says and how it flows from start to end.",
+  "shots": [ { "id": 1, "start": 0, "end": 2.5, "story": "One plain sentence: what happens",
+               "titles": [ { "text": "Say what you need", "t_s": 0.4 } ],
+               "visual": "The subject and what it does", "media": "images/start.png",
                "voice": "", "sound": "Music bed, soft key clicks" } ] }
 ```
-`start`/`end` in seconds, back to back from 0 to `length_s`; `scene` is a scene id (`pieces.md`); `onScreen` is the exact on-screen words (`\n` for a line break); `media` is a path in `public/` or empty.
+- `story` (string): the whole film as prose, 3 to 5 sentences, no shot numbers or times.
+- `shots[].titles`: `[{ text, t_s }]`, every on-screen text of the shot in order; `text` is the exact words (`\n` for a line break), `t_s` the time it appears in seconds from the start of the film. `[]` for a shot without words.
+- `start`/`end` in seconds, back to back from 0 to `length_s`; `media` is a path in `public/` or empty.
+- Scripts written before this had `beats[]` with `onScreen` and `scene` in place of `shots[]` with `titles`; readers accept `beats` when `shots` is missing.
 
-**`state.json`** (the director writes it at each step, so a context reset can carry on; the page reads `step`):
+**`state.json`** (the director writes it only through `events.mjs`; the page reads it; a context reset carries on from it):
 ```json
-{ "step": "brand", "engine": "remotion", "brand": "acme", "direction_id": "d2", "track_id": "554832",
+{ "stage": "build", "step": "build",
+  "build": { "kind": "first", "percent": 35,
+             "steps": [ { "id": "script", "label": "Script", "status": "done" },
+                        { "id": "shots", "label": "Shot list", "status": "done" },
+                        { "id": "scenes", "label": "Scenes", "status": "active", "n": 3, "of": 6 },
+                        { "id": "cut", "label": "First cut", "status": "pending" },
+                        { "id": "review", "label": "Claude's review", "status": "pending" },
+                        { "id": "fixes", "label": "Fixes", "status": "pending" },
+                        { "id": "preview", "label": "Preview", "status": "pending" } ] },
+  "engine": "remotion", "brand": "acme", "direction_id": "d2", "track_id": "554832",
   "files": { "brief": "brief.json", "brand": "brand.json", "script": "script.json", "video": "video.json", "preview": "out/preview-v1.mp4" },
   "choices": { "music": true },
   "updated": "2026-12-18T10:00:00Z" }
 ```
-`step` is one of `brief`, `brand`, `script`, `preview`, `feedback`, `final`. `choices.music: false` means the user wants no music. Always set `updated`.
+- `stage`: `brief`, `brand`, `build`, `feedback` or `final` (`events.mjs stage P <stage>`). **The page shows Feedback only when `stage` is `feedback`.** The script refuses `feedback` until every step in `build.steps` is `done` and, for a first build, `review.json` has a `round`: the user never sees a cut before Claude's review and the one fix round. `step` is the old key and mirrors `stage`.
+- `build.steps`: `[{ id, label, status: pending|active|done, n?, of? }]`, in order. Ids: `script`, `shots`, `scenes`, `cut`, `review`, `fixes`, `preview`. `n`/`of` count scenes (on `scenes`). Setting a step `active` or `done` marks the earlier ones `done` (`events.mjs build P <id> <status> [--n 3 --of 9]`).
+- `build.percent`: 0 to 100, computed from the steps (weights script 5, shots 10, scenes 40, cut 15, review 10, fixes 15, preview 5; an active step counts by `n/of`). 100 means the build is over and the page stops its loader.
+- `build.kind`: `first` (the seven steps) or `revision` (after the user's notes: `shots` labelled "Your notes", `scenes`, `cut` labelled "New cut", `preview`; `events.mjs build P start --kind revision [--steps ...]`). During a revision `stage` stays `feedback`.
+- `choices.music: false` means the user wants no music. `updated` is set on every write. Other keys: `events.mjs state P key=value ...` (dotted keys nest).
+
+**`review.json`** (taste-check writes it; the director sets `status` with `events.mjs review P fixed <ids|must|all>`):
+```json
+{ "round": 1, "version": "preview-v1", "pass": false,
+  "notes": [ { "id": "r1-1", "t0": 3.9, "t1": 5.2, "shot": 2, "text": "The ring is 8% lower after the cut, so it jumps", "status": "fixed",
+               "must_fix": true, "kind": "transition" } ] }
+```
+- `round`: 1 is the review inside the first build; each revision adds one. A new round keeps earlier `fixed` notes and replaces the open ones.
+- `notes[]`: `id` (unique), `t0`/`t1` (seconds on the cut; equal for a moment), `shot` (shot id), `text` (one concrete change, plain words), `status`: `open` (still to do; listed for the user) or `fixed` (dealt with in the fix round). Also `must_fix` and `kind` (`slideshow`, `transition`, `motif`, `generic`, `taste`, `checklist`, `technical`).
+- `pass`: no must-fix note is open. `events.mjs review P normalize` brings an older file (`t`, `t2`, no ids) to this shape.
+- While the review runs, taste-check's events are on step `checks` (`start` ... `done`); in a first build `build.steps` → `review` is `active`.
 
 **Events** (`events.jsonl`, one JSON object per line):
 ```json
@@ -103,7 +133,7 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 - `kind`: start, progress, done, error, wait, ask. The page server also writes answered, notification and clear.
 - `who`: `claude` (default), `user` (a user stop: the page shows it as the user's turn, not as work), `chat` (a question asked in chat; the page shows a banner).
 - Older lines used `t` instead of `ts`; readers accept both (`readEvents()` in `scripts/lib/events.mjs`).
-- Write events only through `events.mjs` (never by hand). Workers use step names the page maps to its steps: `brand-scout`, `directions`, `look`, `music` (brand step); `story-writer` (script step); `build`, `checks` (preview step). The director marks a user stop with `events.mjs start P <brief|brand|feedback|final> --who user` (the script is no longer a stop).
+- Write events only through `events.mjs` (never by hand). Workers use step names the page maps to its steps: `brand-scout`, `directions`, `look`, `music` (brand step); `story-writer`, `build`, `checks` (build step). No event says a preview is ready: the page moves to Feedback on `state.json` → `stage` alone. The director marks a user stop with `events.mjs start P <brief|brand|feedback|final> --who user` (the script is no longer a stop).
 
 ## brand.json
 
@@ -149,18 +179,24 @@ The brand skill's format, plus these keys the engines read:
 
 ## shots.json
 
-The director's shot list, written after `treatment.md` and checked by `shots-lint.mjs`; `remotion/shots-to-video.mjs` turns it into `video.json`.
+The director's shot list, written after `treatment.md` and checked by `shots-lint.mjs`; `remotion/shots-to-video.mjs` turns it into `video.json`. **Every shot is a custom scene and every cut a named transition with a shared hand-off element.**
 ```json
-{ "fps": 30, "ratio": "16x9", "template": "launch",
-  "shots": [ { "id": 3, "scene": "device", "beats": 8, "text": "Legal research for Nepali lawyers",
-               "media": "public/app.png", "props": { "device": "laptop", "bg": "secondary" },
-               "in": { "type": "match-cut", "on": "laptop-screen", "ms": 600 },
+{ "fps": 30, "ratio": "16x9", "template": "launch", "brand": "acme",
+  "shots": [ { "id": 3, "scene": "acme-screen-opens", "fallback": "device", "start_s": 5.5, "end_s": 8.2,
+               "text": "Legal research for Nepali lawyers", "media": "public/app.png", "props": { "bg": "secondary" },
+               "in": { "move": "object-carry", "ms": 600 },
+               "handoff": { "id": "laptop", "rect": [560, 230, 800, 540], "r": 24, "color": "fg" },
                "type": { "reveal": "word-stagger", "stagger_ms": 60 }, "camera": { "push": 1.045 },
-               "sound": ["tap@in"], "note": "screen fills as the background snaps to indigo",
-               "carry": { "id": "laptop", "to": "screen-fill" }, "signature": true, "layout": "device-center" } ] }
+               "sound": ["tap@in"], "note": "the laptop lands from shot 2, its screen fills the frame as the ground turns indigo",
+               "signature": true } ] }
 ```
-- `start_s`/`end_s` (or `beats`) time the shot. `carry`: an object that survives the cut into this shot; it must name an object defined with a `kind` (top-level `"carry": [{ id, kind: shape|device|word|image, ... }]` or inline), e.g. `{ "id": "laptop", "to": "screen-fill" }` (see `pieces.md`). A string is the **id** of a carry object defined with a `kind` (hold it through the shot); a transition name such as `"match-cut"` is not a carry id: the build skips it and the lint fails it. Object-led *transitions* go in `in.type` (`match-cut`, `object`, `zoom-through`, `morph`); choreographed moves are scenes (`pile-sweep`, `screen-fill`, `drop-flip`, `team-pop`, `tagline-closeup`). A custom shot names its stock `fallback`. `signature: true` marks the shot(s) that carry the treatment's signature move; `hero: true` the one bespoke hero moment (a custom scene). Top level: `"brand": "<slug>"`, and `"series": true` only when the brief asks for a series. `layout` (optional) names the composition, for the lint; without it the lint uses scene + text position + device.
-- **shots-lint** fails when more than half the shots share one reveal or one camera move, shot lengths are near-uniform (stddev under 25% of the mean), a launch of 15 s or more has fewer than 2 carries or object-led transitions, no shot is `signature`, one layout repeats more than twice in a row, or the end card holds more than 2.5 s after the later of its last element landing and the music end hit (`beats.json` `end_hit_s`), or no shot is `hero`, a carry has no kind, more than 2 shots need custom scenes, or sizes are too small (from numeric props, px at a 1080-high frame: a device's `size` (its width) under 45% of the frame width, a phone's height (2.05 x size) under 45% of the frame height, a non-text hero's `size` under 45% of the short side, `textSize`/`titleSize` under 6% of the height, a statement's `size` under 8% or its `fill` under 0.5). It exits 1 on any problem. **Originality** (against `~/.video-studio/history.jsonl`, `--history` to override): it fails when the ordered scene-and-transition sequence overlaps more than 60% (longest common subsequence over the longer list) with a video of a different brand, or reuses another brand's hero or signature shot; it notes an over-60% overlap with an earlier video of the same brand unless `series` is true.
+- `scene`: the shot's own scene id, written by a scene-builder in `P/custom/` (never a stock piece). `fallback`: the stock piece (`pieces.md`) drawn only when that scene fails to compile.
+- `in.move` (from the second shot on): the designed transition, one of `object-carry`, `match-cut`, `push-shared`, `colour-wipe`, `mask-reveal`, `camera-through`. `shots-to-video` picks the engine transition it runs on (`in.type` overrides it; `ms` its length).
+- `handoff` (on the incoming shot): the element both shots share and where it sits on the cut frame: `{ id, rect: [x, y, w, h] | "full", r?, rotate?, color? }` (frame px, top-left corner; a list for several elements). The outgoing shot ends with the element in that rect and the incoming shot starts from it; the engine gives it to the outgoing scene as `handoff.out` and the incoming one as `handoff.in` (`remotion/TOOLKIT.md`). The scene-builders on both sides of the cut get this one spec.
+- A hard cut or cross-fade has no `in.move` and says why in `in.props.why`, only where the treatment asks for it.
+- `start_s`/`end_s` (or `beats`) time the shot. `signature: true` marks the shot(s) that carry the treatment's signature move; `hero: true` the one bespoke hero moment. Top level: `"brand": "<slug>"`, and `"series": true` when the brief asks for a series.
+- `carry` (optional, the kit's continuity layer): an object that survives the cut into this shot; it must name an object defined with a `kind` (top-level `"carry": [{ id, kind: shape|device|word|image, ... }]` or inline), or be one of the named moves (`pieces.md`).
+- **shots-lint** fails when a shot is not custom (a stock `scene`, or no `fallback`), a cut has no `in.move` from the list or its shot no complete `handoff` (a plain cut without `in.props.why`), more than half the shots share one camera move or have no motion, shot lengths are near-uniform (stddev under 25% of the mean), a launch of 15 s or more has fewer than 2 carries or hand-offs, no shot is `signature`, no shot is `hero`, one layout repeats more than twice in a row, the end card holds more than 2.5 s after the later of its last element landing and the music end hit (`beats.json` `end_hit_s`), a carry has no kind, or sizes are too small (from numeric props, judged as the shot's `fallback` kind, px at a 1080-high frame: a device's `size` (its width) under 45% of the frame width, a phone's height (2.05 x size) under 45% of the frame height, a non-text hero's `size` under 45% of the short side, `textSize`/`titleSize` under 6% of the height, a statement's `size` under 8% or its `fill` under 0.5). It exits 1 on any problem. **Originality** (against `~/.video-studio/history.jsonl`, `--history` to override): it fails when the ordered scene-and-transition sequence overlaps more than 60% (longest common subsequence over the longer list) with a video of a different brand, or reuses another brand's hero or signature shot; it notes an over-60% overlap with an earlier video of the same brand unless `series` is true.
 
 ## video.json
 
@@ -191,7 +227,9 @@ Call them as `node SKILLS/video-kit/scripts/<name>.mjs ...`. Each has `--help`, 
 |---|---|---|
 | `tools.mjs` | `check` \| `install [--need captions,footage,refs] [--yes]` \| `which <ffmpeg\|ffprobe\|whisper\|yt-dlp>` \| `settings get [key]` \| `settings set key=value ...` | `tools.json`, `settings.json`. `check` says `first run yes` when settings.json is missing. Install: engine npm install, ffmpeg (system with the needed filters, else ffmpeg-static), the browser. brew/winget commands are printed, never run. |
 | `events.mjs` | `emit P <step> <kind> "<msg>" [--pct n] [--eta s] [--who claude\|user\|chat]`; `start P <step> [--who user]`; `end P <step>` | `events.jsonl`, `timeline.json` |
-| `shots-lint.mjs` | `P` or `shots.json` | the creativity lint above; `ok shots-lint: ...` or `error: shots-lint: N problems: ...`; `shots-lint.json` |
+| | `stage P <brief\|brand\|build\|feedback\|final>`; `build P start [--kind first\|revision] [--steps ids]`; `build P <step id> <pending\|active\|done> [--n 3 --of 9]`; `state P key=value ...` | `state.json` (above). `stage feedback` errors until the build and the review round are done |
+| | `review P <fixed\|open> <ids\|must\|all>`; `review P normalize` | `review.json` note statuses and shape |
+| `shots-lint.mjs` | `P` or `shots.json` | the lint above (custom scenes, named cuts with hand-offs, variety, originality); `ok shots-lint: ...` or `error: shots-lint: N problems: ...`; `shots-lint.json` |
 | `music-pick.mjs` | `--type launch --length 30 --mood calm,warm [--genre funk] --brand x [--exclude ids] [--project P] [--reuse]` | `P/music/track.json`. Prints `fit 0.6, fits yes`. `fits: false` means no library track matches even one requested mood: then run music-search. Tracks that match a mood always rank above those that don't. `--genre` is a hard filter (the taste file's HARD music rules); nothing in that genre is an `error:`. |
 | `music-fetch.mjs` | `<track id> --project P` | cached MP3, copy in `P/music/` |
 | `beats.mjs` | `<audio> --out beats.json` | tempo, beats, bars, hits, end hit |
@@ -231,6 +269,8 @@ Reads the same `video.json`, covers the templates with a smaller piece set (stat
 ## The director
 
 `SKILLS/start/SKILL.md`, with worker briefs in `SKILLS/start/workers/` and the handbook in `SKILLS/start/reference/handbook/`.
+
+**Build order** (after the brand stop; nothing is shown to the user until the last step): script (`story` + `titles`) → `treatment.md` → shot list (every shot custom, every cut named with its hand-off; `shots-lint`) → scene-builders in parallel (2 or 3 neighbouring shots each, the strongest model; neighbouring groups get the same hand-off spec; scenes follow `remotion/TOOLKIT.md`, with `remotion/examples/` as the quality bar) → first cut → taste-check on full-resolution stills (`review.json`, round 1) → **one** fix round by scene-builders on the must-fix notes (fixed notes `fixed`, the rest `open`) → re-render → `stage feedback`. Stock pieces reach a film only when a scene fails to compile. After the user's notes: `build.kind` `revision`, the same loop without the fix round, and a new review round in parallel.
 
 ## Changing the kit
 

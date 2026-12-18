@@ -4,7 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpDir, rm } from './helpers.mjs';
-import { lint, originality, overlap, tokens } from '../shots-lint.mjs';
+import { lint, originality, overlap, tokens, bespokeProblems, TRANSITIONS } from '../shots-lint.mjs';
 
 const script = path.resolve(import.meta.dirname, '..', 'shots-lint.mjs');
 const shot = (id, start, end, extra = {}) => ({ id, scene: 'statement', start_s: start, end_s: end, ...extra });
@@ -18,18 +18,22 @@ const SLIDESHOW = { template: 'launch', length_s: 20, shots: [
   shot(5, 13.2, 16.5, { scene: 'end-card', type: { reveal: 'mask-up' }, camera: { push: 1.04 }, props: { urlAt: 0.5 }, in: { type: 'over' } }),
 ] };
 
-const GOOD = { template: 'launch', length_s: 20, carry: [{ id: 'laptop', kind: 'device' }], shots: [
+// every shot its own scene, every cut a named transition with its hand-off element
+const bespoke = (doc) => ({ ...doc, shots: doc.shots.map((s, i) => ({ ...s, scene: `acme-${s.scene}-${s.id}`, fallback: s.scene,
+  ...(i ? { in: { ...s.in, move: TRANSITIONS[i % TRANSITIONS.length] }, handoff: { id: 'ring', rect: [760, 340, 400, 400] } } : {}) })) });
+
+const GOOD = bespoke({ template: 'launch', length_s: 20, carry: [{ id: 'laptop', kind: 'device' }], shots: [
   shot(1, 0, 1.2, { type: { reveal: 'stamp' } }),
   shot(2, 1.2, 5.5, { type: { reveal: 'mask-up' }, camera: { push: 1.04 }, signature: true, hero: true, in: { type: 'match-cut' } }),
   shot(3, 5.5, 7, { scene: 'device', type: { reveal: 'line' }, in: { type: 'push' }, carry: { id: 'laptop', to: 'screen-fill' } }),
   shot(4, 7, 13, { scene: 'pile', type: { reveal: 'stamp' }, camera: { drift: [10, 0] }, in: { type: 'wipe-torn' } }),
   shot(5, 13, 15, { scene: 'statement', type: { reveal: 'word-stagger' }, camera: { push: 1.08 }, in: { type: 'object' } }),
   shot(6, 15, 20, { scene: 'end-card', type: { reveal: 'mask-up' }, props: { urlAt: 3 }, in: { type: 'over' } }),
-] };
+] });
 
 test('shots-lint fails a slideshow on every rule', () => {
   const text = lint(SLIDESHOW).problems.join('\n');
-  for (const re of [/hero/, /same reveal/, /same camera move/, /near-uniform/, /carry/, /signature/, /same layout/, /end card holds 2\.8 s/]) assert.match(text, re);
+  for (const re of [/shots 1, 2, 3, 4, 5 are not custom/, /shot 2: the cut into it has no named transition/, /hero/, /same reveal/, /same camera move/, /near-uniform/, /carry/, /signature/, /same layout/, /end card holds 2\.8 s/]) assert.match(text, re);
 });
 
 test('shots-lint passes a varied shot list', () => {
@@ -42,11 +46,11 @@ test('shots-lint CLI: error line and exit 1 on problems, ok line on a pass, repo
     fs.writeFileSync(path.join(d, 'shots.json'), JSON.stringify(SLIDESHOW));
     const bad = spawnSync(process.execPath, [script, d, '--history', path.join(d, 'none.jsonl')], { encoding: 'utf8' });
     assert.equal(bad.status, 1);
-    assert.match(bad.stdout, /^error: shots-lint: 8 problems/);
+    assert.match(bad.stdout, /^error: shots-lint: 13 problems/);
     assert.equal(JSON.parse(fs.readFileSync(path.join(d, 'shots-lint.json'), 'utf8')).pass, false);
     fs.writeFileSync(path.join(d, 'shots.json'), JSON.stringify(GOOD));
     const ok = spawnSync(process.execPath, [script, path.join(d, 'shots.json'), '--history', path.join(d, 'none.jsonl')], { encoding: 'utf8' });
-    assert.match(ok.stdout, /^ok shots-lint: 6 shots, 3 carries/, ok.stdout);
+    assert.match(ok.stdout, /^ok shots-lint: 6 shots, 5 carries, 6 custom/, ok.stdout);
   } finally { rm(d); }
 });
 
@@ -92,8 +96,6 @@ test('shots-lint: a carry without a kind, too many custom scenes and small sizes
   const named = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
   named.shots[2] = { ...named.shots[2], carry: 'match-cut' };
   assert.doesNotMatch(lint(named).problems.join('\n'), /has no kind/);
-  const custom = { ...GOOD, shots: GOOD.shots.map((s, i) => (i < 3 ? { ...s, fallback: 'statement' } : s)) };
-  assert.match(lint(custom).problems.join('\n'), /3 shots need custom scenes/);
   const small = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
   small.shots[2] = { ...small.shots[2], props: { device: 'laptop', size: 600, textSize: 40 } };
   small.shots[4] = { ...small.shots[4], props: { size: 60 } };
@@ -133,4 +135,38 @@ test('shots-lint: the end-card hold counts from the music end hit when that is l
   assert.deepEqual(lint(ph).problems, [], 'a 300 px wide phone is 615 px tall');
   ph.shots[2] = { ...ph.shots[2], props: { device: 'phone', size: 200 } };
   assert.match(lint(ph).problems.join(), /the phone is 410 px tall/);
+});
+
+test('shots-lint: every shot is a custom scene and every cut a named transition with a hand-off', () => {
+  assert.deepEqual(bespokeProblems(GOOD.shots), []);
+  const copy = () => ({ ...GOOD, shots: GOOD.shots.map((s) => ({ ...s, in: s.in && { ...s.in }, handoff: s.handoff && { ...s.handoff } })) });
+  let d = copy();
+  d.shots[1].scene = 'statement';   // a stock piece
+  delete d.shots[3].fallback;       // no fallback named
+  assert.match(lint(d).problems.join('\n'), /shots 2, 4 are not custom/);
+  d = copy();
+  delete d.shots[2].in.move;
+  d.shots[3].in.move = 'crossfade';
+  let text = lint(d).problems.join('\n');
+  assert.match(text, /shot 3: the cut into it has no named transition/);
+  assert.match(text, /shot 4: in\.move "crossfade" is not a named transition/);
+  d = copy();
+  delete d.shots[1].handoff;
+  d.shots[2].handoff = { rect: [0, 0, 0, 300] };
+  d.shots[3].handoff = [{ id: 'ring', rect: 'full' }, { id: 'word', x: 10, y: 20, w: 300, h: 80 }];
+  text = lint(d).problems.join('\n');
+  assert.match(text, /shot 2: the .* into it has no complete hand-off \(handoff\)/);
+  assert.match(text, /shot 3: the .* into it has no complete hand-off \(id, rect\)/);
+  assert.doesNotMatch(text, /shot 4/);
+  // a plain cut only with a reason
+  d = copy();
+  d.shots[4].in = { type: 'cut' };
+  delete d.shots[4].handoff;
+  assert.match(lint(d).problems.join('\n'), /shot 5: the cut into it has no named transition/);
+  d.shots[4].in.props = { why: 'the treatment cuts hard on the drop' };
+  assert.deepEqual(lint(d).problems, []);
+  // the first shot needs no transition
+  d = copy();
+  delete d.shots[0].in;
+  assert.deepEqual(lint(d).problems, []);
 });

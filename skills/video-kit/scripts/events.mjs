@@ -1,21 +1,35 @@
 #!/usr/bin/env node
-// events.mjs: emit | start | end. Writes Projects/<slug>/events.jsonl and timeline.json. Also exports emit/start/end/readEvents.
+// events.mjs: emit | start | end write Projects/<slug>/events.jsonl and timeline.json;
+// stage | build | state | review write state.json and review.json (what the studio page reads). Also exports the functions.
 import { parseArgs, cli } from './lib/json.mjs';
 import { emit, start, end, readEvents } from './lib/events.mjs';
 import { isMain } from './lib/paths.mjs';
+import { setStage, buildStart, buildStep, setKeys, reviewMark, reviewNormalize, readState } from './lib/state.mjs';
 
-export { emit, start, end, readEvents };
+export { emit, start, end, readEvents, setStage, buildStart, buildStep, setKeys, reviewMark, readState };
 
 const HELP = `usage:
   events.mjs emit <project> <step> <kind> "<msg>" [--pct n] [--eta s] [--who claude|user|chat]
                   kind: start|progress|done|error|wait|ask
   events.mjs start <project> <step> [--who user]    open a timeline entry; --who user marks a user stop (brief, brand, script, feedback, final)
   events.mjs end <project> <step>
-  Each event line: {ts, step, kind, msg, pct?, eta?, who?}`;
+  Each event line: {ts, step, kind, msg, pct?, eta?, who?}
+
+  state.json (the page reads it; never write it by hand):
+  events.mjs stage <project> <brief|brand|build|feedback|final> [--force]
+                  feedback is refused until every build step is done and review.json has a round
+  events.mjs build <project> start [--kind first|revision] [--steps shots,scenes,cut,preview]
+                  first: script, shots, scenes, cut, review, fixes, preview. revision: shots, scenes, cut, preview
+  events.mjs build <project> <script|shots|scenes|cut|review|fixes|preview> <pending|active|done> [--n 3] [--of 9]
+                  earlier steps become done; build.percent is recomputed
+  events.mjs state <project> key=value ...        other keys (engine, brand, direction_id, track_id, files.preview ...)
+  review.json:
+  events.mjs review <project> <fixed|open> <ids,comma | must | all>   set note statuses
+  events.mjs review <project> normalize           bring a hand-written review.json to { round, notes: [{ id, t0, t1, shot, text, status }] }`;
 
 if (isMain(import.meta.url)) {
   cli(async (argv) => {
-    const a = parseArgs(argv);
+    const a = parseArgs(argv, { bool: ['force'] });
     const [cmd, project, step, kind, msg] = a._;
     if (cmd === 'emit') {
       if (!project || !step || !kind) throw new Error('usage: events.mjs emit <project> <step> <kind> "<msg>"');
@@ -26,7 +40,36 @@ if (isMain(import.meta.url)) {
     } else if (cmd === 'end') {
       if (!project || !step) throw new Error('usage: events.mjs end <project> <step>');
       end(project, step);
-    } else throw new Error('unknown command (emit|start|end)');
+    } else if (cmd === 'stage') {
+      if (!project || !step) throw new Error('usage: events.mjs stage <project> <brief|brand|build|feedback|final>');
+      setStage(project, step, { force: a.force === true });
+    } else if (cmd === 'build') {
+      if (!project || !step) throw new Error('usage: events.mjs build <project> start | <step> <status>');
+      let st;
+      if (step === 'start') st = buildStart(project, a.kind || 'first', a.steps ? String(a.steps).split(',').filter(Boolean) : undefined);
+      else {
+        if (!kind) throw new Error('usage: events.mjs build <project> <step> <pending|active|done> [--n 3] [--of 9]');
+        st = buildStep(project, step, kind, { n: a.n, of: a.of });
+      }
+      console.log(`ok build: ${step}${kind && step !== 'start' ? ' ' + kind : ''}, ${st.build.kind}, ${st.build.percent}%`);
+      return;
+    } else if (cmd === 'state') {
+      if (!project || a._.length < 3) throw new Error('usage: events.mjs state <project> key=value ...');
+      setKeys(project, a._.slice(2));
+      console.log(`ok state: ${a._.slice(2).map((p) => p.split('=')[0]).join(', ')}`);
+      return;
+    } else if (cmd === 'review') {
+      if (!project || !step) throw new Error('usage: events.mjs review <project> <fixed|open> <ids | must | all> | normalize');
+      if (step === 'normalize') {
+        const r = reviewNormalize(project);
+        console.log(`ok review: round ${r.round}, ${r.notes.length} notes, ${r.notes.filter((x) => x.status === 'open').length} open`);
+        return;
+      }
+      if (!kind) throw new Error('usage: events.mjs review <project> <fixed|open> <ids | must | all>');
+      const { review, changed } = reviewMark(project, step, String(kind).split(',').filter(Boolean));
+      console.log(`ok review: ${changed} ${step}, ${review.notes.filter((x) => x.status === 'open').length} open`);
+      return;
+    } else throw new Error('unknown command (emit|start|end|stage|build|state|review)');
     console.log(`ok ${cmd}: ${step}`);
   }, HELP);
 }

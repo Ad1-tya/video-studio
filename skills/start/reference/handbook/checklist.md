@@ -1,4 +1,4 @@
-# Director's checklist (before the preview, and for the taste-check worker)
+# Director's checklist (before building, and for the taste-check worker)
 
 Run it on `shots.json` before building, then again on the preview contact sheet. Each item is checkable from the sheet (1 frame per second) plus `checks.json`. Mark each pass, fix, or must fix. Items marked (sheet) can be judged from the contact sheet alone.
 
@@ -20,7 +20,10 @@ Run it on `shots.json` before building, then again on the preview contact sheet.
 16. **No empty frames (stills).** After a cut or wipe onto a plain background, text or an object is on screen within 3 frames; nothing sits blank waiting for a reveal.
 17. **Composition (stills).** One subject per shot, filling at least 60% of the frame; hero type 10 to 14% of the frame height, no headline under 6%; UI cropped to the part that matters, never a whole page shrunk; nothing important behind another element or cut by the frame edge.
 18. **Always moving.** No stretch near-static for more than 2 s outside the end-card hold (`checks.json` kind `static`); a slow push over a still layout counts as static.
+19. **Not a slideshow (stills).** No shot is a flat coloured field with centred text; every shot has a subject that does something and at least two layers that move differently; no shot would work as a slide.
+20. **Cuts join.** Every cut has the named transition from `shots.json` and the shared element sits in the same box on both sides (last frame before, hand-off frame after); no plain cut or cross-fade without a reason in the shot list.
+21. **Motif in every shot**, doing the job the treatment gives it; and no shot another brand could run with its logo swapped in.
 
 ## Report format (taste-check)
 
-`must fix`: breaks 1, 2, 6, 7, 8, 9, 15, 16, 17 or 18. `should fix`: pacing, contrast, motif, sound. `note`: taste only. Return a list of `{ item, shot id, what is wrong, what to change in numbers }`. Prefer a concrete change ("shot 4 hold 90 frames, not 40") over a feeling ("feels rushed").
+`must fix`: breaks 1, 2, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20 or 21. `should fix`: pacing, contrast, motif, sound. `note`: taste only. Return a list of `{ item, shot id, what is wrong, what to change in numbers }`. Prefer a concrete change ("shot 4 hold 90 frames, not 40") over a feeling ("feels rushed").

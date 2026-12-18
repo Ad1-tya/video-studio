@@ -83,7 +83,7 @@ const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && lev(a, b) /
 /** Align script words to heard words (LCS, also joining two heard words: "Aster Consult" = "AsterConsult"). */
 export function alignScript(script, heard) {
   const S = [];
-  for (const b of script.beats || []) for (const w of String(b.voice || '').split(/\s+/).filter(Boolean)) S.push({ w, n: norm(w), line: b.id, from: Number.isFinite(b.start) ? b.start : null });
+  for (const b of script.shots || script.beats || []) for (const w of String(b.voice || '').split(/\s+/).filter(Boolean)) S.push({ w, n: norm(w), line: b.id, from: Number.isFinite(b.start) ? b.start : null });
   const H = heard.map((h) => ({ ...h, n: norm(h.w) }));
   const n = S.length, m = H.length;
   const L = Array.from({ length: n + 1 }, () => new Int32Array(m + 2));

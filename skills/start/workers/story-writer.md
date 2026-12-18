@@ -30,15 +30,18 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 **Mode `script`:** for the chosen direction, write `P/script.json` (there is no script stop: the page shows it while the video builds, and the user may edit it any time; edits arrive as `P/answers/script.json`), exactly this shape (schema: `SKILLS/video-kit/ARCHITECTURE.md` → "script.json"):
 ```json
 { "title": "Acme launch", "slug": "acme-launch", "direction": "d2", "template": "launch", "ratio": "16x9", "length_s": 25, "voice": "text",
-  "beats": [
-    { "id": 1, "start": 0, "end": 2.5, "scene": "statement",
+  "story": "It opens on an empty prompt and the question every new user has. The address types itself in and the page answers. Three things the product does follow, each one growing out of the last. It ends on the name and where to find it.",
+  "shots": [
+    { "id": 1, "start": 0, "end": 2.5,
       "story": "An empty prompt with a blinking caret, then the address types in",
-      "onScreen": "Say what you need", "visual": "Paper frame, prompt on the headline axis, caret blinks twice",
+      "titles": [ { "text": "Say what you need", "t_s": 0.4 } ],
+      "visual": "The prompt fills the frame on the headline axis, caret blinks twice",
       "media": "", "voice": "", "sound": "Music bed, soft key clicks" } ] }
 ```
-- `start`/`end` in seconds; beats are back to back from 0 to `length_s`.
-- `scene`: a scene id from the template for this video type (`SKILLS/video-kit/pieces.md`).
-- `story`: one plain sentence for the Script page. `onScreen`: the exact words (a line break is `\n`). `media`: a file in `P/public/` (or one the brand kit has) or empty; never name a screenshot that doesn't exist.
+- **`story` (top level) is what the user reads first:** 3 to 5 plain sentences on what the video says and how it flows from start to end, as you would tell a friend. No shot numbers, no times, no camera or design words, no on-screen lines quoted in a row. It is prose, not a list.
+- `shots[].titles`: every piece of on-screen text in that shot, in order, each with the exact words (`text`, a line break is `\n`) and `t_s`, the time it appears in seconds from the start of the film. A shot with no words has `"titles": []`.
+- `shots[].story`: one plain sentence on what happens in the shot. `visual`: the subject and what it does (the director designs the scene; do not name stock scenes). `media`: a file in `P/public/` (or one the brand kit has) or empty; never name a screenshot that doesn't exist.
+- `start`/`end` in seconds; shots are back to back from 0 to `length_s`.
 - Timings must add up to the target length.
 - Before writing, run every line through `copy.md` and the taste file:
   - no hype words
@@ -46,10 +49,10 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
   - no periods in on-screen text if the taste file says so
   - one idea per line, about 3 words per second
 
-**Progress:** emit as each direction or scene is written, so the page fills in live (never write `events.jsonl` by hand). The step is `directions` in mode directions and `story-writer` in mode script:
+**Progress:** emit as each direction or shot is written, so the page fills in live (never write `events.jsonl` by hand). The step is `directions` in mode directions and `story-writer` in mode script:
 
 `node SKILLS/video-kit/scripts/events.mjs emit P directions progress "Direction 2 of 3 written"`
 
 Finish with `... emit P directions done "Directions ready"` (mode script: `... emit P story-writer done "Script ready"`).
 
-**Return:** 3 lines: the directions' names (or the script's length and beat count), the recommended direction, any facts you couldn't confirm.
+**Return:** 3 lines: the directions' names (or the script's length and shot count), the recommended direction, any facts you couldn't confirm.

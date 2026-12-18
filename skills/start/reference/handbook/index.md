@@ -29,12 +29,12 @@ Sources: numbers marked "official" come from Material 3, IBM Carbon and Atlassia
 3. Choose one motif: a shape, object, line or move that returns at least three times and can carry the end card.
 4. Pick the structure for the video type (structures.md) and the matching arc in real-films.md.
 5. Set the pace from the material, not the personality: UI and macro shots slow, image collage fast (edit-grammar.md).
-6. Choose the transition family: one motif, up to three allowed forms from it, plus hard cuts (transitions.md). Copy `transitions_ok` and `dont` from the tokens.
+6. Design every cut: a named transition (object carry, match cut, push with a shared element, colour wipe from an element, mask reveal, camera move through) and the element both shots share, with its position, size and frame; one motif-led family, hard cuts only where the treatment asks (transitions.md). Copy `transitions_ok` and `dont` from the tokens.
 7. Pick the type behaviour: reveal style, emphasis rule, words per card (type.md).
 8. Decide where the video is loud and where it is quiet: one loudest moment, one deliberate hold (not-generic.md, sound.md).
 9. Lay out the beats on `beats.json`: section changes on bars, key moves on hits, the end hit on the logo (sound.md).
-10. Write `shots.json`: for each shot give scene, beats, words, media, `in` transition with ms, type reveal, camera move, sound hits, and a one-line note that says why this shot exists.
-11. Run `shots-lint.mjs` and checklist.md against `shots.json` before building, and again on the preview contact sheet.
+10. Write `shots.json`: every shot is its own custom scene (a stock piece only as `fallback`); for each give timing on the beats, words, media, the `in` transition with its `move` and ms, the `handoff` element and its rect on the cut, type reveal, camera move, sound hits, and a one-line note that says what the subject does and why this shot exists.
+11. Run `shots-lint.mjs` and checklist.md against `shots.json` before building, and again on the first cut, before the user sees it.
 12. Brief workers with numbers, not adjectives: "push 1 to 1.045 over the shot, linear; words stagger 60 ms; expo-out 450 ms", never "smooth and premium".
 
 ## Defaults when the brief says nothing
