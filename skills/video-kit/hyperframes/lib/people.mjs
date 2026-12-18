@@ -81,23 +81,22 @@ export function faceWindow(c, p) {
   };
   const inWin = { x: W.x + W.w / 2 - F.x * W.k, y: W.y + W.h / 2 - F.y * W.k, scale: W.k };
   const rect = (q) => `inset(${mix(0, W.y, q)}px ${mix(0, L.w - W.x - W.w, q)}px ${mix(0, L.h - W.y - W.h, q)}px ${mix(0, W.x, q)}px round ${mix(0, W.r, q)}px)`;
-  const [box, vid, fill] = ['fw', 'fv', 'ff'].map((k) => c.id(k));
+  const [box, vid] = ['fw', 'fv'].map((k) => c.id(k));
   const fillCol = b.color(p.bg ?? 'accent');
   // q: 0 full frame, 1 in the window
   if (p.clipIn) {
     tl.ft('#' + box, { clipPath: rect(0) }, { clipPath: rect(1) }, 0, clip, 'move');
     tl.ft('#' + vid, fullAt(0), inWin, 0, clip, 'move');
-    tl.ft('#' + fill, { opacity: 0 }, { opacity: 1 }, clip * 0.3, clip * 0.5, 'move');
+    tl.ft('#' + box, { backgroundColor: withAlpha(fillCol, 0) }, { backgroundColor: fillCol }, clip * 0.3, clip * 0.5, 'move');
   } else {
-    tl.set('#' + box, { clipPath: rect(1) }, 0).set('#' + vid, inWin, 0).set('#' + fill, { opacity: 1 }, 0);
+    tl.set('#' + box, { clipPath: rect(1) }, 0).set('#' + vid, inWin, 0);
   }
   if (p.clipOut != null) {
     tl.ft('#' + box, { clipPath: rect(1) }, { clipPath: rect(0) }, p.clipOut, clip, 'move');
     tl.ft('#' + vid, inWin, fullAt(p.clipOut + clip), p.clipOut, clip, 'move');
-    tl.ft('#' + fill, { opacity: 1 }, { opacity: 0 }, p.clipOut, clip * 0.55, 'none');
+    tl.ft('#' + box, { backgroundColor: fillCol }, { backgroundColor: withAlpha(fillCol, 0) }, p.clipOut, clip * 0.55, 'none');
   }
-  return el('div', { id: box, style: { position: 'absolute', inset: 0, overflow: 'hidden' } },
-    el('div', { id: fill, style: { position: 'absolute', inset: 0, background: fillCol, opacity: p.clipIn ? 0 : 1 } }),
+  return el('div', { id: box, style: { position: 'absolute', inset: 0, overflow: 'hidden', backgroundColor: p.clipIn ? withAlpha(fillCol, 0) : fillCol } },
     el('div', { id: vid, style: { position: 'absolute', left: 0, top: 0, width: L.w, height: L.h, transformOrigin: '0 0' } }, presenterVideo(c, p.src)));
 }
 

@@ -1,7 +1,7 @@
 // Pieces for the HyperFrames engine: the same parts as remotion/src/pieces, written as HTML plus GSAP tweens.
 // Every piece takes the scene context `c` ({ b brand, L layout, m motion, tl timeline, id(), sc, beat, src(), svg(), warn() })
 // and returns an HTML string; its motion goes into c.tl. Times are local frames, as in the Remotion scenes.
-import { el, mix, prog, seeded } from './core.mjs';
+import { el, mix, prog } from './core.mjs';
 import { shapeUri } from './svg.mjs';
 import { withAlpha } from './brand.mjs';
 
@@ -204,34 +204,6 @@ export function buildTimes(start, until, period, beats) {
   }
   return out;
 }
-function autoItems(n, b, w, h, avoid, seed, exclude, pool) {
-  const r = seeded(seed);
-  const names = pool?.length ? pool : b.shapes.map((s) => s.name).filter((s) => !exclude.includes(s));
-  const cols = b.shapeColors();
-  if (!names.length) return [];
-  const C = 7, R = 4;
-  const cells = [];
-  for (let j = 0; j < R; j++)
-    for (let i = 0; i < C; i++) {
-      const x = ((i + 0.5) / C) * w + (r() - 0.5) * (w / C) * 0.5;
-      const y = ((j + 0.5) / R) * h + (r() - 0.5) * (h / R) * 0.5;
-      const [ax, ay, aw, ah] = avoid;
-      cells.push({ x, y, inside: x > ax * w && x < (ax + aw) * w && y > ay * h && y < (ay + ah) * h });
-    }
-  const order = [...cells.filter((q) => !q.inside).sort(() => r() - 0.5), ...cells.filter((q) => q.inside).sort(() => r() - 0.5)];
-  const out = [];
-  for (let k = 0; k < n; k++) {
-    const q = order[k % order.length];
-    const extra = k >= order.length ? (r() - 0.5) * 120 : 0;
-    out.push({
-      shape: names[(k * 3 + Math.floor(r() * names.length)) % names.length],
-      color: cols[(k + Math.floor(r() * cols.length)) % cols.length],
-      x: q.x + extra, y: q.y + extra, size: h * (0.24 + r() * 0.14), r: (r() < 0.5 ? -1 : 1) * (2 + r() * 4),
-    });
-  }
-  return out;
-}
-
 /** The brand's own shapes pile up (mode pile) or swap one per beat (mode swap). */
 export function shapeMotif(c, p) {
   const { b, L, m, tl, beat } = c;
@@ -262,15 +234,39 @@ export function shapeMotif(c, p) {
   }
   const end = p.until ?? c.sc.dur;
   const ts = p.times ?? (beat.has ? buildTimes(s0, end, beat.period, beat.beats) : Array.from({ length: 24 }, (_, i) => s0 + i * m.dur('micro')));
-  const list = p.items ?? autoItems(ts.length, b, L.w, L.h, p.avoid ?? [0.15, 0.3, 0.7, 0.4], p.seed ?? 3, p.exclude ?? [], p.pool);
-  return list.map((it, i) => {
-    const at = ts[i];
-    if (at == null) return '';
-    const id = c.id('pl');
-    tl.window('#' + id, at - 0.12 * fps);
-    tl.ft('#' + id, { y: -0.3 * it.size, rotation: i % 2 ? 12 : -12, scale: 1.14 }, { y: 0, rotation: it.r, scale: 1 }, at - 0.12 * fps, 0.26 * fps, 'drop');
-    return shape(c, { id, name: it.shape, color: it.color, size: it.size, style: { left: it.x - it.size / 2, top: it.y - it.size / 2 } });
-  }).join('');
+  if (p.items) {
+    return p.items.map((it, i) => {
+      const at = ts[i];
+      if (at == null) return '';
+      const id = c.id('pl');
+      tl.window('#' + id, at - 0.12 * fps);
+      tl.ft('#' + id, { y: -0.3 * it.size, rotation: i % 2 ? 12 : -12, scale: 1.14 }, { y: 0, rotation: it.r, scale: 1 }, at - 0.12 * fps, 0.26 * fps, 'drop');
+      return shape(c, { id, name: it.shape, color: it.color, size: it.size, style: { left: it.x - it.size / 2, top: it.y - it.size / 2 } });
+    }).join('');
+  }
+  // The automatic layout shuffles with Array.sort and a seeded random, and how many times sort calls the comparator
+  // differs between Node and Chrome. So the layout is worked out in the page (Chrome, as in the Remotion engine);
+  // Node only writes the shape images and the drop times.
+  const names = p.pool?.length ? p.pool : b.shapes.map((q) => q.name).filter((q) => !(p.exclude ?? []).includes(q));
+  const cols = b.shapeColors();
+  if (!names.length || !cols.length) return '';
+  const uris = {}, aspect = {};
+  for (const nm of new Set(names)) {
+    const svg = c.svg(b.shape(nm));
+    if (!svg) { c.warn(`shape "${nm}" not found`); continue; }
+    aspect[nm] = svg.viewBox[3] / svg.viewBox[2];
+    for (const col of cols) uris[nm + '|' + col] = shapeUri(svg, col, { paper: b.paper });
+  }
+  const ids = ts.map(() => c.id('pl'));
+  const cfg = { n: ts.length, w: L.w, h: L.h, avoid: p.avoid ?? [0.15, 0.3, 0.7, 0.4], seed: p.seed ?? 3, names, cols, ids, ts: ts.map((t) => +((t - 0.12 * fps) / fps).toFixed(4)), d: +((0.26 * fps) / fps).toFixed(4), drop: m.curve('drop'), uris, aspect };
+  tl.raw(`(function(){var C=${JSON.stringify(cfg)};var s=Math.floor(C.seed*9973)%2147483647||7;function r(){return (s=(s*16807)%2147483647)/2147483647}
+var cells=[];for(var j=0;j<4;j++)for(var i=0;i<7;i++){var x=((i+0.5)/7)*C.w+(r()-0.5)*(C.w/7)*0.5;var y=((j+0.5)/4)*C.h+(r()-0.5)*(C.h/4)*0.5;var a=C.avoid;cells.push({x:x,y:y,inside:x>a[0]*C.w&&x<(a[0]+a[2])*C.w&&y>a[1]*C.h&&y<(a[1]+a[3])*C.h});}
+var order=cells.filter(function(q){return !q.inside}).sort(function(){return r()-0.5}).concat(cells.filter(function(q){return q.inside}).sort(function(){return r()-0.5}));
+for(var k=0;k<C.n;k++){var q=order[k%order.length];var extra=k>=order.length?(r()-0.5)*120:0;var nm=C.names[(k*3+Math.floor(r()*C.names.length))%C.names.length];var col=C.cols[(k+Math.floor(r()*C.cols.length))%C.cols.length];var X=q.x+extra,Y=q.y+extra,S=C.h*(0.24+r()*0.14),R=(r()<0.5?-1:1)*(2+r()*4);
+var e=document.getElementById(C.ids[k]);if(!e||!C.uris[nm+"|"+col])continue;e.src=C.uris[nm+"|"+col];e.style.width=S+"px";e.style.height=(S*(C.aspect[nm]||1))+"px";e.style.left=(X-S/2)+"px";e.style.top=(Y-S/2)+"px";
+gsap.set(e,{opacity:0});tl.set(e,{opacity:1},Math.max(0.0001,C.ts[k]));tl.fromTo(e,{y:-0.3*S,rotation:k%2?12:-12,scale:1.14},{y:0,rotation:R,scale:1,duration:C.d,ease:E(C.drop[0],C.drop[1],C.drop[2],C.drop[3])},Math.max(0,C.ts[k]));}})();`);
+  const blank = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  return ids.map((id) => el('img', { id, src: blank, alt: '', style: { position: 'absolute', left: 0, top: 0, width: 1, height: 1, opacity: 0 } })).join('');
 }
 
 /* ---------------- screens ---------------- */

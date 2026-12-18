@@ -4,12 +4,14 @@
 // Used when Remotion can't be (install or render failure, or a company of 4+ without a Remotion licence).
 // Builds an HTML/GSAP composition from video.json (skills/video-kit/hyperframes/build.mjs) in a temp folder, renders
 // it silent with `npx hyperframes render`, then muxes the project's audio (video.json audio.src) with ffmpeg.
-// Preview: 720p, crf 26. Final: full size, crf 17. Writes out/hf-<quality>.mp4 and out/hf-render.json (warnings, timings).
+// Preview: 720p, crf 26. Final: full size, crf 17. Writes out/preview-v<N>.mp4 or out/final-<ratio>-v<N>.mp4 like render.mjs,
+// appends to out/renders.jsonl (engine: "hyperframes") and keeps the last run's warnings in out/hf-render.json.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { kitDir, projectDir, ensureDir } from './lib/paths.mjs';
 import { readJson, writeJson, parseArgs } from './lib/json.mjs';
 import { run as ffrun, probe, ffmpegPath } from './lib/ffmpeg.mjs';
@@ -87,7 +89,7 @@ async function main() {
 
   // ---------- build the HyperFrames project in a temp folder (never inside the project) ----------
   say('progress', 'Building the HyperFrames scenes', { pct: 1 });
-  const { buildHf } = await import(path.join(kitDir(), 'hyperframes', 'build.mjs'));
+  const { buildHf } = await import(pathToFileURL(path.join(kitDir(), 'hyperframes', 'build.mjs')).href);
   const work = path.join(os.tmpdir(), `vk-hf-${crypto.createHash('sha1').update(proj).digest('hex').slice(0, 10)}`);
   fs.rmSync(work, { recursive: true, force: true });
   ensureDir(work);
@@ -135,11 +137,19 @@ async function main() {
 
   // ---------- audio last ----------
   say('progress', 'Adding the sound', { pct: 97 });
-  const name = args.out ? path.resolve(args.out) : path.join(outDir, `hf-${quality}${args.scenes ? '-scenes' : ''}.mp4`);
+  // same names as render.mjs (preview-v<N>.mp4, final-<ratio>-v<N>.mp4, never overwritten), so the studio page and
+  // /review find the file whichever engine made it; --out for a fixed name
+  let name;
+  if (args.out) name = path.resolve(args.out);
+  else {
+    const prefix = quality === 'final' ? `final-${ratio}-v` : 'preview-v';
+    const n = Math.max(0, ...fs.readdirSync(outDir).map((f) => (f.startsWith(prefix) && f.endsWith('.mp4') ? parseInt(f.slice(prefix.length), 10) || 0 : 0))) + 1;
+    name = path.join(outDir, `${prefix}${n}.mp4`);
+  }
   const secs = (video.duration ?? 0) / fps;
   const audio = video.audio?.src ? path.join(publicDir, String(video.audio.src).replace(/^public\//, '')) : null;
   if (audio && fs.existsSync(audio)) {
-    ffrun(['-i', silent, '-ss', (offset / fps).toFixed(3), '-i', audio, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', secs.toFixed(3), '-movflags', '+faststart', name]);
+    ffrun(['-i', silent, '-ss', (offset / fps).toFixed(3), '-i', audio, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', quality === 'final' ? '256k' : '160k', '-t', secs.toFixed(3), '-movflags', '+faststart', name]);
   } else {
     fs.copyFileSync(silent, name);
   }
@@ -147,12 +157,14 @@ async function main() {
   const du = (d) => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? du(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size; } catch {} return n; };
   const extractMb = Math.round(du(path.join(work, 'extract')) / 1e6);
   const total = (Date.now() - T0) / 1000;
-  writeJson(path.join(outDir, 'hf-render.json'), {
-    t: new Date().toISOString(), engine: 'hyperframes', version: HF_VERSION, file: path.basename(name), quality, ratio, size: `${info.width}x${info.height}`,
-    duration: +info.duration.toFixed(2), secs: +total.toFixed(1), render_s: +renderS.toFixed(1), bytes: fs.statSync(name).size, temp_extract_mb: extractMb, warnings: built.warnings,
-  });
+  const entry = {
+    t: new Date().toISOString(), file: path.basename(name), engine: 'hyperframes', version: HF_VERSION, quality, ratio, secs: +total.toFixed(1), render_s: +renderS.toFixed(1),
+    size: `${info.width}x${info.height}`, duration: info.duration, bytes: fs.statSync(name).size, temp_extract_mb: extractMb, warnings: built.warnings,
+  };
+  if (!args.out || path.dirname(name) === outDir) fs.appendFileSync(path.join(outDir, 'renders.jsonl'), JSON.stringify(entry) + '\n');
+  writeJson(path.join(outDir, 'hf-render.json'), entry);
   if (!args.keep) fs.rmSync(work, { recursive: true, force: true });
   say('done', `HyperFrames ${quality} ready`, { pct: 100 });
   const w = built.warnings.length ? `, ${built.warnings.length} warning${built.warnings.length > 1 ? 's' : ''} in out/hf-render.json` : '';
-  console.log(`ok render-hf: ${path.relative(proj, name)} (${info.width}x${info.height}, ${info.duration.toFixed(1)} s, ${total.toFixed(0)} s${w})`);
+  console.log(`ok render-hf: ${path.relative(process.cwd(), name) || name} (${info.width}x${info.height}, ${info.duration.toFixed(1)} s, ${total.toFixed(0)} s${w})`);
 }

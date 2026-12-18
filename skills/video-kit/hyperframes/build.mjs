@@ -46,7 +46,7 @@ export function buildHf(video, { publicDir, dir }) {
   fs.mkdirSync(path.join(dir, 'compositions'), { recursive: true });
   const link = path.join(dir, 'assets');
   try { fs.rmSync(link, { recursive: true, force: true }); } catch {}
-  fs.symlinkSync(publicDir, link);
+  fs.symlinkSync(publicDir, link, process.platform === 'win32' ? 'junction' : 'dir');
 
   // fonts: @font-face for every brand font shipped as a file (needed in every composition file)
   const fontCss = (b.fonts ?? []).filter((f) => f.file).map((f) => `@font-face{font-family:'${f.family}';src:url('${src(f.file)}');font-weight:100 900;font-style:normal;}`).join('');
@@ -111,7 +111,23 @@ window.__timelines["${cid}"]=tl;})();</script>
   const capScene = scenes.find((s) => s.props?.captions?.words?.length);
   if (capScene) {
     const c = ctx('c', { id: 'captions', from: 0, dur: total, enter: 0, span: total });
-    const body = karaoke(c, capScene.props.captions);
+    // As in the Remotion engine, captions belong to the scenes that carry them: hidden while a scene without captions
+    // is on top, and while a signature wipe is still covering its scene.
+    const gate = scenes.map((s) => {
+      const on = !!s.props?.captions?.words?.length;
+      const d = s.props?.wipe ? s.props.wipe.dur ?? Math.round(m.ms(620)) : 0;
+      return { from: s.from, show: on ? s.from + d : null };
+    });
+    const capBody = karaoke(c, capScene.props.captions);
+    const gid = 'captions-gate';
+    let shown = true;
+    gate.forEach((g) => {
+      if (g.show == null) { if (shown) c.tl.set('#' + gid, { opacity: 0 }, g.from); shown = false; return; }
+      if (g.show > g.from && shown) c.tl.set('#' + gid, { opacity: 0 }, g.from);
+      c.tl.set('#' + gid, { opacity: 1 }, g.show);
+      shown = true;
+    });
+    const body = el('div', { id: gid, style: { position: 'absolute', inset: 0 } }, capBody);
     fs.writeFileSync(path.join(dir, 'compositions', 'captions.html'), sceneFile('captions', body, c.tl.code()));
     hosts.push(el('div', { id: 'captions', 'data-composition-id': 'captions', 'data-composition-src': 'compositions/captions.html', 'data-start': '0', 'data-duration': (total / fps).toFixed(4), 'data-track-index': String(lanes.length + 1), 'data-track-kind': 'captions', 'data-width': W, 'data-height': H, style: { zIndex: 900 } }));
   }
