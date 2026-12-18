@@ -111,6 +111,8 @@ ev("render", "start", "Building your video");
 for (let k = 1; k <= 9; k++) {
   await sleep(1.5);
   ev("render", "progress", `Building scene ${k} of 9`, { pct: Math.round((k / 9) * 90) });
+  fs.mkdirSync(path.join(P, "out/stills"), { recursive: true });
+  ff("-f", "lavfi", "-i", `testsrc2=s=640x360:r=1:d=1`, "-vf", `hue=h=${k * 40}`, "-frames:v", "1", path.join(P, `out/stills/scene-${String(k).padStart(2, "0")}.png`));
   if (k === 4) { ev("render", "ask", "Claude is asking to run ffmpeg", { who: "chat" }); await sleep(5); }
 }
 // The first preview comes out with no sound: the feedback page has to refuse it.

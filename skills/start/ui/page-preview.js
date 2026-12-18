@@ -1,6 +1,6 @@
 // Page 4a: the build. Live activity in plain words, a progress bar with time left, and a calm animation in the
 // brand's colours, so it never looks stuck. The latest preview plays here as soon as there is one.
-import { h, fileUrl } from "./common.js";
+import { h, fileUrl, thumbImage } from "./common.js";
 import { running, estimate, leftText, ago } from "./live.js";
 
 /** Progress for whatever Claude is running now. Reused by the Final page while the full-quality render runs. */
@@ -63,11 +63,15 @@ export function mountPreview(el, ctx) {
     lead.textContent = "Nothing to do here. Watch it come together; the preview opens for your notes when it's done.";
     panel.update(snap, events);
     listBox.replaceChildren(activityList(events));
+    // Stills appear scene by scene while the build runs; the preview video takes over once there is one.
     const p = snap.preview;
-    const k = p ? p.file + p.mtime : "";
+    const stills = snap.stills || [];
+    const k = p ? p.file + p.mtime : `stills:${stills.map((s) => s.name + s.mtime).join(",")}`;
     if (k !== vKey) {
       vKey = k;
-      videoBox.replaceChildren(...(p ? [h("video", { src: fileUrl(p.file), controls: true, preload: "metadata", playsinline: true, "aria-label": "Latest preview" })] : []));
+      videoBox.replaceChildren(...(p ? [h("video", { src: fileUrl(p.file), controls: true, preload: "metadata", playsinline: true, "aria-label": "Latest preview" })]
+        : stills.length ? [h("ol", { class: "filmstrip", "aria-label": "Still frames so far" }, ...stills.map((s, i) => h("li", {},
+          thumbImage(fileUrl(s.file), `Scene ${s.scene ?? i + 1}`), h("span", { class: "hint" }, `Scene ${s.scene ?? i + 1}`))))] : []));
     }
   };
   draw();

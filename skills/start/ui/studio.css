@@ -930,3 +930,19 @@ a.btn.primary { color: var(--fg-inverse); }
 .chip[aria-pressed="true"], [data-theme="paper"] .chip[aria-pressed="true"] { background: var(--bg-inverse); border-color: var(--bg-inverse); color: var(--fg-inverse); }
 .chip[aria-pressed="true"]::before { content: "✓"; margin-right: 0.375rem; font-size: 0.8125rem; }
 .from-brief { font-size: 0.8125rem; color: var(--fg-3); margin-left: 0.5rem; font-weight: 400; }
+
+/* Script page, before anything is built: a read-through row and the look, no empty video box. */
+.rt-card, .look-card { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 1rem 1.25rem; display: grid; gap: 0.75rem; }
+.rt-player { display: flex; align-items: center; gap: 1rem; }
+.rt-row { flex: 1; min-width: 0; display: grid; gap: 0.5rem; }
+.rt-row .rt-words { font-size: 1.125rem; line-height: 1.5rem; text-align: left; min-height: 1.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-row .rt-bar { position: static; height: 3px; background: var(--bg-3); border-radius: 999px; overflow: hidden; }
+.look-swatches { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.look-swatches span { width: 2rem; height: 2rem; border-radius: var(--r-sm); border: 1px solid var(--border); }
+.look-type { margin: 0; font-size: 1.75rem; line-height: 2.25rem; overflow-wrap: anywhere; }
+.script-preview { gap: 1rem; }
+/* Build page: still frames as they come. */
+.filmstrip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.filmstrip li { display: grid; gap: 0.25rem; animation: enter 0.35s var(--ease); }
+.filmstrip .thumb-img { padding: 0; overflow: hidden; }
+.filmstrip .thumb-img img { height: 96px; width: auto; max-width: 12rem; max-height: none; }

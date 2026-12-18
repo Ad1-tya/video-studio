@@ -83,15 +83,27 @@ export function mountScript(el, ctx) {
         ro ? null : addNote("Note", box)));
   };
 
+  // Still writing: a writer step is running, and the script isn't marked complete, has no done event for its
+  // writer, and changed in the last 20 s. Otherwise no placeholder row.
+  const WRITERS = ["script", "story-writer", "story", "storyboard"];
+  function stillWriting() {
+    if (!beats().length) return true;
+    if (snap.script?.complete === true || snap.script?.partial === false) return false;
+    const r = running(events);
+    if (!r || !WRITERS.includes(r.step)) return false;
+    return Date.now() - (snap.scriptMtime || 0) < 20000;
+  }
+  setTimeout(function recheck() { if (!el.isConnected) return; key = ""; drawScenes(); sync(); if (stillWriting()) setTimeout(recheck, 5000); }, 21000);
+
   let key = "";
   function drawScenes() {
     const bs = beats();
-    const k = JSON.stringify(bs.map((b) => [b.id, b.story, b.onScreen, b.start, b.end, b.visual])) + brandFont();
+    const k = JSON.stringify(bs.map((b) => [b.id, b.story, b.onScreen, b.start, b.end, b.visual])) + brandFont() + stillWriting();
     if (k === key) return;
     // Don't redraw under someone's cursor; pick the update up when they leave the field.
     if (list.contains(document.activeElement)) { list.addEventListener("focusout", () => setTimeout(drawScenes), { once: true }); return; }
     key = k;
-    const writing = running(events) && ["script", "story-writer", "story", "storyboard"].includes(running(events).step);
+    const writing = stillWriting();
     list.replaceChildren(...bs.map(sceneEl), ...(writing || !bs.length ? [h("li", { class: "scene" }, h("span", { class: "scene-n" }, String(bs.length + 1)), skeleton("line-sk", "Writing the next scene"))] : []));
   }
 
@@ -101,7 +113,7 @@ export function mountScript(el, ctx) {
   let previewKey = "";
   function drawPreview() {
     const p = snap.preview;
-    const k = p ? p.file + p.mtime : `story:${snap.track?.id}:${JSON.stringify(snap.brand?.colors?.slice(0, 3))}`;
+    const k = p ? p.file + p.mtime : `story:${snap.track?.id}:${JSON.stringify([snap.brand?.colors, snap.brand?.fonts, snap.brand?.motion_tokens?.personality])}`;
     if (k === previewKey) return;
     previewKey = k;
     stop();
@@ -110,13 +122,13 @@ export function mountScript(el, ctx) {
       return;
     }
     const cols = snap.brand?.colors || [];
-    const bg = cols[0]?.hex || "var(--bg-2)";
-    const ink = cols.find((c) => /ink|text/i.test(`${c.name} ${c.role}`))?.hex || cols[cols.length - 1]?.hex || "var(--fg)";
+    const ink = "var(--fg)";
     const accent = cols.find((c) => /accent/i.test(c.role || ""))?.hex || cols[3]?.hex || ink;
     const words = h("p", { class: "rt-words", style: { color: ink, fontFamily: brandFont() ? `"${brandFont()}", var(--font-sans)` : "" } });
     const bar = h("i", { style: { background: accent } });
     const btn = h("button", { class: "play-round", type: "button", "aria-label": "Play the read-through" }, icons.play());
-    const frame = h("div", { class: "rt-frame", style: { background: bg } }, words, h("div", { class: "rt-bar" }, bar));
+    // Nothing is built yet, so no video box: a read-through of the words with the music, and the look from brand.json.
+    const frame = h("div", { class: "rt-row" }, words, h("div", { class: "rt-bar" }, bar));
     btn.addEventListener("click", () => (playing ? stop() : start()));
     const total = () => beats().reduce((m, b) => Math.max(m, b.end || 0), 0) || 1;
     const show = (t) => {
@@ -138,7 +150,18 @@ export function mountScript(el, ctx) {
     stop = stopIt;
     idle = () => { if (!playing) show(0); btn.disabled = !beats().length; };
     show(0);
-    preview.replaceChildren(frame, h("div", { class: "row" }, btn, h("span", { class: "hint" }, snap.track ? `Read-through with ${snap.track.title || "the music"}` : "Read-through")));
+    const b = snap.brand || {};
+    const head = (b.fonts || [])[0];
+    const mood = [].concat(b.motion_tokens?.personality || []);
+    const look = b.colors?.length || head ? h("div", { class: "look-card" },
+      h("p", { class: "type-label" }, "The look"),
+      cols.length ? h("div", { class: "look-swatches" }, ...cols.slice(0, 8).map((c) => h("span", { title: `${c.name} ${c.hex}`, style: { background: c.hex } }))) : null,
+      head ? h("p", { class: "look-type", style: { fontFamily: `"${head.family}", var(--font-sans)`, fontWeight: (head.weights || [400])[0], letterSpacing: head.tracking || "normal" } }, b.sample_headline || b.name || head.family) : null,
+      head ? h("p", { class: "hint" }, [head.family, ...(b.fonts || []).slice(1).map((f) => f.family)].join(" · ")) : null,
+      mood.length ? h("div", { class: "words" }, ...mood.map((w) => h("span", { class: "word" }, w))) : null) : null;
+    preview.replaceChildren(
+      h("div", { class: "rt-card" }, h("p", { class: "type-label" }, snap.track ? `Read-through · ${snap.track.title || "the music"}` : "Read-through"), h("div", { class: "rt-player" }, btn, frame)),
+      look);
   }
   let stop = () => {};
   let idle = () => {};
@@ -148,7 +171,7 @@ export function mountScript(el, ctx) {
     title.textContent = s?.title || "Script";
     const total = beats().reduce((m, b) => Math.max(m, b.end || 0), 0);
     meta.textContent = s ? [s.direction, s.ratio?.replace("x", ":"), total ? `${Math.round(total)} s` : "", `${beats().length} scenes`].filter(Boolean).join(" · ") : "";
-    const writing = running(events) && ["script", "story-writer", "story", "storyboard"].includes(running(events).step);
+    const writing = stillWriting();
     lead.textContent = !beats().length || writing ? "Claude is writing the script. Scenes appear here one by one." : ro ? "What you approved." : "Read it through. Click any bold words to change them, then press Approve.";
     approve.disabled = !beats().length || snap.script?.partial === true;
     const changed = edits.size || Object.values(notes).some((v) => v?.trim()) || general.trim();

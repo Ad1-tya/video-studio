@@ -164,6 +164,8 @@ function makeSnapshotter(projectDir, root) {
     if (exists(ans)) for (const f of fs.readdirSync(ans).sort()) parts.push(f, mtime(path.join(ans, f)));
     const out = path.join(projectDir, "out");
     if (exists(out)) for (const f of fs.readdirSync(out).sort()) parts.push(f, mtime(path.join(out, f)));
+    const st = path.join(projectDir, "out", "stills");
+    if (exists(st)) for (const f of fs.readdirSync(st).sort()) parts.push(f, mtime(path.join(st, f)));
     return parts.join("|");
   };
   const build = () => {
@@ -205,6 +207,18 @@ function makeSnapshotter(projectDir, root) {
       answers,
       pending,
       previews,
+      // Still frames from render.mjs --stills, one per scene, as they appear (half-written files left out).
+      stills: (() => {
+        const d = path.join(projectDir, "out", "stills");
+        if (!exists(d)) return [];
+        const now = Date.now();
+        return fs.readdirSync(d).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)).map((f) => {
+          const m = mtime(path.join(d, f));
+          if (now - m < 800) { unsettled = true; return null; }
+          return { file: path.relative(root, path.join(d, f)), name: f, scene: Number(f.match(/(\d+)/)?.[1]) || null, mtime: m };
+        }).filter(Boolean).sort((a, b) => (a.scene ?? 1e9) - (b.scene ?? 1e9) || a.name.localeCompare(b.name));
+      })(),
+      scriptMtime: mtime(path.join(projectDir, "script.json")),
       preview: latest,
       finals,
       timings: timings(),
