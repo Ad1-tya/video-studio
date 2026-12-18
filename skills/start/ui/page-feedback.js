@@ -1,23 +1,9 @@
 // Page 4b: notes on the preview. The timeline review (feedback.js) plus a sound check: a file without an audio track
-// is refused, with the reason, because a launch film can't be judged without its music.
-import { h, quiet, toast, icons } from "./common.js";
+// is refused, with the reason, because a launch film can't be judged without its music. The page only opens once
+// state.json's stage is feedback, so the cut on it has already been through Claude's review.
+import { h, quiet, toast } from "./common.js";
 import { mountFeedback } from "./feedback.js";
-import { activityList } from "./page-preview.js";
-
-/** Claude's review notes: events {kind:"note", who:"claude", t_s, t2_s, shot_id, msg} and P/review-notes.json. */
-export function claudeNotes(snap, events) {
-  const out = [];
-  const file = snap.reviewNotes;
-  const list = Array.isArray(file) ? file : file?.notes || [];
-  // review.json: [{t, t2, shot, must_fix, kind, text}] (or {notes: [...]}); the key is the note's index or id.
-  list.forEach((n, i) => out.push({ key: String(n.id ?? i), t: n.t ?? n.t_s ?? n.start ?? null, t2: n.t2 ?? n.t2_s ?? n.end ?? null, text: n.text || n.msg, shot_id: n.shot ?? n.shot_id, must_fix: !!n.must_fix, kind: n.kind }));
-  for (const e of events || []) {
-    if (e.kind !== "note" || e.who !== "claude") continue;
-    const r = e.raw || {};
-    out.push({ key: `ev:${e.t}:${e.msg}`, t: r.t_s ?? r.time_s ?? r.start ?? null, t2: r.t2_s ?? r.end ?? null, text: e.msg || r.text, shot_id: r.shot_id });
-  }
-  return out;
-}
+import { reviewNotes, reviewRunning } from "./live.js";
 
 /** Shots from shots.json placed in time with video.json's scenes (same ids, frames), so notes name the shot. */
 export function shotTimes(snap) {
@@ -35,10 +21,8 @@ export function shotTimes(snap) {
 export function mountFeedbackStep(el, ctx) {
   let snap = ctx.snap, events = ctx.events;
   const ac = new AbortController();
-  // Claude reviews the preview while the user watches it; its notes land in the same list.
-  const status = h("p", { class: "fb-status", role: "status" }, "Claude is also reviewing this preview; its notes appear here and are fixed together with yours.");
-  const reviewing = () => { const r = [...(events || [])].reverse().find((e) => /review|taste|director-check|critic/i.test(e.step)); return r && (r.kind === "start" || r.kind === "progress"); };
-  const syncStatus = () => { status.hidden = !(reviewing() || claudeNotes(snap, events).length); };
+  // Claude's review (review.json) sits behind the "Claude review" tab of the rail.
+  const syncReview = () => inner?.setReview?.({ notes: reviewNotes(snap, events), reviewing: reviewRunning(snap, events) });
   let inner = null;
   let shownFor = "";
   let openRun = 0;
@@ -53,7 +37,7 @@ export function mountFeedbackStep(el, ctx) {
       return message("Your notes", a ? (a.action === "final" ? "You asked for the final video." : `You sent ${(a.comments || []).length} notes.`) : "",
         a?.comments?.length ? h("ol", { class: "bullets" }, ...a.comments.map((c) => h("li", {}, c.text))) : null);
     }
-    if (!p) return message("No preview yet", "It opens here as soon as the build finishes.");
+    if (!p) return message("No preview yet", "");
     const key = p.file + p.mtime;
     if (key === shownFor) return;
     shownFor = key;
@@ -76,17 +60,16 @@ export function mountFeedbackStep(el, ctx) {
     el.replaceChildren(box);
     const quality = /preview/i.test(p.name) || snap.video?.quality === "preview" ? "preview" : null;
     inner = await mountFeedback(box, data, {
-      embedded: true, signal: ac.signal, quality, status,
+      embedded: true, signal: ac.signal, quality,
       chatLink: quiet("Use chat instead", () => ctx.useChat("feedback")),
       onSend: async (action, body) => { await ctx.send("feedback", { action, ...body }); toast(action === "final" ? "Making the final video" : "Notes sent. Claude starts the next round"); },
     });
     if (!probe.checked) toast(probe.reason || "Couldn't check the sound");
-    inner?.addClaudeNotes?.(claudeNotes(snap, events));
-    syncStatus();
+    syncReview();
   }
   open();
   return {
-    update(n) { snap = n.snap; events = n.events || events; open(); inner?.addClaudeNotes?.(claudeNotes(snap, events)); syncStatus(); },
+    update(n) { snap = n.snap; events = n.events || events; open(); syncReview(); },
     destroy() { ac.abort(); inner?.destroy?.(); },
   };
 }

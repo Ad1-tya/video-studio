@@ -251,3 +251,53 @@ export const skeleton = (cls = "", label = "Loading") => h("div", { class: `skel
 
 /** A quiet text link (the secondary action on a page). */
 export const quiet = (label, onclick, attrs = {}) => h("button", { class: "quiet", type: "button", onclick, ...attrs }, label);
+
+/**
+ * Named steps that tick off, with one bar above them: stepsBar().update([{ label, status: pending|active|done }], percent).
+ * Text inside the circles and pills sits in a .cap span, which is trimmed to cap height so it is truly centred.
+ */
+export function stepsBar(label = "Progress") {
+  const fill = h("i");
+  const bar = h("div", { class: "progress-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": label }, fill);
+  const list = h("ol", { class: "bsteps" });
+  const el = h("div", { class: "steps-bar" }, bar, list);
+  let key = "";
+  return {
+    el, bar,
+    update(steps, percent, { stopped = false } = {}) {
+      const pct = Math.max(0, Math.min(100, Math.round(percent)));
+      fill.style.width = `${pct}%`;
+      bar.setAttribute("aria-valuenow", String(pct));
+      el.classList.toggle("stopped", stopped);
+      const k = JSON.stringify(steps.map((s) => [s.label, s.status]));
+      if (k === key) return;
+      key = k;
+      list.replaceChildren(...steps.map((s, i) => h("li", { class: `bstep is-${s.status}`, "aria-current": s.status === "active" ? "step" : null },
+        h("span", { class: "bstep-n", "aria-hidden": "true" }, h("span", { class: "cap" }, s.status === "done" ? "✓" : String(i + 1))),
+        h("span", { class: "bstep-label" }, h("span", { class: "cap" }, s.label)),
+        h("span", { class: "visually-hidden" }, s.status === "done" ? ", done" : s.status === "active" ? ", in progress" : ", not started"))));
+    },
+  };
+}
+
+/** A two-way switch (tabs): segmented([[id, label]], value, onChange). setCount(id, n) puts a small count beside a label. */
+export function segmented(options, value, onChange, label = "View") {
+  const counts = {};
+  const btns = options.map(([id, text]) => {
+    const count = h("span", { class: "count", hidden: true }, h("span", { class: "cap" }, ""));
+    counts[id] = count;
+    const b = h("button", { type: "button", role: "tab", class: "seg-btn", "data-id": id }, h("span", { class: "cap" }, text), count);
+    b.addEventListener("click", () => { if (value !== id) { set(id); onChange(id); } });
+    return b;
+  });
+  const el = h("div", { class: "seg", role: "tablist", "aria-label": label }, ...btns);
+  const set = (id) => { value = id; for (const b of btns) { const on = b.dataset.id === id; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; } };
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = options.findIndex(([id]) => id === value);
+    const next = options[(i + (e.key === "ArrowRight" ? 1 : options.length - 1)) % options.length][0];
+    set(next); onChange(next); btns.find((b) => b.dataset.id === next)?.focus();
+  });
+  set(value);
+  return { el, set, get: () => value, setCount(id, n) { const c = counts[id]; if (!c) return; c.hidden = !n; c.firstChild.textContent = n ? String(n) : ""; } };
+}

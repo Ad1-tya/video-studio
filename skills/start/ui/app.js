@@ -26,7 +26,7 @@ const rail = h("nav", { class: "rail", "aria-label": "Steps" });
 const bannerMsg = h("p", { class: "banner-msg" });
 const banner = h("div", { class: "banner", role: "alert", hidden: true },
   h("div", { class: "banner-inner" },
-    h("span", { class: "banner-icon", "aria-hidden": "true" }, "!"),
+    h("span", { class: "banner-icon", "aria-hidden": "true" }, h("span", { class: "cap" }, "!")),
     h("div", {},
       h("p", { class: "banner-title" }, "Waiting for you in Claude"),
       bannerMsg)));
@@ -71,9 +71,9 @@ function drawRail() {
     const b = h("button", {
       type: "button", class: `rail-step ${state}${on ? " on" : ""}`,
       "aria-current": on ? "step" : null, disabled: state === "is-next",
-      "aria-label": `${i + 1}. ${s.label}${state === "is-done" ? ", done, open to look back" : state === "is-now" ? ", current step" : ""}`,
+      "aria-label": `${i + 1}. ${s.label}${state === "is-done" ? ", done, open to look back" : state === "is-now" ? ", current step" : ", not open yet"}`,
       onclick: () => show(s.id),
-    }, h("span", { class: "rail-n", "aria-hidden": "true" }, state === "is-done" ? "✓" : String(i + 1)), h("span", { class: "rail-label" }, s.label));
+    }, h("span", { class: "rail-n", "aria-hidden": "true" }, h("span", { class: "cap" }, state === "is-done" ? "✓" : String(i + 1))), h("span", { class: "rail-label" }, s.label));
     return h("li", {}, b);
   })));
 }

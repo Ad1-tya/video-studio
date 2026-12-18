@@ -3,12 +3,20 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback>
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
- * It writes files in stages (brand colours, then fonts, then logo; directions one by one; the track; the script
- * scene by scene), emits progress events, asks a question in chat halfway through the build, makes a preview with no
- * sound first (the feedback page must refuse it) and then one with sound, and waits for the page's answers like
- * Claude would. Needs ffmpeg for the media files.
+ * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
+ * one; the track; the script), the build's named steps in state.json (script, shots, scenes n of N, cut, review,
+ * fixes, preview) with a question in chat halfway, Claude's review.json, then stage "feedback"; notes start a
+ * revision build ("Applying your notes", the stage stays "feedback"). It waits for the page's answers like Claude.
+ * With --state it writes one still moment and exits, so each state of the page can be looked at:
+ *   brand-loading  the brand is half found: step bar above the Brand block, skeletons below
+ *   build          mid-build: script and shot list done, scenes 4 of 9, stills stacking, story + Timeline
+ *   build-done     every step done, stage still "build": the bar and loader have stopped
+ *   revision       after notes: "Applying your notes" with its own steps
+ *   feedback       stage "feedback": preview, the Comments tab and Claude review (fixed and open notes)
+ * Needs ffmpeg for the media files.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +24,9 @@ import { execFileSync } from "node:child_process";
 import { findBin, appendEvent } from "../serve.mjs";
 
 const root = path.resolve(process.argv[2] || "/tmp/studio-demo");
-const speed = Number(process.argv[process.argv.indexOf("--speed") + 1]) || 1;
+const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
+const speed = Number(arg("--speed")) || 1;
+const only = arg("--state");
 const P = path.join(root, "Projects", "demo");
 const ffmpeg = findBin("ffmpeg");
 const sleep = (s) => new Promise((r) => setTimeout(r, (s * 1000) / speed));
@@ -38,116 +48,212 @@ fs.mkdirSync(path.join(P, "music"), { recursive: true });
 ff("-f", "lavfi", "-i", "sine=f=330:d=20", "-f", "lavfi", "-i", "sine=f=495:d=20", "-filter_complex", "amix=inputs=2", "-b:a", "96k", path.join(P, "music/groove.mp3"));
 ff("-f", "lavfi", "-i", "sine=f=262:d=12", "-b:a", "96k", path.join(P, "music/calm.mp3"));
 
+const now = () => new Date().toISOString();
+/* state.json as the director writes it: the stage, and the build's named steps (ARCHITECTURE.md, "state.json"). */
+const LABELS = { script: "Script", shots: "Shot list", scenes: "Scenes", cut: "First cut", review: "Claude's review", fixes: "Fixes", preview: "Preview" };
+const WEIGHT = { script: 5, shots: 10, scenes: 40, cut: 15, review: 10, fixes: 15, preview: 5 };
+let build = null, stage = "brief";
+const startBuild = (kind, ids = Object.keys(LABELS), labels = {}) => { build = { kind, percent: 0, steps: ids.map((id) => ({ id, label: labels[id] || LABELS[id], status: "pending" })) }; };
+const startRevision = () => startBuild("revision", ["shots", "scenes", "cut", "preview"], { shots: "Your notes", cut: "New cut" });
+const setStage = (st) => { stage = st; write("state.json", { stage, step: stage, choices: {}, ...(build ? { build } : {}), updated: now() }); };
+const step = (id, status, n, of) => {
+  const i = build.steps.findIndex((x) => x.id === id);
+  build.steps.forEach((x, k) => { if (k < i) { x.status = "done"; if (x.of != null) x.n = x.of; } });
+  Object.assign(build.steps[i], { status }, of != null ? { n, of } : {});
+  const total = build.steps.reduce((a, x) => a + WEIGHT[x.id], 0);
+  build.percent = Math.round((100 * build.steps.reduce((a, x) => a + WEIGHT[x.id] * (x.status === "done" ? 1 : x.status === "active" && x.of ? x.n / x.of : 0), 0)) / total);
+  setStage(stage);
+};
+
+const colors = [
+  { name: "Butter", hex: "#f6efd9", role: "Background" }, { name: "Ink", hex: "#201b14", role: "Text" },
+  { name: "Indigo", hex: "#4e3e9e", role: "Accent" }, { name: "Paper", hex: "#ffffff", role: "Cards" }, { name: "Clay", hex: "#d9774b", role: "Highlights" },
+];
+const fonts = [{ family: "Fraunces", role: "Headlines", weights: [400] }, { family: "Inter", role: "Body", weights: [400, 600] }];
+const fullBrand = { name: "Preamb", slug: "preamb", sample_headline: "Pretty ambitious", source: ["preamb.com"], colors, fonts, logos: [{ file: "public/logo.svg", label: "Wordmark", on: "light" }], images: [{ file: "public/poster.png", label: "Poster from the site" }], patterns: ["Paper cut-outs with soft shadows", "Hand-drawn underline"], motion: ["Drop and settle, then a small bob on the beat"], motion_tokens: { personality: ["playful", "warm"], transition: "wipe-torn", transitions_ok: ["cut", "object"], dont: ["glitch", "crossfade"] }, voice: { tone: "Warm, a little cheeky", use: ["make", "worth"], avoid: ["revolutionary"] }, rules: { do: ["Real UI"], dont: ["Gradients"] } };
+const dirs = [
+  { id: "a", name: "Pretty ambitious", logline: "The video earns the name, then shows where it came from", hook: "Paper laptops pile up until a hand sweeps them away", beats: ["Software got easy to make", "A hand sweeps the pile away", "One product is left", "The name lands"], tone: "playful", why: "Matches the brand's warmth", recommended: true },
+  { id: "b", name: "Quiet confidence", logline: "Calm UI moments, one idea per beat", hook: "A single cursor blinks on butter", beats: ["A blank page", "The product fills it", "Three features, one at a time", "End card"], tone: "calm" },
+  { id: "c", name: "Fast cuts", logline: "Every bar a new screen", hook: "Twelve screens in four seconds", beats: ["Rapid montage", "Freeze on the hero screen", "Logo"], tone: "energetic" },
+];
+const track = { id: "groove", title: "Sunday Groove", artist: "Lesfm", url: "https://pixabay.com/music/", file: "music/groove.mp3", bpm: 104, reason: "Bright funk at 104 BPM; the drop lands on the name", alternatives: [
+  { id: "calm", title: "Soft Morning", artist: "Lesfm", file: "music/calm.mp3", reason: "Calmer, for the quiet direction" },
+  { id: "drive", title: "Night Drive", artist: "Coma-Media", reason: "Not downloaded yet" },
+  { id: "pop", title: "Paper Pop", artist: "QubeSounds", file: "music/calm.mp3", reason: "Playful plucks" }] };
+/* script.json: `story` is what the video says and how it flows; `shots[].titles` are the on-screen words with times. */
+const shotWords = [["AI made software", "easy to make"], ["Now make it worth using"], ["Preamb"], ["Plan.", "Build.", "Ship."], ["preamb.com"]];
+const script = {
+  title: "Preamb launch", project: "demo", brand: "preamb", ratio: "16x9", direction: "Pretty ambitious",
+  story: "Software got easy to make, and the screen fills with paper laptops to prove it. A hand sweeps the pile away and one is left: the point is no longer making it, but making it worth using.\n\nThat one laptop opens on Preamb itself. Three things it does land one per bar, plan, build, ship, and the wordmark draws on as the music hits its end.",
+  shots: shotWords.map((titles, i) => ({ id: i + 1, titles: titles.map((text, k) => ({ text, t_s: +(i * 1.6 + k * 0.5).toFixed(1) })) })),
+};
+const still = (k) => { fs.mkdirSync(path.join(P, "out/stills"), { recursive: true }); ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=1:d=1", "-vf", `hue=h=${k * 40}`, "-frames:v", "1", path.join(P, `out/stills/scene-${String(k).padStart(2, "0")}.png`)); };
+const preview = (name, src = "testsrc2") => {
+  fs.mkdirSync(path.join(P, "out"), { recursive: true });
+  ff("-f", "lavfi", "-i", `${src}=s=1280x720:r=30:d=8`, "-i", path.join(P, "music/groove.mp3"), "-shortest", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(P, `out/${name}.tmp.mp4`));
+  fs.renameSync(path.join(P, `out/${name}.tmp.mp4`), path.join(P, `out/${name}`));
+};
+/* review.json: the one review round inside Build. Fixed notes are done; open ones are left for the user to see. */
+const review = { round: 1, pass: true, notes: [
+  { id: "r1", t0: 0.8, t1: 1.6, shot: 1, text: "The pile filled the frame too late; it now lands on the first bar", status: "fixed", must_fix: true, kind: "creative" },
+  { id: "r2", t0: 2.5, t1: 3.5, shot: 2, text: "Text sat too close to the top edge", status: "fixed", must_fix: true, kind: "checklist" },
+  { id: "r3", t0: 6.2, t1: 6.2, shot: 5, text: "The logo lands a beat late; pull it onto the hit", status: "open", must_fix: false, kind: "taste" },
+] };
+
+/* ---------- one still moment of the page (--state) */
+if (only) {
+  const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
+  write("answers/brief.json", { brief: { what: "A launch film for preamb.com", type: "launch" }, page: "brief", at: ago(600) });
+  write("brief.json", { what: "A launch film for preamb.com", type: "launch", slug: "demo" });
+  if (only === "brand-loading") {
+    write("brand.json", { name: "Preamb", slug: "preamb", partial: true, colors });
+    write("directions.json", dirs.slice(0, 1));
+    setStage("brand");
+    ev("brand-scout", "start", "Reading preamb.com");
+    ev("brand-scout", "progress", "Found 5 colours", { pct: 35 });
+    ev("story-writer", "start", "Writing three directions");
+    ev("story-writer", "progress", "Wrote direction 1 of 3", { pct: 33 });
+  } else {
+    write("brand.json", fullBrand); write("directions.json", dirs); write("music/track.json", track); write("script.json", script);
+    write("answers/brand.json", { decision: "approve", direction: "a", track: { id: "groove", title: "Sunday Groove" }, page: "brand", at: ago(500) });
+    ev("story-writer", "done", "Script ready");
+    stage = "build";
+    if (only === "build") {
+      startBuild("first");
+      for (let k = 1; k <= 4; k++) still(k);
+      ev("build", "start", "Building the scenes");
+      ev("build", "progress", "Building scene 4 of 9");
+      step("scenes", "active", 4, 9);
+    } else if (only === "build-done") {
+      startBuild("first");
+      for (let k = 1; k <= 9; k++) still(k);
+      write("review.json", review);
+      ev("build", "done", "Fixes rendered");
+      step("preview", "done");
+    } else if (only === "revision") {
+      for (let k = 1; k <= 9; k++) still(k);
+      preview("preview-v1.mp4");
+      write("review.json", review);
+      write("answers/feedback.json", { action: "notes", comments: [{ n: 1, t: 2.4, text: "Hold this a beat longer" }], page: "feedback", at: ago(60) });
+      ev("feedback", "answered", "You sent your notes", { who: "user" });
+      stage = "feedback";
+      startRevision();
+      ev("build", "start", "Rebuilding the scenes you commented on");
+      ev("build", "progress", "Rebuilding scene 1 of 3");
+      step("scenes", "active", 1, 3);
+    } else if (only === "feedback") {
+      for (let k = 1; k <= 9; k++) still(k);
+      preview("preview-v1.mp4");
+      write("review.json", review);
+      startBuild("first");
+      step("preview", "done");
+      setStage("feedback");
+      ask("feedback");
+    } else { console.error(`unknown --state ${only}`); process.exit(1); }
+  }
+  console.log(`Fake project at ${P} in state "${only}". Run: node studio.mjs serve --root ${root} --project Projects/demo`);
+  process.exit(0);
+}
+
+/* ---------- the whole run */
 console.log(`Fake project at ${P}. Open the studio page now; fill in the brief.`);
-write("state.json", { step: "brief", choices: {}, updated: new Date().toISOString() });
+setStage("brief");
 ask("brief");
 const brief = await answered("brief");
 done("brief");
 console.log("brief:", brief.brief?.what || brief.mode);
 
 /* Brand, directions and music, all at once, filling in over time. */
-write("state.json", { step: "brand", choices: {}, updated: new Date().toISOString() });
+setStage("brand");
 ask("brand");
 ev("brand-scout", "start", "Reading preamb.com");
 await sleep(2);
-const colors = [
-  { name: "Butter", hex: "#f6efd9", role: "Background" }, { name: "Ink", hex: "#201b14", role: "Text" },
-  { name: "Indigo", hex: "#4e3e9e", role: "Accent" }, { name: "Paper", hex: "#ffffff", role: "Cards" }, { name: "Clay", hex: "#d9774b", role: "Highlights" },
-];
 write("brand.json", { name: "Preamb", slug: "preamb", partial: true, colors });
 ev("brand-scout", "progress", "Found 5 colours", { pct: 35 });
 ev("story-writer", "start", "Writing three directions");
 await sleep(2.5);
-write("brand.json", { name: "Preamb", slug: "preamb", partial: true, sample_headline: "Pretty ambitious", colors, fonts: [{ family: "Fraunces", role: "Headlines", weights: [400] }, { family: "Inter", role: "Body", weights: [400, 600] }] });
+write("brand.json", { name: "Preamb", slug: "preamb", partial: true, sample_headline: "Pretty ambitious", colors, fonts });
 ev("brand-scout", "progress", "Found the fonts: Fraunces and Inter", { pct: 70 });
-const dirs = [
-  { id: "a", name: "Pretty ambitious", logline: "The video earns the name, then shows where it came from", hook: "Paper laptops pile up until a hand sweeps them away", beats: ["Software got easy to make", "A hand sweeps the pile away", "One product is left", "The name lands"], tone: "playful", why: "Matches the brand's warmth", recommended: true },
-  { id: "b", name: "Quiet confidence", logline: "Calm UI moments, one idea per beat", hook: "A single cursor blinks on butter", beats: ["A blank page", "The product fills it", "Three features, one at a time", "End card"], tone: "calm" },
-  { id: "c", name: "Fast cuts", logline: "Every bar a new screen", hook: "Twelve screens in four seconds", beats: ["Rapid montage", "Freeze on the hero screen", "Logo"], tone: "energetic" },
-];
 for (let i = 0; i < 3; i++) { await sleep(1.5); write("directions.json", dirs.slice(0, i + 1)); ev("story-writer", "progress", `Wrote direction ${i + 1} of 3`, { pct: (i + 1) * 33 }); }
 ev("story-writer", "done", "Three directions ready");
 await sleep(1);
-write("brand.json", { name: "Preamb", slug: "preamb", sample_headline: "Pretty ambitious", source: ["preamb.com"], colors, fonts: [{ family: "Fraunces", role: "Headlines", weights: [400] }, { family: "Inter", role: "Body", weights: [400, 600] }], logos: [{ file: "public/logo.svg", label: "Wordmark", on: "light" }], images: [{ file: "public/poster.png", label: "Poster from the site" }], patterns: ["Paper cut-outs with soft shadows", "Hand-drawn underline"], motion: ["Drop and settle, then a small bob on the beat"], motion_tokens: { personality: ["playful", "warm"], transition: "wipe-torn", transitions_ok: ["cut", "object"], dont: ["glitch", "crossfade"] }, voice: { tone: "Warm, a little cheeky", use: ["make", "worth"], avoid: ["revolutionary"] }, rules: { do: ["Real UI"], dont: ["Gradients"] } });
+write("brand.json", fullBrand);
 ev("brand-scout", "done", "Brand ready");
 ev("music-pick", "start", "Found 3 tracks that fit, checking they're safe for Instagram");
 await sleep(2);
-write("music/track.json", { id: "groove", title: "Sunday Groove", artist: "Lesfm", url: "https://pixabay.com/music/", file: "music/groove.mp3", bpm: 104, reason: "Bright funk at 104 BPM; the drop lands on the name", alternatives: [
-  { id: "calm", title: "Soft Morning", artist: "Lesfm", file: "music/calm.mp3", reason: "Calmer, for the quiet direction" },
-  { id: "drive", title: "Night Drive", artist: "Coma-Media", reason: "Not downloaded yet" },
-  { id: "pop", title: "Paper Pop", artist: "QubeSounds", file: "music/calm.mp3", reason: "Playful plucks" }] });
+write("music/track.json", track);
 ev("music-pick", "done", "Picked Sunday Groove");
 const brand = await answered("brand");
 done("brand");
 console.log("brand:", brand.direction, brand.track?.id, (brand.edits || []).length, "edits");
 
-/* Script, scene by scene. */
-write("state.json", { step: "script", choices: { direction: brand.direction }, updated: new Date().toISOString() });
+/* Build: every named step, with a question in chat halfway. The preview only reaches the user after the review. */
+startBuild("first");
+stage = "build";
+step("script", "active");
 ev("story-writer", "start", "Writing the script");
-const beats = [
-  ["Paper laptops pile up on butter until the frame is nearly full", "AI made software easy to make"],
-  ["A hand sweeps the whole pile away; one laptop is left rocking", "Now make it worth using"],
-  ["The laptop screen fills the frame with the real product", "Preamb"],
-  ["Three features land one per bar", "Plan. Build. Ship."],
-  ["The wordmark draws on, the music hits the end", "preamb.com"],
-];
-const script = { title: "Preamb launch", project: "demo", brand: "preamb", ratio: "16x9", direction: "Pretty ambitious", beats: [] };
-for (let i = 0; i < beats.length; i++) {
-  await sleep(1.2);
-  const story = i === 3 ? `Three features land one per bar: ${beats[i][1]}` : beats[i][0];
-  script.beats.push({ id: i + 1, start: i * 6, end: (i + 1) * 6, story, onScreen: beats[i][1], visual: beats[i][0], scene: "word-stamp" });
-  write("script.json", script);
-  ev("story-writer", "progress", `Wrote scene ${i + 1} of ${beats.length}`, { pct: Math.round((100 * (i + 1)) / beats.length) });
-}
+await sleep(2.5);
+write("script.json", script);
 ev("story-writer", "done", "Script ready");
-// No script stop any more: the script shows on the Build page, where the user can edit it while it builds.
-
-/* Build, with a question in chat halfway. */
-write("state.json", { step: "build", choices: {}, updated: new Date().toISOString() });
-ev("render", "start", "Building your video");
+step("shots", "active");
+ev("build", "start", "Writing the shot list");
+await sleep(2);
 for (let k = 1; k <= 9; k++) {
+  step("scenes", "active", k - 1, 9);
+  ev("build", "progress", `Building scene ${k} of 9`);
   await sleep(1.5);
-  ev("render", "progress", `Building scene ${k} of 9`, { pct: Math.round((k / 9) * 90) });
-  fs.mkdirSync(path.join(P, "out/stills"), { recursive: true });
-  ff("-f", "lavfi", "-i", `testsrc2=s=640x360:r=1:d=1`, "-vf", `hue=h=${k * 40}`, "-frames:v", "1", path.join(P, `out/stills/scene-${String(k).padStart(2, "0")}.png`));
-  if (k === 4) { ev("render", "ask", "Claude is asking to run ffmpeg", { who: "chat" }); await sleep(5); }
+  still(k);
+  if (k === 4) { ev("build", "ask", "Claude is asking to run ffmpeg", { who: "chat" }); await sleep(5); }
 }
-// The first preview comes out with no sound: the feedback page has to refuse it.
-fs.mkdirSync(path.join(P, "out"), { recursive: true });
-ff("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=8", "-pix_fmt", "yuv420p", path.join(P, "out/preview-latest.mp4"));
-ev("render", "done", "Preview ready (no sound yet)");
-write("state.json", { step: "feedback", choices: {}, updated: new Date().toISOString() });
-await sleep(8);
-ev("mix", "start", "Adding the music");
-ff("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=8", "-i", path.join(P, "music/groove.mp3"), "-shortest", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(P, "out/preview-latest.mp4.tmp.mp4"));
-fs.renameSync(path.join(P, "out/preview-latest.mp4.tmp.mp4"), path.join(P, "out/preview-latest.mp4"));
-ev("mix", "done", "Preview ready with sound");
-// Claude reviews the preview too; its notes land in the user's list.
-ev("review", "start", "Reviewing the preview", { who: "claude" });
+step("cut", "active");
+ev("build", "progress", "Joining the scenes with the music");
 await sleep(3);
-appendEvent(P, { step: "review", kind: "note", who: "claude", msg: "The logo lands a beat late; pull it onto the hit", t_s: 6.2, shot_id: 5 });
-write("review.json", [{ t: 2.5, t2: 3.5, shot: 2, must_fix: true, kind: "layout", text: "Text sits too close to the top edge" }]);
-ev("review", "done", "Review written");
+step("review", "active");
+ev("checks", "start", "Reviewing the first cut");
+await sleep(3);
+write("review.json", { ...review, pass: false, notes: review.notes.map((n) => ({ ...n, status: "open" })) });
+ev("checks", "done", "Review written: 2 to fix");
+step("fixes", "active", 0, 2);
+ev("build", "progress", "Fixing shot 1");
+await sleep(2);
+step("fixes", "active", 1, 2);
+ev("build", "progress", "Fixing shot 2");
+await sleep(2);
+write("review.json", review);
+step("preview", "active");
+ev("build", "progress", "Rendering the reviewed cut");
+await sleep(2);
+preview("preview-v1.mp4");
+ev("build", "done", "Build finished");
+step("preview", "done");
+setStage("feedback");
 ask("feedback");
 let fb = await answered("feedback");
 done("feedback");
 console.log("feedback:", fb.action, (fb.comments || []).length, "comments");
+let v = 1;
 while (fb.action !== "final") {
-  write("state.json", { step: "build", choices: {}, updated: new Date().toISOString() });
-  ev("render", "start", "Re-rendering the scenes you commented on", { eta: 12 });
-  for (let k = 1; k <= 4; k++) { await sleep(2); ev("render", "progress", `Scene ${k} of 4`, { pct: k * 25 }); }
-  ff("-f", "lavfi", "-i", "testsrc=s=1280x720:r=30:d=8", "-i", path.join(P, "music/groove.mp3"), "-shortest", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(P, "out/preview-v2.mp4"));
-  fs.copyFileSync(path.join(P, "out/preview-v2.mp4"), path.join(P, "out/preview-latest.mp4"));
-  ev("render", "done", "New preview ready");
-  write("state.json", { step: "feedback", choices: {}, updated: new Date().toISOString() });
+  v++;
+  // A revision: its own four steps; the stage stays "feedback" and the page shows "Applying your notes".
+  startRevision();
+  step("shots", "active");
+  ev("build", "start", "Reading your notes");
+  await sleep(2);
+  for (let k = 1; k <= 3; k++) { step("scenes", "active", k - 1, 3); ev("build", "progress", `Rebuilding scene ${k} of 3`); await sleep(2); }
+  step("cut", "active");
+  ev("build", "progress", "Joining the new cut");
+  await sleep(2);
+  preview(`preview-v${v}.mp4`, "testsrc");
+  ev("build", "done", "Build finished");
   fs.rmSync(path.join(P, "answers/feedback.json"));
+  step("preview", "done");
   ask("feedback");
   fb = await answered("feedback");
   done("feedback");
 }
 
 /* Final render. */
-write("state.json", { step: "final", choices: {}, updated: new Date().toISOString() });
+setStage("final");
 ev("final-render", "start", "Rendering at full quality");
 for (let k = 1; k <= 5; k++) { await sleep(1.5); ev("final-render", "progress", `Full quality: ${k * 20}%`, { pct: k * 20 }); }
 ff("-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=8", "-i", path.join(P, "music/groove.mp3"), "-shortest", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(P, "out/final-16x9-v1.mp4"));

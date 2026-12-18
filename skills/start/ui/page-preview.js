@@ -1,63 +1,81 @@
-// The Build page. Left: progress with the scene stills stacking up beside it, the script (read-only until "Edit
-// script") and the look. Right: Claude's activity in a narrow column of its own. When a preview file appears the
-// page moves on to Feedback by itself.
-import { h, fileUrl, quiet, toast, addNote } from "./common.js";
-import { running, estimate, leftText, ago, quietEvent } from "./live.js";
+// The Build page. Left: one progress bar with the build's named steps ticking off, the scene stills stacking up
+// beside it, the script (the story as prose, the on-screen titles behind "Timeline") and the look. Right: Claude's
+// activity in a narrow column of its own. The page moves on to Feedback only when state.json says the stage is
+// feedback, which is after Claude's own review and fixes.
+import { h, fileUrl, quiet, toast, addNote, fmt, stepsBar } from "./common.js";
+import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, scriptText } from "./live.js";
 
-/** Progress for whatever Claude is running now, with a stack of scene stills on its right. Also used by Final. */
-export function progressPanel({ stills = false } = {}) {
+export { scriptText };
+
+/**
+ * Progress. With { build: true } it is the Build page's bar: named steps from state.json, one percent, scene stills.
+ * Without it (Final) it follows whatever Claude is running. Either way nothing moves once the work is done.
+ */
+export function progressPanel({ stills = false, build = false } = {}) {
   const loader = h("div", { class: "loader", "aria-hidden": "true" }, ...[0, 1, 2, 3, 4].map((i) => h("i", { style: { animationDelay: `${i * 0.14}s` } })));
   const now = h("p", { class: "progress-now" }, "Getting ready");
+  const age = h("p", { class: "hint progress-age" });
+  const pctEl = h("span", { class: "progress-pct mono" });
+  const steps = build ? stepsBar("Build progress") : null;
   const fill = h("i");
-  const barEl = h("div", { class: "progress-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Progress" }, fill);
-  const pctEl = h("span", { class: "mono" });
-  const left = h("span", {});
-  const age = h("span", { class: "hint" });
+  const barEl = steps ? steps.bar : h("div", { class: "progress-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Progress" }, fill);
   const stack = stills ? h("div", { class: "still-stack empty", role: "img", "aria-label": "Scenes appear here as they are built" }) : null;
   const el = h("div", { class: "progress-panel" },
-    h("div", { class: "progress-main" }, h("div", { class: "progress-top" }, loader, now), barEl, h("div", { class: "progress-meta" }, h("span", {}, pctEl, left), age)),
+    h("div", { class: "progress-main" }, h("div", { class: "progress-top" }, loader, h("div", { class: "progress-text" }, now, age), pctEl), steps ? steps.el : barEl),
     stack);
-  let snap = null, events = [];
+  let snap = null, events = [], readOnly = false;
+  const mounted = Date.now();
   const shown = new Set();
   const drawStills = () => {
     if (!stack) return;
     const list = snap?.stills || [];
-    if (list.length) stack.setAttribute("aria-label", `${list.length} scenes built so far`);
+    if (list.length) stack.setAttribute("aria-label", `${list.length} scenes built`);
     list.forEach((s, i) => {
       if (shown.has(s.name + s.mtime)) return;
       shown.add(s.name + s.mtime);
-      // Newest on top, each a little turned and offset, so the pile grows.
+      // Newest on top, each a little turned and offset, so the pile grows. Stills that were already there when the
+      // page opened (a revision, or looking back) are simply in place: only new ones drop in.
       const rot = ((i * 37) % 7) - 3;
-      stack.append(h("figure", { class: "still", style: { "--rot": `${rot * 0.8}deg`, "--dx": `${((i * 13) % 9) - 4}px`, "--dy": `${((i * 7) % 7) - 3}px`, zIndex: String(i + 1) } },
-        h("img", { src: fileUrl(s.file), alt: "" }), h("figcaption", {}, `Scene ${s.scene ?? i + 1}`)));
+      const old = s.mtime < mounted - 3000;
+      stack.append(h("figure", { class: `still${old ? " settled" : ""}`, style: { "--rot": `${rot * 0.8}deg`, "--dx": `${((i * 13) % 9) - 4}px`, "--dy": `${((i * 7) % 7) - 3}px`, zIndex: String(i + 1) } },
+        h("img", { src: fileUrl(s.file), alt: "" }), h("figcaption", {}, h("span", { class: "cap" }, `Scene ${s.scene ?? i + 1}`))));
     });
     stack.classList.toggle("empty", !list.length);
   };
   const draw = () => {
-    const cols = (snap?.brand?.colors || []).map((c) => c.hex).filter((c) => !/^#(f[0-9a-f]){3}$/i.test(c) && c.toLowerCase() !== "#ffffff");
-    loader.querySelectorAll("i").forEach((i, n) => (i.style.background = cols.length ? cols[n % cols.length] : ""));
     const run = running(events);
     const last = events[events.length - 1];
+    const work = [...events].reverse().find((e) => !quietEvent(e));
+    drawStills();
+    if (build) {
+      const bp = buildProgress(snap || {}, events, { readOnly });
+      el.classList.toggle("done", bp.done);
+      el.classList.remove("idle");
+      steps.update(bp.steps.map((s) => ({ label: stepLabel(s), status: s.status })), bp.percent, { stopped: bp.done });
+      now.textContent = bp.done ? "All steps done" : run?.last?.msg || (bp.kind === "revision" ? "Applying your notes" : bp.active ? stepLabel(bp.active) : "Getting ready");
+      pctEl.textContent = bp.done ? "" : `${bp.percent}%`;
+      age.textContent = !bp.done && last ? `Last update ${ago(Date.now() - last.t)}` : "";
+      age.hidden = !age.textContent;
+      return;
+    }
     const est = estimate(run, events, snap?.timings || {});
     // Right after an answer, say what comes next until the new round reports progress.
-    const work = [...events].reverse().find((e) => !quietEvent(e));
     const next = !run && work?.kind === "answered"
-      ? (work.step === "feedback" ? (/final/i.test(work.msg) ? "Making the final video" : "Working on your notes") : work.step === "final" ? "Making the new format" : work.step === "script" ? "Rebuilding the scenes you changed" : "Starting the build")
+      ? (work.step === "feedback" ? (/final/i.test(work.msg) ? "Making the final video" : "Working on your notes") : work.step === "final" ? "Making the new format" : "Starting")
       : null;
     now.textContent = run ? run.last?.msg || "Working" : next || work?.msg || "Waiting for Claude to start";
     el.classList.toggle("idle", !run);
     if (est) {
       fill.style.width = `${est.pct}%`;
       barEl.setAttribute("aria-valuenow", String(Math.round(est.pct)));
-      pctEl.textContent = `${Math.round(est.pct)}%`;
-      left.textContent = est.left != null ? ` · ${leftText(est.left)}` : "";
-    } else { fill.style.width = "0%"; pctEl.textContent = ""; left.textContent = ""; }
+      pctEl.textContent = `${Math.round(est.pct)}%${est.left != null ? ` · ${leftText(est.left)}` : ""}`;
+    } else { fill.style.width = "0%"; pctEl.textContent = ""; }
     barEl.classList.toggle("off", !run);
-    age.textContent = last ? `Last update ${ago(Date.now() - last.t)}` : "";
-    drawStills();
+    age.textContent = run && last ? `Last update ${ago(Date.now() - last.t)}` : "";
+    age.hidden = !age.textContent;
   };
   const timer = setInterval(draw, 1000);
-  return { el, update(s, e) { snap = s; events = e; draw(); }, destroy() { clearInterval(timer); } };
+  return { el, update(s, e, o = {}) { snap = s; events = e; readOnly = !!o.readOnly; draw(); }, destroy() { clearInterval(timer); } };
 }
 
 export function activityList(events, max = 80) {
@@ -68,9 +86,6 @@ export function activityList(events, max = 80) {
       h("span", { class: "a-msg" }, e.msg),
       h("span", { class: "a-time hint" }, new Date(e.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })))));
 }
-
-/** The script as plain text: each beat's on-screen words, one line per beat (a beat with two lines keeps its \n). */
-export const scriptText = (script) => (script?.beats || []).map((b) => (b.onScreen || "").trim()).filter(Boolean).join("\n");
 
 /** "The look": swatches, the headline font, and the motion personality words. */
 export function lookCard(brand) {
@@ -89,32 +104,40 @@ export function lookCard(brand) {
 
 export function mountPreview(el, ctx) {
   let snap = ctx.snap, events = ctx.events;
-  const panel = progressPanel({ stills: true });
-  const title = h("h1", { class: "type-display" }, ctx.readOnly ? "The build" : "Building your video");
-  const lead = h("p", { class: "type-lead" }, ctx.readOnly ? "The script and the look this video was built from." : "Nothing to do here. The preview opens for your notes as soon as it's ready.");
+  const panel = progressPanel({ stills: true, build: true });
+  const title = h("h1", { class: "type-display" });
+  const lead = h("p", { class: "type-lead" });
 
-  /* the script: read-only text; "Edit script" turns it into a box with Save */
+  /* The script: the story as prose. "Timeline" opens the on-screen titles shot by shot, with their times.
+     "Edit script" turns the titles into a box (one per line) with Save. Without a story it is the old line list. */
+  const story = h("div", { class: "script-story", tabindex: "0", "aria-label": "The story" });
   const text = h("pre", { class: "script-text", tabindex: "0", "aria-label": "The script" });
-  const box = h("textarea", { class: "textarea script-edit", rows: 8, "aria-label": "Edit the script, one line per beat", hidden: true });
+  const timeline = h("ol", { class: "script-timeline", id: "script-timeline", "aria-label": "On-screen titles", hidden: true });
+  const box = h("textarea", { class: "textarea script-edit", rows: 8, "aria-label": "Edit the on-screen titles, one per line", hidden: true });
+  const timelineBtn = h("button", { class: "btn small", type: "button", "aria-expanded": "false", "aria-controls": "script-timeline", hidden: true }, "Timeline");
   const edit = h("button", { class: "btn small", type: "button" }, "Edit script");
   const save = h("button", { class: "btn small primary", type: "button", hidden: true }, "Save");
   const cancel = quiet("Cancel", () => setEditing(false), { hidden: true });
-  let editing = false;
+  let editing = false, open = false;
+  let edited = null; // what the user saved, shown until script.json catches up
+  timelineBtn.addEventListener("click", () => { open = !open; draw(); });
   const setEditing = (on) => {
     editing = on;
-    text.hidden = on; box.hidden = !on; edit.hidden = on; save.hidden = !on; cancel.hidden = !on;
-    if (on) { box.value = scriptText(snap.script); box.rows = Math.max(4, box.value.split("\n").length + 1); box.focus(); }
+    box.hidden = !on; edit.hidden = on; save.hidden = !on; cancel.hidden = !on;
+    if (on) { box.value = edited ?? scriptText(snap.script); box.rows = Math.max(4, box.value.split("\n").length + 1); }
+    draw();
+    if (on) box.focus();
   };
   edit.addEventListener("click", () => setEditing(true));
   save.addEventListener("click", async () => {
     const v = box.value.replace(/\r/g, "").split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).join("\n").trim();
-    if (v === scriptText(snap.script)) return setEditing(false);
+    const before = edited ?? scriptText(snap.script);
+    if (v === before) return setEditing(false);
     save.disabled = true;
-    try { await ctx.send("script", { decision: "edit", text: v, previous: scriptText(snap.script) }); toast("Saved. Claude rebuilds the scenes you changed"); setEditing(false); text.textContent = v; edited = v; }
+    try { await ctx.send("script", { decision: "edit", text: v, previous: before }); toast("Saved. Claude rebuilds the scenes you changed"); edited = v; setEditing(false); }
     catch (e) { toast(String(e.message || e)); }
     save.disabled = false;
   });
-  let edited = null; // what the user saved, shown until script.json catches up
   const note = h("textarea", { class: "textarea", rows: 2, placeholder: "Anything Claude should change", "aria-label": "Note for Claude" });
   const sendNote = h("button", { class: "btn small", type: "button", hidden: true }, "Send note");
   note.addEventListener("focus", () => (sendNote.hidden = false));
@@ -123,8 +146,8 @@ export function mountPreview(el, ctx) {
     try { await ctx.send("script", { decision: "note", general: note.value.trim() }); note.value = ""; toast("Note sent"); } catch (e) { toast(String(e.message || e)); }
   });
   const scriptCard = h("section", { class: "script-card", "aria-label": "The script" },
-    h("div", { class: "card-head" }, h("h2", { class: "card-title" }, "The script"), ctx.readOnly ? null : h("div", { class: "row card-actions" }, cancel, edit, save)),
-    text, box,
+    h("div", { class: "card-head" }, h("h2", { class: "card-title" }, "The script"), h("div", { class: "row card-actions" }, timelineBtn, ...(ctx.readOnly ? [] : [cancel, edit, save]))),
+    story, text, timeline, box,
     ctx.readOnly ? null : h("div", { class: "note-row" }, addNote("Add note", note), sendNote));
   const lookBox = h("div", {});
   const activityBox = h("div", { class: "activity-scroll" });
@@ -135,12 +158,41 @@ export function mountPreview(el, ctx) {
       h("div", { class: "build-main" }, panel.el, scriptCard, lookBox),
       h("aside", { class: "build-side", "aria-label": "Activity" }, h("h2", { class: "card-title" }, "Activity"), activityBox))));
 
-  let lookKey = "";
+  let lookKey = "", scriptKey = "";
+  const drawScript = () => {
+    const sc = snap.script;
+    const current = scriptText(sc);
+    if (edited != null && current === edited) edited = null;
+    const prose = String(sc?.story || "").trim();
+    const shots = scriptTimeline(sc);
+    const hasTimeline = !!prose && shots.length > 0;
+    const k = JSON.stringify([prose, shots, edited, editing, open]);
+    if (k === scriptKey) return;
+    scriptKey = k;
+    story.hidden = editing || !prose;
+    text.hidden = editing || !!prose;
+    timelineBtn.hidden = editing || !hasTimeline;
+    timelineBtn.setAttribute("aria-expanded", String(open && hasTimeline));
+    timeline.hidden = editing || !hasTimeline || !open;
+    if (prose) story.replaceChildren(...prose.split(/\n\s*\n/).map((para) => h("p", {}, para.trim())));
+    text.textContent = edited ?? (current || "Claude is writing the script.");
+    // After an edit the timeline shows the saved words in order until script.json catches up.
+    const lines = edited != null ? edited.split("\n") : null;
+    let n = 0;
+    timeline.replaceChildren(...shots.map((s, i) => h("li", { class: "tl-shot" },
+      h("span", { class: "tl-n", "aria-label": `Shot ${i + 1}` }, h("span", { class: "cap" }, String(i + 1))),
+      h("div", { class: "tl-titles" }, ...s.titles.map((t) => h("p", { class: "tl-title" },
+        h("span", { class: "tl-t mono" }, t.t_s == null ? "" : fmt(Number(t.t_s))),
+        h("span", { class: "tl-words" }, lines ? lines[n++] ?? t.text : (n++, t.text))))))));
+  };
   const draw = () => {
-    panel.update(snap, events);
-    const current = scriptText(snap.script);
-    if (edited && current === edited) edited = null;
-    if (!editing) text.textContent = edited || current || "Claude is writing the script.";
+    const bp = buildProgress(snap, events, { readOnly: ctx.readOnly });
+    title.textContent = ctx.readOnly ? "The build" : bp.title;
+    lead.textContent = ctx.readOnly ? "The script and the look this video was built from."
+      : bp.kind === "revision" ? "The new preview opens here when your notes are in."
+      : "The preview opens for your notes once Claude has reviewed and fixed it.";
+    panel.update(snap, events, { readOnly: ctx.readOnly });
+    drawScript();
     const lk = JSON.stringify([snap.brand?.colors, snap.brand?.fonts, snap.brand?.motion_tokens]);
     if (lk !== lookKey) { lookKey = lk; lookBox.replaceChildren(lookCard(snap.brand) || ""); }
     const top = activityBox.scrollTop;

@@ -1016,3 +1016,87 @@ a.btn.primary { color: var(--fg-inverse); }
 .claude-fix { font-size: 0.6875rem; line-height: 1; padding: 0.25rem 0.375rem; border-radius: 4px; border: 1px solid var(--border-hover); color: var(--fg-2); }
 .comment p.claude-fix { margin: 0.375rem 0 0; display: inline-block; justify-self: start; }
 .comment .when { flex-wrap: nowrap; white-space: nowrap; }
+
+/* =====================================================================================================
+   Plan 3: step bars, the build's one progress bar, the story script, the Comments | Claude review switch.
+   ===================================================================================================== */
+
+/* Named steps that tick off under one bar (Brand page while finding, Build page while building). */
+.steps-bar { display: grid; gap: 0.875rem; }
+.steps-bar.finding { margin-bottom: 2.5rem; }
+.steps-bar.stopped .progress-bar i { transition: none; }
+.bsteps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.625rem 1.25rem; }
+.bstep { display: flex; align-items: center; gap: 0.4375rem; font-size: 0.875rem; color: var(--fg-3); white-space: nowrap; transition: color 0.3s var(--ease); }
+.bstep-n { flex: none; width: 1.25rem; height: 1.25rem; border-radius: 999px; border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; font-size: 0.6875rem; font-weight: 500; font-variant-numeric: tabular-nums; transition: background 0.3s var(--ease), border-color 0.3s var(--ease), color 0.3s var(--ease); }
+.bstep.is-done { color: var(--fg-2); }
+.bstep.is-done .bstep-n { border-color: var(--border-hover); }
+.bstep.is-active { color: var(--fg); }
+.bstep.is-active .bstep-n { background: var(--bg-inverse); color: var(--fg-inverse); border-color: var(--bg-inverse); }
+
+/* Build progress: the loader and what is happening, "Last update" left-aligned right under it, the percent at
+   the far end, then the bar and its steps. Once the build is done nothing here moves. */
+.progress-top { align-items: flex-start; gap: 0.75rem; }
+.progress-text { flex: 1; min-width: 0; display: grid; gap: 0.125rem; justify-items: start; text-align: left; }
+.progress-age { font-size: 0.875rem; line-height: 1.25rem; text-align: left; }
+.progress-pct { flex: none; font-size: 0.9375rem; line-height: 1.75rem; color: var(--fg-2); white-space: nowrap; }
+/* The loader's bars have room on both sides and above and below, so the wave never touches an edge. */
+.progress-top .loader { flex: none; box-sizing: content-box; height: 1.75rem; gap: 0.25rem; padding: 0 0.375rem; margin: 0; overflow: visible; }
+.progress-top .loader i { flex: none; width: 0.25rem; height: 0.875rem; border-radius: 2px; background: var(--fg-2); transform-origin: center; }
+@keyframes wave { 0%, 100% { transform: scaleY(0.5); } 40% { transform: scaleY(1.5); } }
+.progress-panel.done .loader, .progress-panel.idle .loader { display: none; }
+.progress-panel.done .loader i, .progress-panel.idle .loader i { animation: none; }
+.progress-panel.done .progress-bar i { transition: none; }
+.still.settled { animation: none; }
+
+/* The script: the story as prose; the titles behind "Timeline". */
+.script-story { display: grid; gap: 0.75rem; max-width: 42rem; font-size: 1.125rem; line-height: 1.75rem; border-radius: var(--r-sm); outline-offset: 4px; }
+.script-story p { margin: 0; text-wrap: pretty; }
+.script-timeline { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--border); animation: enter 0.3s var(--ease); }
+.tl-shot { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr); gap: 0.75rem; align-items: start; padding: 0.625rem 0; border-bottom: 1px solid var(--border); }
+.tl-n { width: 1.375rem; height: 1.375rem; margin-top: 0.0625rem; border-radius: 999px; border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: var(--fg-3); }
+.tl-titles { display: grid; gap: 0.125rem; min-width: 0; }
+.tl-title { margin: 0; display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); gap: 0.75rem; align-items: baseline; }
+.tl-t { font-size: 0.8125rem; color: var(--fg-3); }
+.tl-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Feedback rail: Comments | Claude review. */
+.seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.seg-btn { appearance: none; border: 0; background: none; color: var(--fg-2); cursor: pointer; display: inline-flex; align-items: center; gap: 0.4375rem; height: 1.75rem; padding: 0 0.625rem; border-radius: 4px; font-size: 0.875rem; font-weight: 500; white-space: nowrap; transition: background 0.15s var(--ease), color 0.15s; }
+.seg-btn:hover { color: var(--fg); }
+.seg-btn[aria-selected="true"] { background: var(--bg-3); color: var(--fg); }
+.count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; border-radius: 3px; background: var(--bg-3); color: var(--fg-2); font-size: 0.6875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.seg-btn[aria-selected="true"] .count { background: var(--bg-inverse); color: var(--fg-inverse); }
+.side-head { min-height: 3.5rem; }
+.review-note.fixed .text { color: var(--fg-3); }
+.fixed-tag { flex: none; display: inline-flex; align-items: center; height: 1.125rem; padding: 0 0.375rem; border-radius: 3px; border: 1px solid var(--border-hover); color: var(--fg-2); font-size: 0.6875rem; font-weight: 500; }
+.review-running { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; font-size: 0.875rem; line-height: 1.25rem; color: var(--fg-3); }
+.review-running .dot { width: 0.375rem; height: 0.375rem; border-radius: 999px; background: var(--fg-3); flex: none; animation: breathe 1.6s ease-in-out infinite; }
+.comments.review:has(.empty-state) .empty-state { padding-bottom: 2rem; }
+.pin.claude { background: var(--bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg-2); cursor: pointer; }
+.pin.claude.fixed { color: var(--fg-3); box-shadow: inset 0 0 0 1px var(--border-hover); }
+.pin.claude.active { background: var(--bg-inverse); color: var(--fg-inverse); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
+@media (prefers-reduced-motion: reduce) { .review-running .dot { animation: none !important; } }
+
+/* ---------- Alignment: text in pills, circles, chips, badges and buttons is centred on its capitals.
+   Where it is supported the text box is trimmed to cap height and baseline, so equal padding is true centring.
+   Elsewhere: Familjen Grotesk's capitals sit 0.07em under the middle of the line, so a centred label gets 0.14em
+   of extra room underneath, which lifts it by exactly that 0.07em. */
+.cap { display: block; line-height: 1; padding-bottom: 0.14em; white-space: nowrap; }
+.rail-n, .banner-icon { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.num, .count { padding-top: 0; padding-bottom: 0; }
+.badge { display: inline-flex; align-items: center; height: 1.375rem; padding: 0 0.5rem; }
+.still figcaption { display: flex; align-items: center; height: 1.125rem; padding: 0 0.375rem; }
+.at, .chip, .btn, .word, .kbd b, .cursor-line span, .steps li::before { padding-bottom: 0.14em; }
+.tag { padding-top: 0.1875rem; padding-bottom: calc(0.1875rem + 0.14em); }
+@supports (text-box-trim: trim-both) {
+  .cap { padding-bottom: 0; text-box-trim: trim-both; text-box-edge: cap alphabetic; }
+  /* Text-only buttons, chips and tags: a trimmed block with equal padding, sized to the same heights as before. */
+  .btn, .chip, .tag, .word, .toast-action { display: inline-block; line-height: 1; min-height: 0; text-align: center; vertical-align: middle; text-box-trim: trim-both; text-box-edge: cap alphabetic; }
+  .btn { padding-top: calc((2.75rem - 2px - 1cap) / 2); padding-bottom: calc((2.75rem - 2px - 1cap) / 2); }
+  .btn.small, .composer .compose-box .btn.small.primary { padding-top: calc((2.25rem - 2px - 1cap) / 2); padding-bottom: calc((2.25rem - 2px - 1cap) / 2); }
+  .chip { padding-top: calc((2.5rem - 2px - 1cap) / 2); padding-bottom: calc((2.5rem - 2px - 1cap) / 2); }
+  .tag { padding-top: calc((1.375rem - 1cap) / 2); padding-bottom: calc((1.375rem - 1cap) / 2); }
+  .word { padding-top: calc((2rem - 1cap) / 2); padding-bottom: calc((2rem - 1cap) / 2); }
+  .toast-action { padding-top: calc((1.875rem - 1cap) / 2); padding-bottom: calc((1.875rem - 1cap) / 2); }
+  .pin span { line-height: 1; text-box-trim: trim-both; text-box-edge: cap alphabetic; }
+}

@@ -1,6 +1,6 @@
 // Page 2: brand, direction and music on one page. Sections fill in as brand.json, directions.json and
 // music/track.json appear. Nothing to fill in: check it and press Approve.
-import { h, icons, quiet, assetUrl, thumbImage, skeleton, addNote, toast, fileUrl } from "./common.js";
+import { h, icons, quiet, assetUrl, thumbImage, skeleton, addNote, toast, fileUrl, stepsBar } from "./common.js";
 import { running } from "./live.js";
 
 const IMG = /\.(svg|png|jpe?g|webp|gif|avif)$/i;
@@ -34,9 +34,14 @@ export function mountBrand(el, ctx) {
     h("div", { class: "grow" }, addNote("Add a note", note)),
     h("div", { class: "row" }, why, quiet("Use chat instead", () => ctx.useChat("brand")), approve));
 
+  // While Claude is still finding things: Brand · Directions · Music, each ticking as it arrives.
+  const finding = stepsBar("Finding the brand, directions and music");
+  finding.el.classList.add("finding");
+  finding.el.hidden = true;
+
   el.replaceChildren(h("div", { class: "page" },
     h("div", { class: "head" }, h("h1", { class: "type-display" }, "Brand, direction and music"), lead),
-    brandBox, dirBox, musicBox), ro ? null : footer);
+    finding.el, brandBox, dirBox, musicBox), ro ? null : footer);
 
   const busy = (...steps) => { const r = running(events); return r && steps.includes(r.step); };
   const brandBusy = () => !!snap.brand && (snap.brand.partial === true || snap.brand.status === "partial" || busy("brand", "brand-scout"));
@@ -256,7 +261,23 @@ export function mountBrand(el, ctx) {
     if (!snap.track && snap.state?.choices?.music !== false) missing.push("the music");
     return missing;
   };
+  function drawFinding() {
+    const wantMusic = snap.state?.choices?.music !== false;
+    const dirs = (snap.directions || []).length;
+    const parts = [
+      ["Brand", !!snap.brand?.colors?.length && snap.brand.partial !== true && snap.brand.status !== "partial"],
+      ["Directions", dirs >= 3 || (dirs > 0 && !busy("story-writer", "story", "directions"))],
+      ...(wantMusic ? [["Music", !!snap.track]] : []),
+    ];
+    const all = parts.every(([, ok]) => ok);
+    finding.el.hidden = ro || all;
+    if (finding.el.hidden) return;
+    const done = parts.filter(([, ok]) => ok).length;
+    // The three are found side by side, so everything still missing is in progress.
+    finding.update(parts.map(([label, ok]) => ({ label, status: ok ? "done" : "active" })), (100 * (done + 0.35)) / parts.length);
+  }
   function syncApprove() {
+    drawFinding();
     const missing = ready();
     approve.disabled = missing.length > 0;
     why.textContent = missing.length ? `Waiting for ${missing.join(", ").replace(/, ([^,]*)$/, " and $1")}` : "";
