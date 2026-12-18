@@ -1,6 +1,6 @@
 ---
 name: feedback
-description: Open a video review page for a render: the user plays it, clicks the timeline to comment on a moment or drags across it to comment on a range, then presses Send feedback and every note comes back to Claude in one batch. Claude then maps each note to a beat, fixes them, renders the next version and reviews it. Use when the user types /feedback, wants to give notes on a video, or after showing a new version.
+description: "Open a video review page for a render: the user plays it, clicks the timeline to comment on a moment or drags across it to comment on a range, then presses Send feedback and every note comes back to Claude in one batch. Claude then maps each note to a beat, fixes them, renders the next version and reviews it. Use when the user types /feedback, wants to give notes on a video, or after showing a new version."
 argument-hint: "[video file, default: the newest render] [--project Projects/<slug>]"
 ---
 

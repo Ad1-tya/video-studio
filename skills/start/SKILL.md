@@ -1,6 +1,6 @@
 ---
 name: start
-description: Make a video from an idea, a website or footage. The creative director of the studio, it runs the whole thing: one studio page that stays open, workers in the background, three short stops for the user (brief, brand + direction + music, script), a preview with feedback, then the final video. Use when the user types /start or asks for any new video without naming a skill ("make me a launch video", "I need a reel").
+description: "Make a video from an idea, a website or footage. The creative director of the studio, it runs the whole thing: one studio page that stays open, workers in the background, three short stops for the user (brief, brand + direction + music, script), a preview with feedback, then the final video. Use when the user types /start or asks for any new video without naming a skill (\"make me a launch video\", \"I need a reel\")."
 argument-hint: "[idea or url] [--chat]"
 hooks:
   Notification:
