@@ -12,7 +12,8 @@
  * show the presenter without re-trimming the file.
  */
 import React from "react";
-import { OffthreadVideo, useCurrentFrame } from "remotion";
+import { useCurrentFrame } from "remotion";
+import { Video as MediaVideo } from "@remotion/media";
 import { useBrand, withAlpha } from "../../lib/brand";
 import { prog, useMotion, useScene } from "../../lib/motion";
 import { useLayout } from "../../lib/layout";
@@ -49,11 +50,11 @@ export const PresenterVideo: React.FC<{ src?: string; style?: React.CSSPropertie
   const sc = useScene();
   const L = useLayout();
   return (
-    <OffthreadVideo
+    <MediaVideo
       src={resolveSrc(src ?? "presenter.webm")}
-      transparent
       muted
       trimBefore={sc.from > 0 ? sc.from : undefined}
+      fallbackOffthreadVideoProps={{ transparent: true }}
       style={{ position: "absolute", left: 0, top: 0, width: L.w, height: L.h, ...style }}
     />
   );

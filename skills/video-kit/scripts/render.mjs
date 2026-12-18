@@ -218,6 +218,17 @@ async function main() {
     const key = sha(common + JSON.stringify(scenes[i]) + (prev && overlap(scenes[i].in) ? JSON.stringify(prev) : '') + `${a}-${b}`);
     segs.push({ id: scenes[i].id, a, b, key });
   }
+  // --frames a-b: render just that range to out/test-a-b.mp4 (no cache, no audio), for timing and spot checks
+  if (args.frames) {
+    const [fa, fb] = String(args.frames).split('-').map(Number);
+    const t1 = Date.now();
+    const tf = path.join(outDir, `test-${fa}-${fb}.mp4`);
+    await R.renderMedia({ ...base, crf, outputLocation: tf, concurrency, frameRange: [fa, fb], scale, jpegQuality: quality === 'preview' ? 80 : 92, x264Preset: quality === 'preview' ? 'veryfast' : 'fast', pixelFormat: 'yuv420p' });
+    await browser.close({ silent: true }).catch(() => {});
+    fs.rmSync(serveDir, { recursive: true, force: true });
+    console.log(`ok render: ${path.relative(process.cwd(), tf)} (${fb - fa + 1} frames, ${((Date.now() - t1) / 1000).toFixed(1)} s, ${(((Date.now() - t1) / (fb - fa + 1))).toFixed(0)} ms/frame)`);
+    return;
+  }
   const segDir = ensureDir(path.join(outDir, 'segments', `${quality}-${ratio}`));
   const force = new Set(String(args.scenes ?? '').split(',').filter(Boolean).map(String));
   const todo = segs.filter((s) => args.fresh || force.has(String(s.id)) || !fs.existsSync(path.join(segDir, `${s.key}.mp4`)));
@@ -230,7 +241,7 @@ async function main() {
     const tmp = out.replace(/\.mp4$/, '.part.mp4');
     await R.renderMedia({
       ...base, crf, outputLocation: tmp, concurrency, frameRange: [s.a, s.b], scale,
-      jpegQuality: quality === 'preview' ? 80 : 95, x264Preset: quality === 'preview' ? 'veryfast' : 'medium', pixelFormat: 'yuv420p',
+      jpegQuality: quality === 'preview' ? 80 : 92, x264Preset: quality === 'preview' ? 'veryfast' : 'fast', pixelFormat: 'yuv420p',
       onProgress: ({ renderedFrames }) => {
         const pct = Math.round(3 + 92 * ((doneFrames + renderedFrames) / totalFrames));
         if (pct >= lastPct + 5) {
