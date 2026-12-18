@@ -32,9 +32,11 @@ export const lenOf = (s, bpm) => {
 // A carry only counts when the build can draw it: an object carry needs a definition with a `kind` (top-level `carry`
 // list or inline); a transition carry is an object-led `in.type`. A bare string like "match-cut" is not a carry.
 let carryKinds = new Map();
+// Named moves shots-to-video expands from a bare string (keep in step with MOVES in remotion/shots-to-video.mjs; a test checks).
+export const CARRY_MOVES = ['match-cut', 'screen-fill', 'pile-sweep', 'drop-flip', 'team-pop', 'tagline-closeup'];
 const carryOk = (e) => {
   if (e == null) return false;
-  if (typeof e === 'string') return !!carryKinds.get(e);
+  if (typeof e === 'string') return !!carryKinds.get(e) || CARRY_MOVES.includes(e);
   if (Array.isArray(e)) return e.some(carryOk);
   return !!(e.kind || carryKinds.get(e.id));
 };
