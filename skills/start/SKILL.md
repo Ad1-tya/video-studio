@@ -6,7 +6,7 @@ hooks:
   Notification:
     - hooks:
         - type: command
-          command: "p=$(cat ~/.video-studio/studio-port 2>/dev/null) && curl -s -m 2 -X POST http://127.0.0.1:$p/api/notify >/dev/null 2>&1 || true"
+          command: "p=$(cat ~/.video-studio/studio-port 2>/dev/null) && curl -s -m 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:$p/api/notify >/dev/null 2>&1 || true"
 ---
 
 # /start: the creative director
@@ -58,7 +58,7 @@ Start everything that can run at the same time **in one message**. The page must
 1. **Stop 1, Brief.** `node UI wait brief --project P`. Meanwhile the install and warm-up keep running.
 2. **In parallel, the moment the brief arrives:**
    - workers: `brand-scout`, `story-writer` (directions); `look-scout` when `brand.json` exists
-   - scripts: `music-pick` with the brief's moods (then `music-fetch`; `music-search` if it prints `fits no`), `tools.mjs install --need <extras the brief implies>`
+   - scripts: `music-pick` with the brief's moods (then `music-fetch`; `music-search` if it prints `fits no`), `tools.mjs install --yes --need <extras the brief implies>` (the step-0 OK covers these downloads)
 3. **Stop 2, Brand + direction + music.** `wait brand`. The page fills in as the files land. Apply the user's edits to `brand.json` and mark it approved; save the chosen direction and track in `state.json`. Then at once `assets.mjs P` (creates `public/`, copies the brand's files in).
 4. **In parallel:**
    - `story-writer` (full script for the chosen direction)

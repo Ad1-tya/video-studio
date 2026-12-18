@@ -33,7 +33,7 @@ idea: one screen, one camera. motif: the tilted plane. quiet: all of it. loud: t
 2 device   4-12  in:cut  camera:{push:1.045} highlight row @+8s 400ms ease-out
 3 device  12-24  in:cut  camera:{push:1.06} cursor clicks x2 sound:[tick@click]
 4 device  24-36  in:cut  type:{reveal:typewriter,cps:16} result slides up mask-up 600ms sound:[hit@settle]
-5 statement 36-42 in:dip-black 8f type:{reveal:mask-up,ms:700} "Experience the diff"
+5 statement 36-42 in:color-flip 8f type:{reveal:mask-up,ms:700} "Experience the diff"
 6 endcard  42-45 in:cut  wordmark hold 12f sound:[hit@in]
 ```
 **2. Playful hardware, 30 s, 16:9 (like Apple M6 mini)**
