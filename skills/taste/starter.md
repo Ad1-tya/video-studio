@@ -26,8 +26,8 @@ These hold for every video and every brand.
   or gradient text. Only when the brand kit says `gradients: true`. `[general]` HARD
 - **Everything on brand.** Only the brand's colours, fonts, shapes and voice, taken from its approved kit
   (`/brand`). No stock looks, default fonts or effects the brand doesn't use. `[general]` HARD
-- **Approve the brand and the script before building.** The user sees the final brand and every on-screen and
-  spoken line, and says yes, before anything renders. `[general]` HARD
+- **Approve the brand before building; the script is shown while building and can be edited any time before the final.** The user approves the final brand before anything renders, and
+  sees every on-screen and spoken line on the build page while the preview is made. `[general]` HARD
 
 ## Story and pacing
 - **Punchy, not slow. No dead zones.** Every second has motion or a line. `[general]` HARD

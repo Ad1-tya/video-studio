@@ -32,13 +32,13 @@ async function full(folder) {
   const ok = run("bash", [join(dir, "scripts", "setup.sh")], { cwd: dir });
   console.log(`\n${bold(ok ? "Your studio is ready." : "The studio is there, but some tools didn't install.")}`);
   if (!ok) console.log(`Run ${bold(`./scripts/setup.sh`)} in it again, or let /start install them.`);
-  console.log(`\n  cd ${JSON.stringify(dir)}\n  claude\n\nThen type ${bold("/start")}.\n`);
+  console.log(`\nOpen Claude Code here and type ${bold("/start")}:\n\n  cd ${JSON.stringify(dir)}\n  claude\n`);
 }
 
 async function skills() {
   console.log(`\n${bold("Adding the skills")}`);
   if (!run("npx", ["--yes", "skills@latest", "add", REPO])) process.exit(1);
-  console.log(`\nOpen Claude Code and type ${bold("/start")}. It asks once before installing the tools it needs (about 850 MB, no password).\n`);
+  console.log(`\nOpen Claude Code here and type ${bold("/start")}. It asks once before installing the tools it needs (about 850 MB, no password).\n`);
 }
 
 if (args.includes("--full")) await full(args.find((a) => !a.startsWith("-")));

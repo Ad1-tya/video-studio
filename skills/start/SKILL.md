@@ -1,6 +1,6 @@
 ---
 name: start
-description: "Make a video from an idea, a website or footage. The creative director of the studio, it runs the whole thing: one studio page that stays open, workers in the background, three short stops for the user (brief, brand + direction + music, script), a preview with feedback, then the final video. Use when the user types /start or asks for any new video without naming a skill (\"make me a launch video\", \"I need a reel\")."
+description: "Make a video from an idea, a website or footage. The creative director of the studio, it runs the whole thing: one studio page that stays open, workers in the background, two short stops for the user (brief, then brand + direction + music), a first preview within minutes that opens straight into feedback, then the final video. Use when the user types /start or asks for any new video without naming a skill (\"make me a launch video\", \"I need a reel\")."
 argument-hint: "[idea or url] [--chat]"
 hooks:
   Notification:
@@ -27,7 +27,7 @@ Paths (always absolute; workers don't share your working folder):
    - Save the answers: `node KIT/scripts/tools.mjs settings set engine=<remotion|hyperframes> company4plus=<true|false> asked.install=<now> asked.licence=<now>`.
    - On yes, start `node KIT/scripts/tools.mjs install && node KIT/scripts/render.mjs P --warm` **in the background** and carry on. Without install work, still start `render.mjs P --warm` in the background.
    - In the same message, always ask how they want to work, with two buttons: **Open the studio** (first, recommended) and **Use chat instead**. Skip it with `--chat` (chat) or when they've already chosen in `settings.json` → `mode`. Save the choice with `settings set mode=<studio|chat>`.
-3. **Open the studio:** start `node UI serve --project P --no-open` in the background. It prints the URL.
+3. **Open the studio:** start `node UI serve --project P --no-open` in the background. It prints the URL (if a project is in progress, reopen that one). After the install message, say once: "Tools are installing in the background. You're in the studio now." plus the link.
    - **Desktop app:** open that URL in the side Browser pane. **Anywhere else:** run it without `--no-open` (it opens their browser) and print the link once, so terminal users can click it.
    - In chat mode, or with no browser at all, ask the page's questions in chat instead (`reference/chat-mode.md`).
 4. **Find the taste file** with the `/taste` rule: in `ROOT/taste/`, then `~/.video-studio/taste/`, the file marked `default: true`, else the one `STUDIO.md` names, else the only one; with none, `SKILLS/taste/starter.md`. That is `TASTE`. Keep the rules that apply to this video type.
@@ -39,63 +39,49 @@ Start each worker with the Agent tool, in the background, as `general-purpose`, 
 
 > Follow `SKILLS/start/workers/<name>.md`. SKILLS=`<abs>`, ROOT=`<abs>`, P=`<abs>`, TASTE=`<abs>`. Priority: TASTE > brief > motion_tokens > handbook; HARD rules never broken. Mode: … Inputs: … Write: … Return 3 lines.
 
-Start everything that can run at the same time **in one message**. The page must never go quiet: emit an event before each step you do yourself (writing the shot list, sound effects, the engine input, checks), as well as at its end. Report your own progress with `node KIT/scripts/events.mjs emit P <step> <kind> "<plain words>"`; workers emit their own.
+Start everything that can run at the same time **in one message**. The page must never go quiet: emit an event before and after each step you do yourself, with `node KIT/scripts/events.mjs emit P <step> <kind> "<plain words>"`; workers emit their own.
 
 | Worker | Model | When |
 |---|---|---|
-| `brand-scout` | sonnet | after the brief, unless `ROOT/brands/<b>/brand.json` is approved |
-| `story-writer` | (inherit) | after the brief: 3 directions. After stop 2: the full script. |
-| `look-scout` | haiku | once `P/brand.json` exists: when brand-scout returns, or at once for an approved brand |
-| `scene-builder` | (inherit) | after stop 3 |
-| `taste-check` | sonnet | after each preview render |
+| `brand-scout` | sonnet | after the brief, unless the brand is approved in `ROOT/brands/<b>/` or `~/.video-studio/brands/<b>/` |
+| `story-writer` | (inherit) | after the brief: 3 directions. After stop 2: the script. |
+| `look-scout` | haiku | **always**, once `P/brand.json` exists (at once for an approved brand) |
+| `scene-builder` | (inherit) | only for shots that need a custom scene, in parallel with rendering the rest |
+| `taste-check` | sonnet | on each preview, in parallel with the user's feedback |
 | `music-search` | haiku | only if `music-pick` prints `fits no` |
 
-**User stops:** before each `wait`, mark it with `node KIT/scripts/events.mjs start P <brief|brand|script|feedback|final> --who user` (the page shows it as the user's turn); after the answer, `events.mjs end P <stop>`. Run every `wait` in the background; exit 2 means it timed out: run it again, answers are kept.
+**User stops:** before each `wait`, `node KIT/scripts/events.mjs start P <brief|brand|feedback|final> --who user`; after the answer, `events.mjs end P <stop>`. Run every `wait` in the background; exit 2 means it timed out: run it again, answers are kept.
 
-**State:** write `P/state.json` at every step: `{ step, engine, brand, direction_id, track_id, files, updated }` (`step` is brief, brand, script, preview, feedback or final; format in the contract).
+**State:** write `P/state.json` at every step: `{ step, engine, brand, direction_id, track_id, files, updated }` (`step` is brief, brand, script, preview, feedback or final).
 
 **Order:**
 1. **Stop 1, Brief.** `node UI wait brief --project P`. Meanwhile the install and warm-up keep running.
-2. **In parallel, the moment the brief arrives:**
-   - workers: `brand-scout`, `story-writer` (directions); `look-scout` when `brand.json` exists
-   - scripts: `music-pick` with the brief's moods (then `music-fetch`; `music-search` if it prints `fits no`), `tools.mjs install --yes --need <extras the brief implies>` (the step-0 OK covers these downloads)
-3. **Stop 2, Brand + direction + music.** `wait brand`. The page fills in as the files land. Apply the user's edits to `brand.json` and mark it approved; save the chosen direction and track in `state.json`. Then at once `assets.mjs P` (creates `public/`, copies the brand's files in).
-4. **In parallel:**
-   - `story-writer` (full script for the chosen direction)
-   - `music-fit.mjs` to the target length (it writes `beats.json`)
-   - footage only: `transcribe.mjs` and `matte.mjs`
-5. **Stop 3, Script.** `wait script`. Apply the inline edits word for word.
-6. **Write `shots.json` yourself:** the shot list in handbook vocabulary (section 2). Then start `scene-builder` (it checks stills with `render.mjs P --stills`) and, in parallel, write `sfx.json` from the shots and run `mix.mjs ... --track P/music/track.json --credits P/credits.txt`. `video.json` always comes from `shots.json` through one command (`KIT/remotion/shots-to-video.mjs`); never hand-patch it.
-7. **Preview:**
-   - `render.mjs P --quality preview` (it uses the engine in `settings.json`), then `checks.mjs`, then `taste-check`.
-   - Fix anything marked *must fix* before the user sees it. Every `checks.mjs` error and every still warning is must-fix (look at the frames; never dismiss one as a dark background).
-   - Then stop 4, `wait feedback` (and `wait final` after **Make the final video**).
-8. **Feedback rounds:** map each note to a shot by its time against `video.json` scenes (`from`, `dur`), not the page's beat number, change only those shots, and re-render (only the changed scenes are rendered again). Repeat until they press **Make the final video**.
-9. **Final:**
-   - `render.mjs P --quality final`, then `checks.mjs`.
-   - Credits come from `credits.txt`. Thumbnail: one frame of the end card, `ffmpeg` (`tools.mjs which ffmpeg`) to `P/out/thumb-<ratio>-v<N>.jpg`. If `ROOT/Output/` exists, copy the final there as `<slug>-<ratio>-v<N>.mp4`.
-   - Offer `/learn-taste`: in chat mode in one line; in studio mode as a `done` event on step `final`.
+2. **The moment the brief arrives, in parallel:** `brand-scout` (or copy the approved brand), `story-writer` (directions), `look-scout` when `brand.json` exists; `music-pick` with the brief's moods (then `music-fetch`; `music-search` if `fits no`); `tools.mjs install --need <extras>`.
+3. **Stop 2, Brand + direction + music.** `wait brand`. Apply the user's edits to `brand.json`, mark it approved and save it to `ROOT/brands/<slug>/` **and** `~/.video-studio/brands/<slug>/`. Save the direction and track in `state.json`. Then at once `assets.mjs P`. **This is the last stop before the preview.**
+4. **Build at once, in parallel:** `story-writer` (script), `music-fit.mjs` (writes `beats.json`), footage only `transcribe.mjs` and `matte.mjs`. The script shows on the build page; the user can edit it any time (`answers/script.json`): rebuild only the shots it touches.
+5. **Treatment, then shots (section 2).** Write `P/treatment.md`, then `shots.json` with stock scenes and moves wherever they fit, then `node KIT/scripts/shots-lint.mjs P` until it prints `ok` (never build on a failing lint).
+6. **Deterministic build, no worker:** `node KIT/remotion/shots-to-video.mjs P ...` → `mix.mjs ... --track P/music/track.json --credits P/credits.txt` (from `sfx.json`) → `render.mjs P --quality preview` → `checks.mjs`. Never hand-patch `video.json`. Shots that need a custom scene go to `scene-builder` while the rest renders; re-render just those scenes when it returns.
+7. **Feedback opens on the first preview.** `wait feedback` the moment `out/preview-v1.mp4` exists: no silent re-renders before the user sees it. In parallel, `taste-check` and the stills (`render.mjs P --stills`) review it; their notes appear on the feedback page as Claude's own notes (`P/review.json`). Each round fixes the user's notes and Claude's together: map each note to a shot by its time against `video.json` scenes, change `shots.json`, re-lint, rebuild (only changed scenes render).
+8. **Final:** when they press **Make the final video**, fix every open *must fix* first, then `render.mjs P --quality final` and `checks.mjs`. Thumbnail: one end-card frame (`tools.mjs which ffmpeg`) to `P/out/thumb-<ratio>-v<N>.jpg`; credits from `credits.txt`; if `ROOT/Output/` exists, copy the final there as `<slug>-<ratio>-v<N>.mp4`. Append `{ brand, type, treatment, shots, output, date }` to `~/.video-studio/history.jsonl`. Offer `/learn-taste` (chat mode: one line; studio: a `done` event on `final`).
 
-**Approvals rule:** nothing the user will see in the video is built before stops 2 and 3. Work done early (searches, downloads, warm-up) is thrown away if they change their mind.
+**Time budget:** after stop 2, the first preview within about 3 minutes for a 20 to 30 s launch. Anything slower shows its reason on the page (`emit P preview progress "<why>"`).
 
-## 2. Directing: the shot list
+**Approvals rule:** nothing the user will see is rendered before stop 2. The script is shown while building and can be changed any time before the final.
 
-Read `reference/handbook/index.md` once per video, then only the topic files you need. To direct a video:
-1. **Length:** the brief's `length_s` always wins over any handbook default. Fit the structure to it.
-2. **Motion language:** take it from `brand.json` → `motion_tokens` (brand-scout derives them).
-3. **Structure:** pick it from `reference/handbook/structures.md` for this video type.
-4. **One big idea:** choose it, plus one signature move or motif, and keep it all the way through.
-5. **Write `shots.json`:** for every shot, give the scene, the beats it lasts, the words, the media, the transition in, the type reveal, the camera move and the sound hits, with numbers. For example: "match cut on the laptop screen, 600 ms, ease-out; words stagger by word, 60 ms apart". Use the brand's `transitions_ok`, never its `dont` list.
-6. **Before the preview:** run the director's checklist (`reference/handbook/checklist.md`).
+## 2. Directing: treatment, then the shot list
+
+Read `reference/handbook/index.md` once per video, then only the topic files you need. Taste is creative direction, not just a defect list.
+1. **Write `P/treatment.md` (10 to 15 lines) before any shot:** the one big idea; the signature move (start from `brand.json` → `signature_motion`); one motif that returns at least 3 times; 2 or 3 carries (object-led transitions that take an element across a cut: `screen-fill`, `pile-sweep`, `drop-flip`, `team-pop`, `tagline-closeup`, `match-cut`; see `KIT/pieces.md`); the pacing curve (fast, calm, the lift, the biggest hit); the real-film moves it borrows (`real-films.md`); how `TASTE`'s motion and pacing rules shape it; what `look.md` and this brand's past films (`~/.video-studio/history.jsonl`) add.
+2. **Length:** the brief's `length_s` wins over every default. **Structure:** `structures.md` for this type.
+3. **Write `shots.json`:** for every shot the scene, its beats, words, media, transition in (with `carry` where the treatment says), type reveal, camera move, sound hits, with numbers; mark the signature shot `"signature": true`. Vary reveals, moves, lengths and layouts. Use the brand's `transitions_ok`, never its `dont`.
+4. **Lint, then the checklist** (`reference/handbook/checklist.md`) before building.
 
 ## 3. Rules
 
 - **Plain words everywhere** on the page and in chat. No skill names, no file paths, unless the user asks.
-- **Keep your context small:**
-  - Never read whole web pages, big JSON files or frames yourself. Workers and scripts do that and write files.
-  - Read a worker's 3-line return and open its file only if you need to.
-  - Look at one contact sheet per version.
-- **State is on disk** (`P/state.json`). After a context reset, or if the user says "continue", read `state.json` and carry on from the step it names.
-- **Copy:** follow the user's taste file and the no-slop rules in `SKILLS/storyboard/references/copy.md`.
-- **After step 0, the page is the conversation.** Every later question is one of the page's stops. If you truly must ask something in chat, first emit `events.mjs emit P <step> wait "<question>" --who chat`, so the page shows the banner.
-- **Downloads and installs** are covered by the user's OK at step 0. Anything else outside that (paid voices, new software) needs a fresh yes.
+- **Every chat message during a run ends with one line:** `Studio: http://127.0.0.1:<port>` (from `P/.studio.json`), so the user can always get back. `/start` again with a project in progress reopens the page (`serve` prints the running URL) and reprints the link.
+- **Keep your context small:** never read whole web pages, big JSON files or frames yourself; read a worker's 3-line return and open its file only if needed; look at one contact sheet per version.
+- **State is on disk** (`P/state.json`). After a context reset, or if the user says "continue", read it and carry on from the step it names.
+- **Copy:** follow `TASTE` and the no-slop rules in `SKILLS/storyboard/references/copy.md`.
+- **After step 0, the page is the conversation.** If you truly must ask in chat, first `events.mjs emit P <step> wait "<question>" --who chat`.
+- **Downloads and installs** are covered by the user's OK at step 0. Anything else (paid voices, new software) needs a fresh yes.

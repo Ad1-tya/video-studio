@@ -38,6 +38,9 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 | `music/` | cached track MP3s, `used.json` (tracks used per brand) |
 | `models/`, `bin/`, `ffmpeg/` | whisper models, compiled helpers (matte), ffmpeg-static |
 | `studio-port` | the port of the running studio page, for the notification hook |
+| `brands/<slug>/` | every approved brand kit (a copy of `ROOT/brands/<slug>/`), so a fresh folder knows the user's brands. The director looks here before scouting. |
+| `taste/<name>.md` | a copy of the user's taste file (`/learn-taste` saves it), found when `ROOT/taste/` has none |
+| `history.jsonl` | one line per final video: `{ date, brand, type, treatment, shots, output }` (`treatment` is the text of `treatment.md`, `shots` the path or the shots), read by look-scout and the director for that brand |
 
 **`settings.json`:**
 ```json
@@ -55,7 +58,10 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 |---|---|---|
 | `brief.json` | studio page | what, brand, brand_source, type, ratios, length_s, voice, footage, references |
 | `brand.json` | brand-scout, or copied from `ROOT/brands/<b>/` | the brand (below) plus `motion_tokens` |
-| `look.md` | look-scout | style brief, at most 15 lines |
+| `look.md` | look-scout | style brief, at most 15 lines (always written) |
+| `treatment.md` | director | the creative treatment, written before any shot: big idea, signature move, motif, 2 or 3 carries, pacing curve, borrowed real-film moves, how the taste file shapes it |
+| `shots-lint.json` | shots-lint | `{ pass, problems, stats }`; the director builds only on a pass |
+| `review.json` | taste-check | Claude's notes on a preview, shown on the feedback page: `{ version, pass, notes: [{ t, t2, shot, must_fix, kind: creative\|taste\|checklist\|technical, text }] }` |
 | `directions.json` | story-writer | `[{ id, name, logline, hook, beats: [string], tone, why, risk, recommended: bool }]`, exactly 3, exactly one recommended |
 | `script.json` | story-writer | the script (below) |
 | `shots.json` | director | the shot list in handbook vocabulary (below) |
@@ -68,9 +74,9 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 | `events.jsonl` | everyone, via `events.mjs` | progress for the studio page (below) |
 | `timeline.json` | `events.mjs` | `[{ step, who: "claude"\|"user", start, end }]` |
 | `state.json` | director, at every step | where the run is (below) |
-| `answers/<page>.json` | studio page | the user's answers: brief, brand, script, feedback, final |
+| `answers/<page>.json` | studio page | the user's answers: brief, brand, feedback, final; `script` whenever the user edits the script on the build page (no stop) |
 | `out/` | render | `preview-v<N>.mp4`, `final-<ratio>-v<N>.mp4`, `segments/`, `stills/`, `renders.jsonl`, `contact.jpg` |
-| `checks.json`, `review.md` | checks, taste-check | the automatic checks; the fresh-eyes review |
+| `checks.json`, `review.md` | checks, taste-check | the automatic checks; the fresh-eyes review in words |
 
 **`script.json`** (story-writer; the Script page shows and edits it; the director turns it into `shots.json`):
 ```json
@@ -97,7 +103,7 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 - `kind`: start, progress, done, error, wait, ask. The page server also writes answered, notification and clear.
 - `who`: `claude` (default), `user` (a user stop: the page shows it as the user's turn, not as work), `chat` (a question asked in chat; the page shows a banner).
 - Older lines used `t` instead of `ts`; readers accept both (`readEvents()` in `scripts/lib/events.mjs`).
-- Write events only through `events.mjs` (never by hand). Workers use step names the page maps to its steps: `brand-scout`, `directions`, `look`, `music` (brand step); `story-writer` (script step); `build`, `checks` (preview step). The director marks a user stop with `events.mjs start P <brief|brand|script|feedback|final> --who user`.
+- Write events only through `events.mjs` (never by hand). Workers use step names the page maps to its steps: `brand-scout`, `directions`, `look`, `music` (brand step); `story-writer` (script step); `build`, `checks` (preview step). The director marks a user stop with `events.mjs start P <brief|brand|feedback|final> --who user` (the script is no longer a stop).
 
 ## brand.json
 
@@ -112,13 +118,15 @@ The brand skill's format, plus these keys the engines read:
   "logo_build": { "h": 910, "parts": [ { "src": "logos/mark.svg", "w": 600, "keep": true }, { "src": "logos/word.svg", "w": 1400 } ] },
   "devices": { "laptop": { "shape": "illustrations/laptop.svg", "screen": [120, 80, 1680, 1050], "radius": 12 } },
   "radius": 12,
-  "motion_tokens": { }, "notes": { "hide": [] } }
+  "signature_motion": "pretty ambitious closes up into preamb; paper shapes drop and settle at a 2° lean, 640 ms ease-out",
+  "motion_tokens": { }, "notes": { "hide": [], "missing": [] } }
 ```
 - `roles`: role name to a colour name or hex. Roles the engine asks for: `bg`, `fg`, `accent`, `secondary`, `on_dark`, `on_light`. Without `roles`, `colors[].role` is used, then a guess from luminance and saturation.
 - `url`: shown on the end card.
 - `logo_build`: the logo in parts for the LogoBuild piece; `h` is the parts' common height in their own units, `w` each part's width, `keep` the part that stays when the logo closes.
 - `devices`: the brand's own device drawings; `screen` is `[x, y, w, h]` in the SVG's viewBox units. Without them, a clean frame is drawn in brand colours.
 - All file paths are relative to the brand folder, and so to `P/public/`: `assets.mjs P` copies the brand folder's files there with the same paths.
+- `signature_motion`: the site's own signature animation in a sentence or two (loaders, hero, hover, `@keyframes`, GSAP/Framer configs), with timings. The first candidate for the video's signature move.
 - `wordmark`: `{ text, font, weight, style }` when the logo is the name set in type; `logos` then lists only real files (or none).
 - `images`: product screenshots (`[{ file, label }]` or paths).
 - `notes.hide`: screenshots showing test or personal data, for the assets script to blur or relabel. `notes.missing`: what brand-scout looked for and didn't find.
@@ -141,15 +149,18 @@ The brand skill's format, plus these keys the engines read:
 
 ## shots.json
 
-The director's shot list; scene-builder turns it into `video.json`.
+The director's shot list, written after `treatment.md` and checked by `shots-lint.mjs`; `remotion/shots-to-video.mjs` turns it into `video.json`.
 ```json
 { "fps": 30, "ratio": "16x9", "template": "launch",
   "shots": [ { "id": 3, "scene": "device", "beats": 8, "text": "Legal research for Nepali lawyers",
                "media": "public/app.png", "props": { "device": "laptop", "bg": "secondary" },
                "in": { "type": "match-cut", "on": "laptop-screen", "ms": 600 },
                "type": { "reveal": "word-stagger", "stagger_ms": 60 }, "camera": { "push": 1.045 },
-               "sound": ["tap@in"], "note": "screen fills as the background snaps to indigo" } ] }
+               "sound": ["tap@in"], "note": "screen fills as the background snaps to indigo",
+               "carry": "screen-fill", "signature": true, "layout": "device-center" } ] }
 ```
+- `start_s`/`end_s` (or `beats`) time the shot. `carry`: an object-led transition that takes an element across the cut into this shot (`screen-fill`, `pile-sweep`, `drop-flip`, `team-pop`, `tagline-closeup`, `match-cut`; see `pieces.md`). `signature: true` marks the shot(s) that carry the treatment's signature move. `layout` (optional) names the composition, for the lint; without it the lint uses scene + text position + device.
+- **shots-lint** fails when more than half the shots share one reveal or one camera move, shot lengths are near-uniform (stddev under 25% of the mean), a launch of 15 s or more has fewer than 2 carries or object-led transitions, no shot is `signature`, one layout repeats more than twice in a row, or the end card holds more than 2.5 s after its last element lands.
 
 ## video.json
 
@@ -180,6 +191,7 @@ Call them as `node SKILLS/video-kit/scripts/<name>.mjs ...`. Each has `--help`, 
 |---|---|---|
 | `tools.mjs` | `check` \| `install [--need captions,footage,refs] [--yes]` \| `which <ffmpeg\|ffprobe\|whisper\|yt-dlp>` \| `settings get [key]` \| `settings set key=value ...` | `tools.json`, `settings.json`. `check` says `first run yes` when settings.json is missing. Install: engine npm install, ffmpeg (system with the needed filters, else ffmpeg-static), the browser. brew/winget commands are printed, never run. |
 | `events.mjs` | `emit P <step> <kind> "<msg>" [--pct n] [--eta s] [--who claude\|user\|chat]`; `start P <step> [--who user]`; `end P <step>` | `events.jsonl`, `timeline.json` |
+| `shots-lint.mjs` | `P` or `shots.json` | the creativity lint above; `ok shots-lint: ...` or `error: shots-lint: N problems: ...`; `shots-lint.json` |
 | `music-pick.mjs` | `--type launch --length 30 --mood calm,warm --brand x [--exclude ids] [--project P] [--reuse]` | `P/music/track.json`. Prints `fit 0.6, fits yes`. `fits: false` means no library track matches even one requested mood: then run music-search. Tracks that match a mood always rank above those that don't. |
 | `music-fetch.mjs` | `<track id> --project P` | cached MP3, copy in `P/music/` |
 | `beats.mjs` | `<audio> --out beats.json` | tempo, beats, bars, hits, end hit |

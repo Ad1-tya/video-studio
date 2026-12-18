@@ -27,7 +27,7 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 - 3 directions that are really different: a different hook, structure or tone, not three wordings of one idea.
 - Use real names, products and numbers from the source only. Never invent any.
 
-**Mode `script`:** for the chosen direction, write `P/script.json`, exactly this shape (schema: `SKILLS/video-kit/ARCHITECTURE.md` → "script.json"):
+**Mode `script`:** for the chosen direction, write `P/script.json` (there is no script stop: the page shows it while the video builds, and the user may edit it any time; edits arrive as `P/answers/script.json`), exactly this shape (schema: `SKILLS/video-kit/ARCHITECTURE.md` → "script.json"):
 ```json
 { "title": "Acme launch", "slug": "acme-launch", "direction": "d2", "template": "launch", "ratio": "16x9", "length_s": 25, "voice": "text",
   "beats": [

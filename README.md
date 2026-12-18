@@ -20,6 +20,8 @@ Then open Claude Code and type:
 
 Or skip the command and say what you want: "make a launch video for my app".
 
+The studio page opens by itself. Every message from Claude during a video ends with its link (`Studio: http://127.0.0.1:…`), and typing `/start` again reopens the video you were working on.
+
 **First run.** `/start` asks once: "To make videos I need to install a few free tools (about 850 MB, no password)". On
 yes it installs them in the background (the video engine, ffmpeg and a headless Chrome, into `~/.video-studio`) and
 carries on with your brief while it works. Nothing else on your machine changes. Extras such as speech

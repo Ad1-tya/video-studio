@@ -25,7 +25,7 @@ Sources: numbers marked "official" come from Material 3, IBM Carbon and Atlassia
 ## How to direct a video (12 steps)
 
 1. Read `brand.json` and its `motion_tokens`. If tokens are missing, derive them with brand-motion.md before anything else.
-2. Write the big idea in one sentence (not-generic.md). If you cannot, stop and ask the story-writer for a sharper direction.
+2. Write `treatment.md` before any shot: the big idea in one sentence (not-generic.md), the signature move (from `signature_motion`), the motif, 2 or 3 carries, the pacing curve. If you cannot, stop and ask the story-writer for a sharper direction.
 3. Choose one motif: a shape, object, line or move that returns at least three times and can carry the end card.
 4. Pick the structure for the video type (structures.md) and the matching arc in real-films.md.
 5. Set the pace from the material, not the personality: UI and macro shots slow, image collage fast (edit-grammar.md).
@@ -34,7 +34,7 @@ Sources: numbers marked "official" come from Material 3, IBM Carbon and Atlassia
 8. Decide where the video is loud and where it is quiet: one loudest moment, one deliberate hold (not-generic.md, sound.md).
 9. Lay out the beats on `beats.json`: section changes on bars, key moves on hits, the end hit on the logo (sound.md).
 10. Write `shots.json`: for each shot give scene, beats, words, media, `in` transition with ms, type reveal, camera move, sound hits, and a one-line note that says why this shot exists.
-11. Run checklist.md against `shots.json` before building, and again on the preview contact sheet.
+11. Run `shots-lint.mjs` and checklist.md against `shots.json` before building, and again on the preview contact sheet.
 12. Brief workers with numbers, not adjectives: "push 1 to 1.045 over the shot, linear; words stagger 60 ms; expo-out 450 ms", never "smooth and premium".
 
 ## Defaults when the brief says nothing

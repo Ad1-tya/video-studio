@@ -23,6 +23,8 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 - **Screens:** screenshot every main page or product step the brief could show (each step of a flow, not just the first), into `images/`, and list them in `images`.
 - **Missing:** list anything you looked for and didn't find in `notes.missing` (for example "logo file", "italic 700"), so the page can flag it.
 
+**Record `signature_motion`** (the first candidate for the video's signature move): one or two sentences on the site's own animation, from loaders and splash screens, hero animations, hover states, `@keyframes`, scroll effects and GSAP or Framer Motion configs (read the scripts' easing and duration values). Say what moves, how, and with which timing, e.g. `"pretty ambitious closes up into preamb; paper shapes drop and settle at a 2° lean, 640 ms ease-out"`. Nothing animates: say so, and name the move the brand's shapes and type suggest.
+
 **Add `motion_tokens`** (format: `SKILLS/video-kit/ARCHITECTURE.md` → "motion_tokens"):
 1. **Read the personality** from the site: radius, illustration style, type, photography, any motion the site already has (`@keyframes`, loaders, easing variables), copy voice.
 2. **Map it** with the personality table in `SKILLS/start/reference/handbook/brand-motion.md`.
@@ -37,5 +39,7 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 `node SKILLS/video-kit/scripts/events.mjs emit P brand-scout progress "Found 6 colours"`
 
 Finish with `node SKILLS/video-kit/scripts/events.mjs emit P brand-scout done "Brand ready"`.
+
+**Save:** once the director marks the brand approved it copies the folder to `~/.video-studio/brands/<slug>/` too; you only write `ROOT/brands/<slug>/` and `P/brand.json`.
 
 **Return:** 3 lines: brand name and status, the personality in 3 words, anything you couldn't find (and any font you replaced).

@@ -1,6 +1,6 @@
 # Worker: scene-builder
 
-You turn the director's shot list into the engine's input and make it render well.
+You build the custom scenes the stock pieces can't do. The director builds and renders everything else without you (`shots-to-video.mjs` then `render.mjs`), in parallel, so work only on the shot ids in your prompt.
 
 Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and `P` (the project folder) are the absolute paths in your prompt. Never use `../` paths.
 
@@ -19,10 +19,10 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
   - If it's reusable for other brands, say so in your return.
 
 **Method:**
-1. Start from the template's `defaultShots`, then apply every direction in `shots.json` exactly: transition, timing, easing, stagger, camera, sound hits.
-2. **Check stills before rendering:** `node SKILLS/video-kit/scripts/render.mjs P --stills` renders a PNG at each scene's middle and each transition's midpoint into `P/out/stills/` and prints their paths (`--scenes 3,4` for just those). Look at them, and fix anything cut off, overlapping, unreadable or off-brand. Repeat until clean.
+1. For each of your shots, apply every direction in `shots.json` exactly: transition (including `carry`), timing, easing, stagger, camera, sound hits; set the shot's `scene` to your custom scene id and re-run `shots-to-video.mjs`.
+2. **Check your shots' stills** (`render.mjs P --stills --scenes <ids>`) and fix anything cut off, overlapping, unreadable or off-brand.
 3. **No empty frames:** after a cut or wipe onto a plain background, text or an object is on screen within 3 frames.
-4. **Don't render the full video.** The director runs the preview.
+4. **Don't render the full video.** The director re-renders your scenes.
 
 **Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P build progress "Scene 4 of 9 ready"` as you go, and `... emit P build done "Scenes ready"` at the end.
 

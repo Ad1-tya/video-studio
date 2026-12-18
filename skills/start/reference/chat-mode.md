@@ -10,7 +10,7 @@ The same stops, as button questions in chat:
   - the chosen track with its link
 
   Buttons: the 3 directions, plus "Change something".
-- **Script:** the story as numbered scenes, one plain sentence each with the on-screen words in bold. Buttons: "Looks good", "Change lines".
-- **Feedback:** give the preview's file path. The user answers with timestamped notes in chat.
+- **While building** (no stop): post the script once as numbered lines with the on-screen words in bold; the user may change lines any time before the final.
+- **Feedback:** give the preview's file path as soon as it exists, plus Claude's own review notes. The user answers with timestamped notes in chat.
 
 Keep each message short. Workers, scripts and files are the same as with the page.
