@@ -20,7 +20,7 @@ export async function mountFeedback(app, data, opts = {}) {
   const signal = opts.signal;
   let syncFoot = () => {};
   const KEY = `studio-feedback:${data.video}`;
-  const versionOf = (v) => (v || "").split("/").pop().replace(/\.[^.]+$/, "").match(/v\d+$/)?.[0] || "an earlier version";
+  const versionOf = (v) => (v || "").split("/").pop().replace(/\.[^.]+$/, "").match(/v\d+$/)?.[0] || (v === data.video ? "this preview" : "an earlier version");
   const history = data.history || [];
   let showHistory = false;
   let comments = JSON.parse(localStorage.getItem(KEY) || "[]");

@@ -25,7 +25,7 @@ export function mountFinal(el, ctx) {
     if (!finals.length) {
       title.textContent = "Making the final video";
       lead.textContent = "Full quality this time. The files appear here when it's done.";
-      body.replaceChildren(panel.el);
+      body.replaceChildren(panel.el, ctx.readOnly ? null : h("p", {}, quiet("Use chat instead", () => ctx.useChat("final"))));
       return;
     }
     title.textContent = "Your video is ready";
@@ -57,7 +57,8 @@ export function mountFinal(el, ctx) {
       ctx.readOnly ? null : pending ? h("div", { class: "progress-wrap" }, h("p", { class: "hint" }, `Making ${[].concat(snap.answers.final.ratios || []).join(", ").replace(/x/g, ":")}`), panel.el)
         : options.length ? (asking
           ? h("div", { class: "another" }, h("p", { class: "field-label" }, "Make another format"), pick, h("div", { class: "row" }, make, quiet("Cancel", () => { asking = false; key = ""; draw(); })))
-          : quiet("Make another format", () => { asking = true; key = ""; draw(); })) : null);
+          : quiet("Make another format", () => { asking = true; key = ""; draw(); })) : null,
+      ctx.readOnly ? null : h("p", {}, quiet("Use chat instead", () => ctx.useChat("final"))));
   };
   draw();
   return { update(n) { snap = n.snap; events = n.events; draw(); }, destroy() { panel.destroy(); } };

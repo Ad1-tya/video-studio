@@ -93,6 +93,8 @@ export function mountBrand(el, ctx) {
     if (brandBusy() && !(b.colors || []).length) return h("div", { class: "swatches-v2" }, ...[0, 1, 2, 3].map(() => skeleton("chip-sk", "Finding colours")));
     return wrap;
   }
+  // Keep the keyboard where it was after a colour changes: on the same chip, or the one that took its place.
+  const refocus = (i) => { const chips = brandBox.querySelectorAll(".chip-v2"); chips[Math.min(i, chips.length - 1)]?.focus(); };
   const working = () => (colors ||= (snap.brand?.colors || []).map((c) => ({ ...c, orig: c.name })));
   function setColour(i, v) {
     const c = working()[i];
@@ -101,20 +103,20 @@ export function mountBrand(el, ctx) {
       if (first && first.toLowerCase() === v.toLowerCase()) edits.delete(c.orig); else edits.set(c.orig, { name: c.orig, from: first, to: v });
     } else { const a = added.find((x) => x === c); if (a) a.hex = v; }
     c.hex = v;
-    brandKey = ""; drawBrand(); syncApprove();
+    brandKey = ""; drawBrand(); syncApprove(); refocus(i);
   }
   function removeColour(i) {
     const list = working();
     const [c] = list.splice(i, 1);
     if (c.orig) { removed.push({ name: c.orig, hex: (snap.brand.colors || []).find((x) => x.name === c.orig)?.hex || c.hex }); edits.delete(c.orig); }
     else added.splice(added.indexOf(c), 1);
-    brandKey = ""; drawBrand(); syncApprove();
+    brandKey = ""; drawBrand(); syncApprove(); refocus(i);
     toast(`${c.name || "Colour"} removed`);
   }
   function addColour(v) {
     const c = { name: `Colour ${working().length + 1}`, hex: v, role: "" };
     working().push(c); added.push(c);
-    brandKey = ""; drawBrand(); syncApprove();
+    brandKey = ""; drawBrand(); syncApprove(); refocus(working().length - 1);
   }
 
   function uploadTile() {

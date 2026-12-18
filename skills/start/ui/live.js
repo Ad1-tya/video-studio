@@ -119,13 +119,26 @@ export const ago = (ms) => {
   return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 };
 
-/** The banner: Claude is waiting in chat (an ask/wait for chat, or a Notification hook), until anything newer comes. */
-export function chatWait(events) {
-  const last = events[events.length - 1];
-  if (!last) return null;
-  if (last.kind === "notification" || ((last.kind === "ask" || last.kind === "wait") && last.who === "chat")) return last;
+/**
+ * The banner: Claude is waiting in chat. Raised by a Notification hook (/api/notify) or an ask/wait for chat.
+ * Progress, done and error lines don't lower it (a render keeps reporting while a permission prompt sits in chat);
+ * a newer start, wait, answered, non-chat ask, or an explicit clear does.
+ * Idle notifications ("Claude is waiting for your input") are ignored while a page is waiting for the user,
+ * because then the answer belongs on this page, not in chat.
+ */
+export function chatWait(events, pending = []) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.kind === "clear" || e.kind === "start" || e.kind === "answered" || (e.kind === "wait" && e.who !== "chat") || (e.kind === "ask" && e.who !== "chat")) return null;
+    if (e.kind === "notification") {
+      if (isIdle(e) && pending.length) continue;
+      return e;
+    }
+    if ((e.kind === "ask" || e.kind === "wait") && e.who === "chat") return e;
+  }
   return null;
 }
+const isIdle = (e) => /idle/i.test(e.raw?.type || e.raw?.notification_type || "") || /waiting for your input/i.test(e.msg);
 
 /** One stream for the page. Calls onSnap(snapshot) and onEvents(allEvents, newOnes). Reconnects by itself. */
 export function connect({ onSnap, onEvents, onStatus }) {

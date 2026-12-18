@@ -371,13 +371,17 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
   // Brand files: relative to the project, its public/ folder, then brands/<slug>/ and Brand/.
   const brandBases = () => {
     const s = snap.brand?.slug;
-    return [PROJECT, path.join(PROJECT, "public"), snap.brand?.dir && path.resolve(root, snap.brand.dir), s && path.join(root, "brands", s), path.join(root, "Brand")].filter(Boolean);
+    // Brand/ (the studio owner's own kit) only when it is this brand, so another brand never borrows its logo.
+    const own = (() => { try { const j = JSON.parse(fs.readFileSync(path.join(root, "Brand", "brand.json"), "utf8")); return j.slug === s || (j.name && j.name === snap.brand?.name); } catch { return false; } })();
+    return [PROJECT, path.join(PROJECT, "public"), snap.brand?.dir && path.resolve(root, snap.brand.dir), s && path.join(root, "brands", s), own && path.join(root, "Brand")].filter(Boolean);
   };
 
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://x");
       const p = url.pathname;
+      // Writes only from this page (or from tools with no Origin, like the Notification hook's curl).
+      if (req.method === "POST" && req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) { res.writeHead(403); return res.end("forbidden"); }
       if (p === "/") { res.writeHead(200, { "Cache-Control": "no-store", "Content-Type": TYPES[".html"] }); return res.end(pageHtml("serve", "Studio")); }
       if (p === "/api/ping") return json(res, { ok: true, project: snap.project });
       if (p === "/api/project") return json(res, snap);
@@ -421,8 +425,9 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
       if (p === "/api/notify" && req.method === "POST") {
         let b = {};
         try { b = JSON.parse((await body(req)) || "{}"); } catch {}
-        const msg = b.message || b.msg || b.title || "Claude needs your answer in chat.";
-        appendEvent(PROJECT, { step: snap.state?.step || "", kind: "notification", who: "chat", msg, type: b.notification_type || b.type || undefined });
+        // {clear:true} lowers the banner. Anything else is a Claude Code Notification hook payload (or any JSON).
+        if (b.clear) appendEvent(PROJECT, { step: snap.state?.step || "", kind: "clear", who: "chat", msg: "" });
+        else appendEvent(PROJECT, { step: snap.state?.step || "", kind: "notification", who: "chat", msg: b.message || b.msg || b.title || "Claude needs your answer in chat.", type: b.notification_type || b.type || undefined });
         readEvents();
         return json(res, { ok: true });
       }

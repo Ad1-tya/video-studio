@@ -103,9 +103,11 @@ function drawActivity() {
   if (!connected) { activity.className = "activity lost"; msg.textContent = "Reconnecting to the studio"; age.textContent = ""; return; }
   const run = running(events);
   activity.className = `activity${run ? " busy" : ""}`;
-  msg.textContent = last ? last.msg || "Working" : "Ready";
+  // Hook notifications speak through the banner; the activity line keeps showing the work.
+  const lastWork = [...events].reverse().find((e) => e.kind !== "notification" && e.kind !== "clear");
+  msg.textContent = lastWork ? lastWork.msg || "Working" : "Ready";
   age.textContent = last ? ago(Date.now() - last.t) : "";
-  const wait = chatWait(events);
+  const wait = chatWait(events, snap?.pending || []);
   banner.hidden = !wait;
   if (wait) bannerMsg.textContent = `${wait.msg ? wait.msg.replace(/\.?$/, ".") + " " : ""}Switch to the Claude window and answer there. This page carries on by itself.`;
   // A step that normally reports has gone quiet: Claude may be waiting on a permission prompt we weren't told about.
