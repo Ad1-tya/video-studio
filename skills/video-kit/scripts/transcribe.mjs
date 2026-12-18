@@ -68,6 +68,8 @@ function parts(ff, wav, total, joins = []) {
   return out;
 }
 
+const PAD = 0.12;
+
 async function main(argv) {
   const a = parseArgs(argv, { bool: ['no-split'] });
   const input = a._[0];
@@ -90,14 +92,17 @@ async function main(argv) {
     const words = [];
     ranges.forEach(([s, e], i) => {
       const part = path.join(tmp, `p${i}`);
-      spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', s.toFixed(3), '-t', (e - s).toFixed(3), '-i', wav, '-c:a', 'pcm_s16le', part + '.wav']);
+      // pad each part so a word starting right at the cut is heard whole; keep words that reach into it
+      const ps = Math.max(0, s - PAD), pe = Math.min(total, e + PAD);
+      spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', ps.toFixed(3), '-t', (pe - ps).toFixed(3), '-i', wav, '-c:a', 'pcm_s16le', part + '.wav']);
       r = spawnSync(bin, ['-m', model, '-f', part + '.wav', '-l', lang, '-ml', '1', '-sow', '-oj', '-of', part, '-np'], { encoding: 'utf8', maxBuffer: 1 << 26 });
       if (r.status !== 0 || !fs.existsSync(part + '.json')) throw new Error(`whisper-cli failed: ${String(r.stderr).trim().split('\n').pop()}`);
       const j = JSON.parse(fs.readFileSync(part + '.json', 'utf8'));
       for (const seg of j.transcription || []) {
         const w = String(seg.text || '').trim();
         if (!w || /^\[.*\]$|^\(.*\)$/.test(w) || !/[\p{L}\p{N}]/u.test(w)) continue;
-        const t0 = s + seg.offsets.from / 1000, t1 = s + seg.offsets.to / 1000;
+        const t0 = ps + seg.offsets.from / 1000, t1 = ps + seg.offsets.to / 1000;
+        if (t1 <= s + 0.05 || t0 >= e - 0.05) continue; // belongs to the neighbouring part
         words.push({ w, start: +t0.toFixed(3), end: +Math.max(t1, t0 + 0.05).toFixed(3) });
       }
     });
