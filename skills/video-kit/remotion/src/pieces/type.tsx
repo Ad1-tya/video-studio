@@ -209,29 +209,18 @@ export const NumberRoll: React.FC<{
   const clean = useText();
   suffix = clean(suffix);
   prefix = clean(prefix);
-  if (mode === "count") return <div style={base}>{prefix + fmt(mix(from, value, q)) + suffix}</div>;
-  const target = fmt(value);
-  const digits = target.split("");
+  // Counts from `from` with tabular figures and no padded zeros. The final value reserves its width, so the number
+  // grows in place instead of jittering. ("roll" and "count" render the same way; kept as names for the director.)
+  const v = q >= 1 ? value : mix(from, value, q);
+  const shown = prefix + fmt(v) + suffix;
+  const final = prefix + fmt(value) + suffix;
+  const anchor = align === "center" ? "center" : "left";
   return (
     <div style={base}>
-      {prefix}
-      {digits.map((ch, i) => {
-        if (!/\d/.test(ch)) return <span key={i}>{ch}</span>;
-        const dv = Number(ch);
-        const spins = 1 + ((digits.length - i) % 3); // left digits settle first
-        const local = prog(f, s + i * m.stagger(1), s + i * m.stagger(1) + d, Easing.bezier(0.3, 0.2, 0.3, 1));
-        const pos = local * (spins * 10 + dv);
-        return (
-          <span key={i} style={{ display: "inline-block", height: "1em", overflow: "hidden", verticalAlign: "top" }}>
-            <span style={{ display: "block", transform: `translateY(${-(pos % 10) * 1}em)` }}>
-              {Array.from({ length: 11 }, (_, k) => (
-                <span key={k} style={{ display: "block", height: "1em" }}>{k % 10}</span>
-              ))}
-            </span>
-          </span>
-        );
-      })}
-      {suffix}
+      <span style={{ position: "relative", display: "inline-block" }}>
+        <span style={{ visibility: "hidden" }}>{final}</span>
+        <span style={{ position: "absolute", top: 0, right: anchor === "center" ? undefined : 0, left: anchor === "center" ? "50%" : undefined, transform: anchor === "center" ? "translateX(-50%)" : undefined, whiteSpace: "nowrap", opacity: prog(f, s - 2, s + 4) }}>{shown}</span>
+      </span>
     </div>
   );
 };

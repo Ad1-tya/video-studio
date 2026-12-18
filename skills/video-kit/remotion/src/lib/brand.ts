@@ -199,16 +199,9 @@ function sat_(hex: string) {
   return mx === 0 ? 0 : (mx - mn) / mx;
 }
 
-/** On-screen text rules from video.json `text` (for example { noPeriods: true }, Half's taste). */
-export type TextRules = { noPeriods?: boolean };
-export const TextRulesCtx = createContext<TextRules>({});
-/** Drop sentence periods (a dot at the end of a word) but keep decimals, URLs and other dots inside a word. */
-export const cleanText = (s: string | undefined, rules: TextRules) =>
-  !s || !rules.noPeriods ? s ?? "" : s.replace(/(?<=\S)\.+(?=["'\u201d\u2019)]*(\s|$))/g, "");
-export const useText = () => {
-  const r = useContext(TextRulesCtx);
-  return (s?: string) => cleanText(s, r);
-};
+// Text rules live in ./text; re-exported here for older imports.
+export { TextRulesCtx, useText, applyRules as cleanText } from "./text";
+export type { TextRules } from "./text";
 
 const Ctx = createContext<BrandApi | null>(null);
 export const BrandProvider: React.FC<{ brand: BrandJson; children: React.ReactNode }> = ({ brand, children }) =>
