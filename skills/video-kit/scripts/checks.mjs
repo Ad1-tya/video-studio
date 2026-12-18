@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // checks.mjs <video> [--expect-duration 30] [--expect-size 1920x1080] --out checks.json
-// Black frames, frozen stretches, single-frame glitches, audio present and not silent, loudness, specs, contact sheet.
+// True black frames, empty (uniform) stretches, frozen stretches, single-frame glitches, audio present and not silent, loudness, specs, contact sheet.
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from './lib/paths.mjs';
 import { parseArgs, writeJson, cli } from './lib/json.mjs';
 import { run, probe, ffmpegInfo } from './lib/ffmpeg.mjs';
 
-const HELP = `usage: checks.mjs <video> [--expect-duration 30] [--expect-size 1920x1080] [--lufs -14] [--allow-freeze] [--allow-black] [--out checks.json]
+const HELP = `usage: checks.mjs <video> [--expect-duration 30] [--expect-size 1920x1080] [--lufs -14] [--allow-freeze] [--allow-black] [--allow-empty] [--out checks.json]
   writes checks.json {pass, issues:[{kind, severity, t, msg}], metrics} and contact.jpg (1 frame per second, tiled) next to it`;
 const GW = 64, GH = 36;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -26,8 +26,43 @@ export function findGlitches(frames, fps, { threshold = 12, ratio = 0.35 } = {})
   return out;
 }
 
+
+const EW = 160, EH = 90;
+/** Per-frame stats on an rgb24 EWxEH frame: mean luma and the largest stddev of luma / chroma. */
+export function frameStats(buf, off = 0) {
+  const n = EW * EH;
+  let sy = 0, syy = 0, sb = 0, sbb = 0, sr = 0, srr = 0;
+  for (let i = 0; i < n; i++) {
+    const r = buf[off + 3 * i], g = buf[off + 3 * i + 1], b = buf[off + 3 * i + 2];
+    const y = 0.299 * r + 0.587 * g + 0.114 * b, cb = b - y, cr = r - y;
+    sy += y; syy += y * y; sb += cb; sbb += cb * cb; sr += cr; srr += cr * cr;
+  }
+  const sd = (s, ss) => Math.sqrt(Math.max(0, ss / n - (s / n) ** 2));
+  return { mean: sy / n, sdY: sd(sy, syy), sdC: Math.max(sd(sb, sbb), sd(sr, srr)) };
+}
+/** Runs of true-black and empty frames from per-frame stats. Empty = nearly uniform in any colour but not black. */
+export function findRuns(stats, fps, duration, { edge = 0.5, minEmpty = 0.15 } = {}) {
+  const uniform = (s) => s.sdY < 2.5 && s.sdC < 2.5;
+  const out = [];
+  const scan = (kind, test, minLen, clip) => {
+    let i = 0;
+    while (i < stats.length) {
+      if (!test(stats[i])) { i++; continue; }
+      let j = i;
+      while (j + 1 < stats.length && test(stats[j + 1])) j++;
+      let s = i / fps, e = (j + 1) / fps;
+      if (clip) { s = Math.max(s, edge); e = Math.min(e, duration - edge); }
+      if (e - s >= minLen - 1e-9) out.push({ kind, start: s, end: e, edge: !clip && (s < 0.05 || e >= duration - 0.05) });
+      i = j + 1;
+    }
+  };
+  scan('black', (s) => uniform(s) && s.mean < 14, 0, false);
+  scan('empty', (s) => uniform(s) && s.mean >= 14, minEmpty, true);
+  return out;
+}
+
 async function main(argv) {
-  const a = parseArgs(argv, { bool: ['allow-freeze', 'allow-black'] });
+  const a = parseArgs(argv, { bool: ['allow-freeze', 'allow-black', 'allow-empty'] });
   const video = a._[0];
   if (!video || !fs.existsSync(video)) throw new Error(`missing video file${video ? ` (${video})` : ''}`);
   if (!ffmpegInfo().full) throw new Error('this needs a full ffmpeg. Run: node skills/video-kit/scripts/tools.mjs install');
@@ -48,15 +83,24 @@ async function main(argv) {
   if (!info.video) add('specs', 'error', 'no video stream');
 
   // one pass: black + freeze on the video, loudness + silence on the audio
-  const vf = `scale=320:-2,blackdetect=d=0.02:pix_th=0.12,freezedetect=n=-55dB:d=0.7`;
+  const vf = `scale=320:-2,freezedetect=n=-55dB:d=0.7`;
   const args = ['-i', video, '-vf', vf];
   if (info.audio) args.push('-af', 'ebur128=peak=true,silencedetect=n=-50dB:d=1');
   args.push('-f', 'null', '-');
   const { stderr } = run(args, { quiet: false, stderr: true });
-  for (const m of stderr.matchAll(/black_start:([\d.]+)\s+black_end:([\d.]+)/g)) {
-    const s = parseFloat(m[1]), e = parseFloat(m[2]);
-    const edge = s < 0.05 || e >= info.duration - 0.05;
-    if (!a['allow-black']) add('black', edge ? 'warning' : 'error', `black frames ${r2(s)}s to ${r2(e)}s${edge ? ' (at the edge of the video)' : ''}`, s);
+  // true black and empty (uniform) stretches on 160x90 rgb, decoded in 20 s chunks
+  if (info.video) {
+    const fps0 = info.fps || 30, stats = [];
+    for (let c0 = 0; c0 < info.duration - 0.01; c0 += 20) {
+      const buf = run(['-ss', String(c0), '-t', '20', '-i', video, '-an', '-vf', `scale=${EW}:${EH}`, '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], { buffer: true });
+      const fsz = EW * EH * 3;
+      for (let i = 0; i + fsz <= buf.length; i += fsz) stats.push(frameStats(buf, i));
+    }
+    for (const r of findRuns(stats, fps0, info.duration)) {
+      const span = `${r2(r.start)} to ${r2(r.end)} s`;
+      if (r.kind === 'black') { if (!a['allow-black']) add('black', r.edge ? 'warning' : 'error', `black frames from ${span}${r.edge ? ' (at the edge of the video)' : ''}`, r.start); }
+      else if (!a['allow-empty']) add('empty', 'error', `empty frame (only the background) from ${span}`, r.start);
+    }
   }
   for (const m of stderr.matchAll(/freeze_start: ([\d.]+)[\s\S]*?freeze_duration: ([\d.]+)/g)) {
     add('freeze', a['allow-freeze'] ? 'info' : 'warning', `still image for ${r2(parseFloat(m[2]))} s from ${r2(parseFloat(m[1]))} s`, parseFloat(m[1]));

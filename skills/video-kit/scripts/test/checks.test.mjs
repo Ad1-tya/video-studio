@@ -66,3 +66,29 @@ test('a still stretch warns, and glitch finder ignores hard cuts', () => {
     assert.equal(findGlitches([A, A, B, A, A], 30).length, 1);
   } finally { rm(d); }
 });
+
+test('dark brand frames with text pass, an empty gap and pure black are flagged', () => {
+  const d = tmpDir('chke');
+  try {
+    // 4 s of #121212 with a white bar standing in for a line of text
+    const dark = (name, extra = '') => {
+      const f = path.join(d, name);
+      run(['-f', 'lavfi', '-i', 'color=c=0x121212:s=640x360:r=30:d=4', '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=4', '-vf',
+        `drawbox=x=100:y=170:w=300:h=14:color=white:t=fill${extra}`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', f]);
+      return f;
+    };
+    const ok = chk(d, dark('t.mp4'), '--lufs', '-24');
+    assert.ok(!ok.j.issues.some((i) => i.kind === 'black' || i.kind === 'empty'), JSON.stringify(ok.j.issues));
+    // hide the bar for 0.5 s in the middle: only the background remains
+    const gap = chk(d, dark('g.mp4', ":enable='gt(abs(t-2.5),0.25)'"), '--lufs', '-24');
+    const e = gap.j.issues.find((i) => i.kind === 'empty');
+    assert.ok(e && e.severity === 'error' && /only the background/.test(e.msg), JSON.stringify(gap.j.issues));
+    assert.ok(e.t > 1.5 && e.t < 3, `t ${e.t}`);
+    // empty gap in the first 0.4 s is allowed
+    const edgeV = chk(d, dark('h.mp4', ":enable='gt(t,0.4)'"), '--lufs', '-24');
+    assert.ok(!edgeV.j.issues.some((i) => i.kind === 'empty'), JSON.stringify(edgeV.j.issues));
+    // pure black mid-video
+    const bl = chk(d, base(d, 'k.mp4', { vf: "drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='between(t,1.5,2)'" }), '--lufs', '-24');
+    assert.ok(bl.j.issues.some((i) => i.kind === 'black' && i.severity === 'error'), JSON.stringify(bl.j.issues));
+  } finally { rm(d); }
+});
