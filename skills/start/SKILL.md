@@ -48,11 +48,11 @@ Start each worker with the Agent tool, in the background, as `general-purpose`:
 | `music-search` | haiku | only if `music-pick` finds nothing that fits |
 
 **Order:**
-1. **Stop 1, Brief.** `node UI wait brief --project P` in the background; it ends when the user submits. Meanwhile `tools.mjs install` keeps running.
+1. **Stop 1, Brief.** `node UI wait brief --project P` in the background; it ends when the user submits (exit 2 = timed out: just run it again, answers are kept). Meanwhile `tools.mjs install` keeps running.
 2. **In parallel, the moment the brief arrives:**
    - workers: `brand-scout`, `story-writer` (directions), `look-scout`
    - scripts: `music-pick` (then `music-fetch`), `tools.mjs install --need <extras the brief implies>`, engine warm-up (`render.mjs P --warm`)
-3. **Stop 2, Brand + direction + music.** `wait brand-direction`. The page fills in as the files land. Apply the user's edits to `brand.json` and mark it approved; save the chosen direction and track in `state.json`.
+3. **Stop 2, Brand + direction + music.** `wait brand`. The page fills in as the files land. Apply the user's edits to `brand.json` and mark it approved; save the chosen direction and track in `state.json`.
 4. **In parallel:**
    - `story-writer` (full script for the chosen direction)
    - `assets.mjs P`
@@ -63,7 +63,7 @@ Start each worker with the Agent tool, in the background, as `general-purpose`:
 7. **Preview:**
    - `render.mjs P --quality preview`, then `checks.mjs`, then `taste-check`.
    - Fix anything marked *must fix* before the user sees it.
-   - Then stop 4, `wait feedback`.
+   - Then stop 4, `wait feedback` (and `wait final` after **Make the final video**).
 8. **Feedback rounds:** map each note to a shot, change only those shots, and re-render (only the changed scenes are rendered again). Repeat until they press **Make the final video**.
 9. **Final:**
    - `render.mjs P --quality final`, then `checks.mjs`.

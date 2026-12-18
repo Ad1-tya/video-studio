@@ -483,6 +483,8 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
   server.on("listening", () => {
     const url = `http://127.0.0.1:${server.address().port}/`;
     writeAtomic(discovery, JSON.stringify({ port: server.address().port, pid: process.pid, url, started: new Date().toISOString() }, null, 2));
+    // The /start skill's Notification hook reads this to reach the open page from any folder.
+    try { const h = process.env.VIDEO_STUDIO_HOME || path.join(os.homedir(), ".video-studio"); fs.mkdirSync(h, { recursive: true }); fs.writeFileSync(path.join(h, "studio-port"), String(server.address().port)); } catch {}
     console.log(`Studio page: ${url}`);
     if (!noOpen) {
       const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";

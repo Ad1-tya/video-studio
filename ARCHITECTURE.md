@@ -154,4 +154,13 @@ Call them as `node <kit>/scripts/<name>.mjs …`.
 
 ## The director and the studio page
 
-These are built in session 2 and 3 and specified in PLAN.md sections 3–5. Pages listen to `events.jsonl` over SSE. Answers go to `Projects/<slug>/answers/<page>.json`. `studio wait <page>` exits when the answer file appears.
+**The studio page:**
+- `node skills/start/ui/studio.mjs serve --project P [--port] [--no-open]` runs one page for the whole video.
+  - It writes `P/.studio.json {port,pid,url}` and `~/.video-studio/studio-port`.
+  - It streams `events.jsonl` and `state.json` over SSE.
+- `studio.mjs wait <brief|brand|script|feedback|final> --project P` exits 0 with a summary of `P/answers/<page>.json`, or 2 on timeout. An answer sent before the wait still counts.
+- **Events:** `{ts, step, kind, msg, pct?, eta?, who?}`. Kinds: start, progress, done, error, wait, ask, answered, notification, clear.
+- `POST /api/notify` takes a Claude Code hook payload, or `{clear:true}`.
+- The old one-shot modes (`start|brand|script|feedback`) still work for the standalone skills.
+
+**The director:** `skills/start/SKILL.md`, with worker briefs in `skills/start/workers/` and the handbook in `skills/start/reference/handbook/`.
