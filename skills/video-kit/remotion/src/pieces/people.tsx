@@ -5,8 +5,8 @@
  *              props: people [{ img, color, pattern, name }], times (frame each person lands; default one per beat),
  *                     openAt (panels drop to the lower part of the frame to make room for a line), openTop (0..1),
  *                     bob (deg lean on the beat), push (slow scale)                  Used in: launch, testimonial
- * Presenter    stub: speaker cut-out on the brand background (owned by the talking-head template).
- * FaceWindow   stub: full-frame speaker shrinks into a small window and back (owned by the talking-head template).
+ * Presenter    speaker cut-out on the brand background, quiet motion behind (./people/Presenter.tsx).
+ * FaceWindow   full-frame speaker clips into a small window and back (./people/FaceWindow.tsx).
  */
 import React from "react";
 import { Img, useCurrentFrame } from "remotion";
@@ -57,16 +57,5 @@ export const TeamGrid: React.FC<{ people: Person[]; times?: number[]; openAt?: n
   );
 };
 
-const Stub: React.FC<{ label: string }> = ({ label }) => {
-  const L = useLayout();
-  const b = useBrand();
-  return (
-    <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: b.fg(), fontFamily: b.family("body"), fontSize: 40 * L.unit, opacity: 0.5 }}>
-      {label}
-    </div>
-  );
-};
-/** Stub: the talking-head template replaces this. */
-export const Presenter: React.FC<Record<string, unknown>> = () => <Stub label="presenter placeholder" />;
-/** Stub: the talking-head template replaces this. */
-export const FaceWindow: React.FC<Record<string, unknown>> = () => <Stub label="face window placeholder" />;
+// Presenter and FaceWindow live in ./people/ (owned by the talking-head template).
+export { Presenter, FaceWindow, Backdrop } from "./people/index";

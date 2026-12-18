@@ -12,7 +12,7 @@
  *                                                                                        Used in: feature, testimonial, explainer
  * Highlight     a bar in the accent colour sweeps in behind a word or phrase. props: at, color, children
  *                                                                                        Used in: feature, explainer, testimonial
- * KaraokeCaptions  stub (the talking-head template owns it): whole line shows, each word lights up as it is spoken.
+ * KaraokeCaptions  whole line shows, each word lights up as it is spoken (./type/KaraokeCaptions.tsx).
  */
 import React from "react";
 import { Easing, useCurrentFrame } from "remotion";
@@ -247,12 +247,4 @@ export const Highlight: React.FC<{ at?: number; color?: string; children: React.
   );
 };
 
-/** Stub. The talking-head template provides the real one (whole line, active word lit). */
-export const KaraokeCaptions: React.FC<{ words?: { text: string; start: number; end: number }[]; [k: string]: unknown }> = () => {
-  const L = useLayout();
-  return (
-    <div style={{ position: "absolute", left: 0, width: L.w, bottom: L.safe.y * 1.5, textAlign: "center", fontFamily: "sans-serif", fontSize: 32 * L.unit, color: "#fff", opacity: 0.6 }}>
-      captions placeholder
-    </div>
-  );
-};
+export { KaraokeCaptions, captionLines } from "./type/KaraokeCaptions";

@@ -7,7 +7,7 @@ import { scenes as custom } from "@project";
 import type { BrandJson } from "../lib/brand";
 import type { SceneComponent } from "../types";
 import { sharedScenes } from "./scenes";
-import { talkingHead } from "./talking-head";
+import { talkingHead, defaultShots as talkingHeadShots } from "./talking-head";
 
 export type ScriptBeat = { id: number; start: number; end: number; onScreen?: string; visual?: string; voice?: string; sound?: string; scene?: string; story?: string; media?: string };
 export type Script = { beats: ScriptBeat[]; ratio?: string; title?: string };
@@ -72,7 +72,7 @@ export const templates: Record<string, Template> = {
   testimonial: make("testimonial", (i, n, b) => ending(i, n, b) ?? (i === 0 ? "quote" : i === 1 ? "team" : "number")),
   // music-led, 3-5 beats, vertical first
   reel: make("reel", (i, n, b) => ending(i, n, b) ?? (i === 0 ? (hasShapes(b) ? "pile" : "statement") : i % 2 ? "device" : "statement")),
-  "talking-head": make("talking-head", (i, n) => (i === n - 1 ? "end-card" : "presenter"), talkingHead),
+  "talking-head": { ...make("talking-head", (i, n) => (i === n - 1 ? "end-card" : "presenter"), talkingHead), defaultShots: (s, b) => talkingHeadShots(s, b) as unknown as Shots },
 };
 
 export function resolveScene(template: string, scene: string): SceneComponent | undefined {
