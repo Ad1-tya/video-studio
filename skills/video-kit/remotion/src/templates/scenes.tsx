@@ -11,11 +11,12 @@ import { mix, prog, useBeat, useMotion } from "../lib/motion";
 import { useLayout } from "../lib/layout";
 import { BigStatement, NumberRoll, Words } from "../pieces/type";
 import { DropSettle, Shape, ShapeMotif } from "../pieces/objects";
-import { Device, PushIn, UICard } from "../pieces/screens";
+import { Device, PushIn, UICard, deviceHeight } from "../pieces/screens";
 import { TeamGrid } from "../pieces/people";
 import { EndCard, LogoBuild } from "../pieces/endings";
 import { inLook, transitionEase } from "../pieces/transitions";
 import { Img } from "remotion";
+import { EndCardStack, moreScenes, useStacked } from "./scenes-ui";
 import { src } from "../lib/assets";
 
 const Bg: React.FC<{ color: string }> = ({ color }) => <AbsoluteFill style={{ background: color }} />;
@@ -61,8 +62,8 @@ export const Statement: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
   const color = p.color ?? b.on(bg);
   const o = p.object;
   const textNode = o
-    ? <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size ?? "display"} color={color} exitAt={p.exitAt} style={textBox(L, L.vertical ? "top" : "left", p.textBox)} align={L.vertical ? "center" : "left"} />
-    : <BigStatement text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} color={color} exitAt={p.exitAt} fill={p.fill ?? 0.8} />;
+    ? <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size} defaultSize="display" color={color} exitAt={p.exitAt} style={textBox(L, L.vertical ? "top" : "left", p.textBox)} align={L.vertical ? "center" : "left"} />
+    : <BigStatement text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size} color={color} exitAt={p.exitAt} fill={p.fill ?? 0.8} />;
   let obj: React.ReactNode = null;
   if (o) {
     const S = L.unit * (o.size ?? 900);
@@ -95,25 +96,30 @@ export const DeviceScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, ent
   const bg = b.color(p.bg ?? "bg");
   const kind = p.device ?? "laptop";
   const S = L.unit * (p.size ?? (kind === "phone" ? 420 : L.vertical ? 980 : 1280));
+  const branded = !!b.devices[kind];
+  const H = deviceHeight(kind, S, branded);
   const x = p.x != null ? L.sx(p.x) : L.cx;
-  const y = p.y != null ? L.sy(p.y) : L.vertical ? L.h * 0.58 : L.h * 0.6;
+  // `top` (px at 1080) places the frame's top edge; otherwise `y` is its centre
+  const y = p.top != null ? p.top * L.unit + H / 2 : p.y != null ? L.sy(p.y) : L.vertical ? L.h * 0.58 : L.h * 0.6;
   const mode = p.enter ?? (p.match ? "match" : "rise");
-  const e = mode === "match" ? 1 : m.enter(f, enter + (p.deviceAt ?? 0), "slow");
-  const kick = mode === "match" ? 1 + 0.03 * (1 - prog(f, 0, 0.45 * fps, m.ease("enter"))) : 1;
-  const push = 1 + (p.push ?? 0.045) * prog(f, 0, dur);
+  const e = mode === "match" ? 1 : m.enter(f, enter + (p.deviceAt ?? 0), p.riseDur ?? "slow");
+  const kick = mode === "match" && p.pushFrom == null ? 1 + 0.03 * (1 - prog(f, 0, 0.45 * fps, m.ease("enter"))) : 1;
+  const push = (p.pushFrom ?? 1) + (p.push ?? 0.045) * prog(f, 0, dur);
   const fallAt = p.exit === "fall" ? (p.exitAt ?? dur - 0.34 * fps) : null;
   const fall = fallAt == null ? 0 : prog(f, fallAt, fallAt + 0.44 * fps, m.ease("exit"));
   const on = prog(f, -0.04 * fps, 0.3 * fps, m.ease("enter"));
-  const rise = mode === "rise" ? (1 - e) * L.h * 0.5 : 0;
+  // `rise`: px (at 1080) the frame travels up as it enters; default four times the brand's distance
+  const rise = mode === "rise" ? (1 - e) * (p.rise ?? b.tokens.distance_px * 4) * L.unit : 0;
+  const origin = p.pushOrigin === "top" ? `0px ${-H / 2}px` : p.pushOrigin === "center" ? "0 0" : "0 -300px";
   const scale = mode === "scale" ? mix(0.85, 1, e) : 1;
   const textPos = p.textPos ?? "top";
   const off = p.mediaOffset ? [p.mediaOffset[0] * L.unit, p.mediaOffset[1] * L.unit] as [number, number] : undefined;
   const scroll = p.scroll ? { from: (p.scroll.from ?? 0) * L.unit - (mode === "match" ? (1 - on) * 60 * L.unit : 0), to: p.scroll.to * L.unit, at: p.scroll.at, dur: p.scroll.dur } : undefined;
   return (
     <AbsoluteFill style={{ background: bg }}>
-      {p.text ? <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter + (mode === "match" ? 0.26 * fps : 0)} reveal={p.reveal} size={p.textSize ?? "headline"} color={p.color ?? b.on(bg)} align={textPos === "left" ? "left" : "center"} style={textBox(L, textPos, p.textBox)} /> : null}
-      <div style={{ position: "absolute", left: x, top: y + L.h * fall + rise, transform: `rotate(${7 * fall}deg) scale(${push * kick * scale})`, transformOrigin: "0 -300px", opacity: mode === "fade" ? e : 1 }}>
-        <Device kind={kind} size={S} color={p.frame ?? p.color2 ?? undefined} solid={p.solid} fill={p.fill ?? "#ffffff"} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : undefined} mediaOffset={off} scroll={scroll} url={p.url} />
+      {p.text ? <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter + (mode === "match" ? 0.26 * fps : 0)} reveal={p.reveal} size={p.textSize} defaultSize="headline" color={p.color ?? b.on(bg)} align={textPos === "left" ? "left" : "center"} style={textBox(L, textPos, p.textY != null ? { y: p.textY, ...p.textBox } : p.textBox)} /> : null}
+      <div style={{ position: "absolute", left: x, top: y + L.h * fall + rise, transform: `rotate(${7 * fall}deg) scale(${push * kick * scale})`, transformOrigin: origin, opacity: mode === "fade" ? e : 1 }}>
+        <Device kind={kind} size={S} color={p.frame ?? p.color2 ?? undefined} solid={p.solid} fill={p.fill ?? (kind === "browser" ? "surface" : "#ffffff")} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : undefined} mediaOffset={off} scroll={scroll} url={p.url} />
       </div>
     </AbsoluteFill>
   );
@@ -195,7 +201,7 @@ export const NumberScene: React.FC<SceneProps> = ({ brand: b, props: p, enter })
   const size = L.type("display") * (p.scale ?? 1.6);
   return (
     <AbsoluteFill style={{ background: bg }}>
-      <NumberRoll value={p.value} from={p.from} decimals={p.decimals} prefix={p.prefix} suffix={p.suffix} at={enter} mode={p.mode ?? "roll"} size={size / L.unit} color={p.accent ? b.color(p.accent) : color} align="center"
+      <NumberRoll value={p.value} from={p.from} decimals={p.decimals} prefix={p.prefix} suffix={p.suffix} at={p.at ?? Math.min(enter, m.dur("micro"))} mode={p.mode ?? "roll"} size={size / L.unit} color={p.accent ? b.color(p.accent) : color} align="center"
         style={{ left: 0, width: L.w, top: L.cy - size * 0.75 }} />
       {p.text ? <Words text={p.text} at={enter + m.dur("base")} reveal={p.reveal ?? "mask-up"} size={p.textSize ?? "headline"} color={color} align="center" style={{ left: 0, width: L.w, top: L.cy + size * 0.42 }} /> : null}
     </AbsoluteFill>
@@ -239,7 +245,12 @@ export const LogoBuildScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, 
 };
 
 /* ---------- end-card: logo and address land on the last hit ---------- */
-export const EndCardScene: React.FC<SceneProps> = ({ brand: b, props: p, enter }) => {
+export const EndCardScene: React.FC<SceneProps> = (sp) => {
+  const { brand: b, props: p } = sp;
+  if (useStacked(p, !!b.logoBuild)) return <EndCardStack {...sp} />;
+  return <EndCardBuild {...sp} />;
+};
+const EndCardBuild: React.FC<SceneProps> = ({ brand: b, props: p, enter }) => {
   const L = useLayout();
   const bg = b.color(p.bg ?? "fg");
   return (
@@ -314,4 +325,5 @@ export const sharedScenes = {
   "end-card": EndCardScene,
   quote: QuoteScene,
   step: StepScene,
+  ...moreScenes,
 };

@@ -10,7 +10,7 @@ export type SceneSpec = {
   props?: Record<string, any>;
   in?: TransitionSpec;
   type?: Record<string, any>;
-  camera?: { push?: number; drift?: [number, number] };
+  camera?: { push?: number; origin?: string; drift?: [number, number] };
 };
 
 export type VideoProps = {

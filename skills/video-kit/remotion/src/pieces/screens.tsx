@@ -94,7 +94,7 @@ export const Device: React.FC<{
   }
   if (kind === "browser") {
     const W = size, bar = Math.max(28, size * 0.035), H = W * 0.625 + bar;
-    const surface = b.color(fill ?? "bg");
+    const surface = b.color(fill ?? "surface", "#ffffff");
     return (
       <div style={{ position: "absolute", width: W, height: H, left: -W / 2, top: -H / 2, borderRadius: r, overflow: "hidden", background: surface, boxShadow: `0 0 0 ${Math.max(1, size / 900)}px ${withAlpha(col, 0.14)}, 0 ${size * 0.03}px ${size * 0.08}px ${withAlpha(col, 0.12)}`, ...style }}>
         <div style={{ height: bar, display: "flex", alignItems: "center", gap: bar * 0.25, padding: `0 ${bar * 0.5}px`, borderBottom: `1px solid ${withAlpha(col, 0.1)}` }}>
@@ -121,6 +121,10 @@ export const Device: React.FC<{
     </div>
   );
 };
+
+/** Height of a clean device frame of width `size` (brand-drawn frames: about square). */
+export const deviceHeight = (kind: string, size: number, branded = false) =>
+  branded ? size : kind === "phone" ? size * 2.05 : kind === "browser" ? size * 0.625 + Math.max(28, size * 0.035) : size * 0.56;
 
 export const CardFlip: React.FC<{ at: number; dur?: number; front: React.ReactNode; back: React.ReactNode; perspective?: number; style?: React.CSSProperties }> = ({ at, dur, front, back, perspective = 3200, style }) => {
   const f = useCurrentFrame();

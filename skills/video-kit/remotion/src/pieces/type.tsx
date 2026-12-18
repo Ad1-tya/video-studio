@@ -33,6 +33,15 @@ const checkReveal = (r: string): Reveal => {
 };
 const GLYPHS = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
 
+/**
+ * The shot's `type` directions (video.json scenes[].type), provided per scene by Video.tsx. Every Words in the scene
+ * uses them unless the piece is given its own value: reveal, stagger_ms, size, speed_cps (typewriter), within_ms
+ * (whole reveal done within this time), weight.
+ */
+export type TypeSpec = { reveal?: string; stagger_ms?: number; size?: string | number; speed_cps?: number; cps?: number; within_ms?: number; weight?: number };
+export const TypeCtx = React.createContext<TypeSpec>({});
+export const useTypeSpec = () => React.useContext(TypeCtx);
+
 export type WordsProps = {
   text?: string;
   lines?: string[];
@@ -49,22 +58,71 @@ export type WordsProps = {
   exit?: "rise" | "mask-down";
   lineHeight?: number;
   font?: string;
+  /** size used when neither the piece nor the shot's type.size sets one */
+  defaultSize?: string | number;
+  /** typewriter speed, characters per second */
+  speed_cps?: number;
+  /** compress the whole reveal into this many ms */
+  within_ms?: number;
 };
 
 export const splitLines = (text?: string, lines?: string[]) => lines ?? (text ?? "").split("\n");
 
-export const Words: React.FC<WordsProps> = ({ text, lines, at, times, reveal, stagger_ms, size = "headline", weight, color, align = "left", style, exitAt, exit = "rise", lineHeight = 1.12, font }) => {
+/** Typewriter state for line `li`: characters shown, whether this line holds the caret, whether it is typing now.
+ *  `times` (optional) gives each word's start frame; otherwise letters follow on at `perChar` frames. */
+function typeState(ls: string[], li: number, f: number, start: number, perChar: number, times?: number[]) {
+  // flatten to words with their global char offsets
+  let shownTotal = 0, typing = false, t = start, wi = 0, offset = 0;
+  const lineStarts: number[] = [];
+  for (let l = 0; l < ls.length; l++) {
+    lineStarts.push(offset);
+    const words = ls[l].split(" ");
+    for (let k = 0; k < words.length; k++) {
+      const len = words[k].length + (k < words.length - 1 ? 1 : 0);
+      const s = times?.[wi] ?? t;
+      const n = Math.max(0, Math.min(len, Math.floor((f - s) / perChar) + 1));
+      if (f >= s) {
+        shownTotal = offset + n;
+        if (n < len) typing = true;
+      }
+      t = s + len * perChar;
+      offset += len;
+      wi++;
+    }
+  }
+  lineStarts.push(offset);
+  const a = lineStarts[li], z = lineStarts[li + 1];
+  const shown = Math.max(0, Math.min(z - a, shownTotal - a));
+  const caretLine = Math.max(0, lineStarts.findIndex((x, i) => i < ls.length && shownTotal >= x && (shownTotal < lineStarts[i + 1] || i === ls.length - 1)));
+  return { shown, typing, here: caretLine === li };
+}
+
+export const Words: React.FC<WordsProps> = ({ text, lines, at, times, reveal, stagger_ms, size: sizeProp, weight, color, align = "left", style, exitAt, exit = "rise", lineHeight = 1.12, font, defaultSize = "headline", speed_cps, within_ms }) => {
   const f = useCurrentFrame();
   const b = useBrand();
   const m = useMotion();
   const L = useLayout();
   const sc = useScene();
+  const ts = useTypeSpec();
+  const size = sizeProp ?? ts.size ?? defaultSize;
   const start = at ?? sc.enter;
-  const mode = checkReveal(reveal ?? b.tokens.type_reveal);
-  const px = typeof size === "number" ? L.type(size) : L.type(size);
+  const mode = checkReveal(reveal ?? ts.reveal ?? b.tokens.type_reveal);
+  const px = L.type(size as any);
   const clean = useText();
   const ls = splitLines(text, lines).map((l) => clean(l));
-  const step = m.ms(stagger_ms ?? (mode === "stamp" ? Math.max(b.tokens.stagger_ms, 70) : b.tokens.stagger_ms));
+  const nWords = ls.reduce((x, l) => x + l.split(" ").filter(Boolean).length, 0);
+  let step = m.ms(stagger_ms ?? ts.stagger_ms ?? (mode === "stamp" ? Math.max(b.tokens.stagger_ms, 70) : b.tokens.stagger_ms));
+  const within = within_ms ?? ts.within_ms;
+  let wordDur = m.dur("base");
+  if (within != null && nWords > 1) {
+    // the whole line is in by `within`: shorten each word and the gaps to fit
+    const W = m.ms(within);
+    if (wordDur + (nWords - 1) * step > W) {
+      wordDur = Math.min(wordDur, W * 0.6);
+      step = (W - wordDur) / (nWords - 1);
+    }
+  }
+  weight = weight ?? ts.weight;
   const tilt = b.tokens.tilt_deg || 5;
   const sec = m.fps;
   const k = exitAt == null ? 0 : prog(f, exitAt, exitAt + m.dur("micro") * 1.2, m.ease("exit"));
@@ -91,6 +149,27 @@ export const Words: React.FC<WordsProps> = ({ text, lines, at, times, reveal, st
     <div style={baseStyle}>
       {ls.map((line, li) => {
         const lineStart = start + li * step * 2.2;
+        if (mode === "mask-up" && exit !== "mask-down") {
+          // each word rises from behind its own edge, `step` apart
+          const words = line.split(" ");
+          return (
+            <div key={li}>
+              {words.map((w, wi) => {
+                const i = n++;
+                const s0 = Math.round(times?.[i] ?? start + i * step);
+                const e = prog(f, s0, s0 + wordDur, enterE);
+                return (
+                  <React.Fragment key={wi}>
+                    <span style={{ display: "inline-block", overflow: "hidden", verticalAlign: "top", paddingBottom: "0.1em", marginBottom: "-0.1em" }}>
+                      <span style={{ display: "inline-block", transform: `translateY(${(1 - e) * 110}%)` }}>{w || "\u00a0"}</span>
+                    </span>
+                    {wi < words.length - 1 ? " " : ""}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          );
+        }
         if (mode === "mask-up" || exit === "mask-down") {
           const e = mode === "mask-up" ? prog(f, lineStart, lineStart + m.dur("base"), enterE) : 1;
           const out = exit === "mask-down" && exitAt != null ? prog(f, exitAt + li * step, exitAt + li * step + m.dur("micro") * 2, m.ease("exit")) : 0;
@@ -105,11 +184,19 @@ export const Words: React.FC<WordsProps> = ({ text, lines, at, times, reveal, st
           return <div key={li} style={{ opacity: prog(f, lineStart, lineStart + m.dur("micro") * 2), transform: `translateY(${(1 - e) * m.distance * L.unit * 0.7}px)` }}>{line || "\u00a0"}</div>;
         }
         if (mode === "typewriter") {
-          const before = ls.slice(0, li).reduce((x, l) => x + l.length, 0);
-          const perChar = m.ms(Math.max(28, (stagger_ms ?? b.tokens.stagger_ms) * 0.6));
-          const shown = Math.max(0, Math.min(line.length, Math.floor((f - start) / perChar) - before));
-          const typing = shown > 0 && shown < line.length;
-          return <div key={li}>{line.slice(0, shown)}<span style={{ opacity: 0 }}>{line.slice(shown)}</span>{typing ? <span style={{ position: "relative" }}><span style={{ position: "absolute", left: 0, top: "0.1em", width: "0.06em", height: "0.9em", background: "currentColor" }} /></span> : null}</div>;
+          const cps = speed_cps ?? ts.speed_cps ?? ts.cps;
+          const perChar = cps ? m.fps / cps : m.ms(Math.max(28, (stagger_ms ?? b.tokens.stagger_ms) * 0.6));
+          const tw = typeState(ls, li, f, start, perChar, times);
+          // caret: steady while typing, blinks (530 ms) while waiting; only on the line being typed (or the last line)
+          const period = m.ms(530);
+          const caretOn = tw.here && (tw.typing || Math.floor(f / period) % 2 === 0);
+          return (
+            <div key={li}>
+              {line.slice(0, tw.shown)}
+              {tw.here ? <span style={{ display: "inline-block", width: "0.055em", marginLeft: "0.03em", marginRight: "-0.085em", height: "0.9em", verticalAlign: "-0.12em", background: "currentColor", opacity: caretOn ? 1 : 0 }} /> : null}
+              <span style={{ opacity: 0 }}>{line.slice(tw.shown)}</span>
+            </div>
+          );
         }
         if (mode === "draw-on") {
           const e = prog(f, lineStart, lineStart + m.dur("slow"), m.ease("move"));
@@ -175,16 +262,33 @@ export const Words: React.FC<WordsProps> = ({ text, lines, at, times, reveal, st
 export const WordStamp: React.FC<WordsProps> = (p) => <Words {...p} reveal="stamp" />;
 export const LineReveal: React.FC<WordsProps> = (p) => <Words {...p} reveal="mask-up" />;
 
-/** One short line sized to fill the frame width inside the safe area. */
+/** px size at which `text` spans `target` px, measured with the loaded brand font (falls back to an estimate). */
+export function fitPx(text: string, family: string, weight: number, trackingEm: number, target: number) {
+  try {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.font = `${weight} 100px ${family}`;
+    const w100 = ctx.measureText(text).width + trackingEm * 100 * Math.max(0, text.length - 1);
+    return (target / Math.max(1, w100)) * 100;
+  } catch {
+    return target / (text.length * 0.5);
+  }
+}
+
+/** One short line sized to fill the frame width inside the safe area (or at the shot's type.size, if given). */
 export const BigStatement: React.FC<WordsProps & { fill?: number; y?: number }> = ({ fill = 0.84, y, ...p }) => {
   const L = useLayout();
+  const b = useBrand();
+  const ts = useTypeSpec();
   const clean = useText();
   const lines = splitLines(p.text, p.lines).map((l) => clean(l));
-  const longest = Math.max(...lines.map((l) => l.length), 1);
-  const maxPx = L.type("display") * 1.25;
-  const fit = Math.min(maxPx, ((L.w - 2 * L.safe.x) * fill) / (longest * 0.5));
-  const h = fit * 1.08 * lines.length;
-  return <Words {...p} size={fit / L.unit} align="center" style={{ left: 0, width: L.w, top: y ?? (L.h - h) / 2, ...p.style }} />;
+  const longest = lines.reduce((a, l) => (l.length > a.length ? l : a), "");
+  const given = p.size ?? ts.size;
+  const weight = p.weight ?? ts.weight ?? L.weight("display");
+  const trackingEm = parseFloat(L.tracking("display")) || -0.02;
+  const fit = Math.min(L.type("display") * 1.6, fitPx(longest, b.family("display"), weight, trackingEm, (L.w - 2 * L.safe.x) * fill));
+  const px = given != null ? L.type(given as any) : fit;
+  const h = px * (p.lineHeight ?? 1.12) * lines.length;
+  return <Words {...p} weight={weight} size={px / L.unit} align="center" style={{ left: 0, width: L.w, top: y ?? (L.h - h) / 2, ...p.style }} />;
 };
 
 /** A figure that rolls (digit columns) or counts to its value. */

@@ -6,6 +6,8 @@ import { MotionProviders, SceneCtx, prog } from "./lib/motion";
 import { src, useFonts } from "./lib/assets";
 import { inLook, outLook, overlapOf, transitionEase } from "./pieces/transitions";
 import { Grain } from "./pieces/texture";
+import { TypeCtx } from "./pieces/type";
+import { Easing } from "remotion";
 import { resolveScene } from "./templates";
 import type { SceneSpec, VideoProps } from "./types";
 
@@ -13,8 +15,20 @@ const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string
   const f = useCurrentFrame();
   const { width: w, height: h } = useVideoConfig();
   const b = useBrand();
-  const ease = transitionEase(b);
-  const Comp = resolveScene(template, spec.scene);
+  const tokEase = (e: unknown) => {
+    if (Array.isArray(e) && e.length === 4) return Easing.bezier(e[0], e[1], e[2], e[3]);
+    if (typeof e === "string" && e !== "linear") { const c = b.tokens.ease[e]; if (c) return Easing.bezier(c[0], c[1], c[2], c[3]); }
+    if (e === "linear") return Easing.linear;
+    return transitionEase(b);
+  };
+  // the shot's own wipe easing (in.ease: token name or bezier), else the brand's `move`
+  const ease = tokEase(spec.in?.ease);
+  const nextEase = tokEase(next?.in?.ease);
+  let Comp = resolveScene(template, spec.scene);
+  if (!Comp) {
+    warnOnce(`unknown scene "${spec.scene}", drawn as a statement`);
+    Comp = resolveScene(template, "statement");
+  }
   const enter = overlapOf(spec.in) || (spec.in?.type === "match-cut" ? spec.in.dur ?? 0 : 0);
 
   let style: React.CSSProperties = {};
@@ -26,22 +40,39 @@ const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string
   }
   if (next?.in && f >= spec.dur) {
     const o = overlapOf(next.in);
-    if (o) style = { ...style, ...outLook(next.in, prog(f, spec.dur, spec.dur + o), w, h, ease) };
+    if (o) style = { ...style, ...outLook(next.in, prog(f, spec.dur, spec.dur + o), w, h, nextEase) };
   }
-  // camera: slow push-in over the whole scene, so nothing is ever still
-  const push = spec.camera?.push ?? 1;
-  const cam = push !== 1 ? `scale(${1 + (push - 1) * prog(f, 0, spec.dur)})` : undefined;
+  // camera: slow push-in over the whole scene, so nothing is ever still. Scenes that are only text get one by default.
+  const push = spec.camera?.push ?? (spec.camera == null && isTextOnly(spec) ? 1.06 : 1);
+  const origin = spec.camera?.origin ?? "50% 50%";
+  const cam = push !== 1 ? `scale(${1 + (push - 1) * prog(f, 0, spec.dur + (next ? overlapOf(next.in) : 0))})` : undefined;
 
   return (
     <SceneCtx.Provider value={{ id: spec.id, from: spec.from, dur: spec.dur, enter }}>
       <AbsoluteFill style={{ overflow: "hidden", ...style }}>
-        <AbsoluteFill style={{ transform: cam }}>
-          {Comp ? <Comp brand={b} props={spec.props ?? {}} dur={spec.dur} enter={enter} spec={spec} /> : <Missing name={spec.scene} />}
+        <AbsoluteFill style={{ transform: cam, transformOrigin: origin }}>
+          <TypeCtx.Provider value={spec.type ?? {}}>
+            {Comp ? <Comp brand={b} props={spec.props ?? {}} dur={spec.dur} enter={enter} spec={spec} /> : <Missing name={spec.scene} />}
+          </TypeCtx.Provider>
         </AbsoluteFill>
       </AbsoluteFill>
       {overlay}
     </SceneCtx.Provider>
   );
+};
+
+const warned = new Set<string>();
+const warnOnce = (m: string) => {
+  if (warned.has(m)) return;
+  warned.add(m);
+  console.warn(`[video-kit] ${m}`);
+};
+/** Scenes with nothing but type on a flat background: they get a slow push unless the shot sets a camera. */
+const isTextOnly = (s: SceneSpec) => {
+  const p = s.props ?? {};
+  if (s.scene === "statement") return !p.object;
+  if (s.scene === "end-card") return !p.shapes?.length;
+  return ["number", "quote", "typed-prompt", "wordmark", "cards-pick"].includes(s.scene);
 };
 
 const Missing: React.FC<{ name: string }> = ({ name }) => (

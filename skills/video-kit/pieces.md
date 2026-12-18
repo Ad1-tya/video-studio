@@ -10,10 +10,32 @@ frames, local to the scene (0 = the scene's `from`; the scene's entry transition
 Text rules: `video.json` → `text: { noPeriods: true }` drops sentence periods from every type piece (Words, WordStamp,
 LineReveal, BigStatement, NumberRoll prefix/suffix, EndCard address). Decimals and addresses (`4.5`, `preamb.com`) stay.
 
-Building `video.json` from a shot list: `node remotion/shots-to-video.mjs <project> --length 30 [--audio mix.wav]
-[--grid offset_s,period_s]`. In `shots.json` each shot has `start_s`, `in.ms`, and time keys inside `props` (`at`,
-`textAt`, `wordTimes`, `times`, `flipAt`, `openAt`, `text2At`, `closeAt`, `closeDur`, `urlAt`, `exitAt`, `deviceAt`,
-`sheetDur`, `start`, `until`, `dur`) in seconds from the shot start; it writes frames. Beats come from `beats.json`.
+## From shots.json to video.json (one command)
+
+`node remotion/shots-to-video.mjs P` (also `scripts/shots-to-video.mjs`) is the only way to make `video.json`: change
+`shots.json` and run it again, never patch `video.json`. Options: `--length s` (else `length_s`, else the last `end_s`),
+`--audio mix.wav|-` (else `public/mix.wav` if present), `--grid offset_s,period_s` (else `beats.json`), `--no-periods`
+(else `shots.json` `text`, else what `video.json` had). It also carries `sfx.json` and `beats.json`.
+
+Times in seconds become frames at any depth of `props`, `in.props`, `type` and `camera`: keys ending in `_s` or `_ms`
+lose the suffix (`pickAt_ms: 900` → `pickAt: 27`; `stagger_ms` and `within_ms` stay in ms), and keys named `at`, `delay`,
+`dur`, `start`, `until`, `times`, `wordTimes` or ending in `At`, `Dur` (not `riseDur`) or `Times` are read as seconds.
+Custom scenes in `P/custom` get the same conversion. Unknown shot fields are copied into `props` with a warning; an
+unknown scene warns and is drawn as a statement.
+
+**Shot fields every scene honours** (falling back to `motion_tokens`):
+
+| Field | Effect |
+|---|---|
+| `text`, `media`, `title`, `subtitle`, `logo` | copied into the scene's props |
+| `type.reveal` | the reveal of every text piece in the scene (ids under Type) |
+| `type.stagger_ms` | gap between words (or lines) |
+| `type.size` | text size: a type-scale name (`display`, `headline`, …) or px at 1080; a piece's own `size`/`textSize` prop wins |
+| `type.speed_cps` (or `cps`) | typewriter speed, characters per second; `props.wordTimes` sets each word's start |
+| `type.within_ms` | the whole line is in by this time (words and gaps shrink to fit) |
+| `type.weight` | font weight |
+| `in.type`, `in.ms`, `in.ease`, `in.props` | the transition into the shot; `ease` is a token name (`enter`, `move`, …) or a bezier `[x1,y1,x2,y2]`, default the brand's `move` |
+| `camera.push`, `camera.origin` | slow scale over the shot (1.04 = 4 %). Text-only scenes (statement without an object, number, quote, typed-prompt, cards-pick, wordmark, end card without shapes) get 1.06 when the shot sets no camera, so nothing holds still |
 
 Colours: any prop that takes a colour accepts a role (`bg`, `fg`, `accent`, `secondary`, `tertiary`, `surface`, from
 `brand.roles` or `colors[].role`), a colour name from the brand (`oxblood`, `Butter deep`) or a hex. Text with no colour
@@ -129,20 +151,30 @@ grain (the filter in `lib/assets.ts`).
 
 ## Scenes (what templates are made of)
 
-| Scene | In plain words | Main props |
+Every scene also takes `bg` (colour) and `color` (text colour, default the best of fg/bg on `bg`), and honours the shot
+fields above. Times are seconds in `shots.json`, frames in `video.json`.
+
+| Scene | In plain words | Props |
 |---|---|---|
-| pile | brand shapes pile up on the beat around a stamped line | text, wordTimes, start, until, pool, seed, y, size |
-| statement | one line, alone (BigStatement) or beside a hero object or empty device that can carry into the next scene | text, object {device or shape, x,y,size, at, rock, bob, drift, exitAt, exitTo}, textBox, exitAt |
-| device | a real screen in a laptop, phone or browser with a headline | device, media, mediaWidth, mediaOffset, scroll, text, textPos, x, y, size, enter (rise, match, scale, fade), exit (fall), push |
+| pile | brand shapes pile up on the beat around a stamped line | text, wordTimes, start, until, pool, exclude, seed, y, size |
+| statement | one line, alone (sized to `fill` of the width, measured in the brand font, or at `size`) or beside a hero object or empty device that can carry into the next scene | text, textAt, wordTimes, size, fill, object {device or shape, x, y, size, at, rock, bob, drift, exitAt, exitTo}, textBox, exitAt |
+| device | a real screen in a laptop, phone or browser with a headline | device (laptop, phone, browser), media, mediaWidth, mediaOffset, scroll {from,to,at,dur}, url, text, textAt, textPos (top, left, bottom), textY, textSize, x, y or top (frame's top edge, px at 1080), size, enter (rise, match, scale, fade), rise (px travelled, default 4 × distance_px), riseDur (token or ms), deviceAt, push, pushFrom (continue a match cut), pushOrigin (top, center), exit (fall), exitAt, fill, frame, solid |
+| ui-screens | real screenshots one after another in one frame; each new one uncovered from the bottom; an accent outline can mark one area (the rest dims). No cursor | text, textY, textSize, device, size, top or y, rise, riseDur, push, url, screens [{media, at, mediaWidth, scroll, highlight [x,y,w,h] 0..1, highlightAt}] |
+| cards-pick | a line, then N cards rise one after another, then one is picked (outline, the others dim) | text, textSize, cards [{name, text, picked}], cardsAt, pickAt, pickLabel (only if the real UI shows one), surface, accent |
+| typed-prompt | a field with text typed into it and a caret that blinks while idle | text, label, at, wordTimes, speed_cps (or type.speed_cps), size, field (false = no box), surface |
 | flip | a phone or card lands, the background changes behind it, the screen turns over | text, text2, bg, bg2, media, media2, flipAt, change (transition id), frame, frame2 |
 | cards | product moments as floating UI cards | text, cards [{media,crop,w,h,x,y,at,r}] |
-| number | one figure rolls to its value, with a line under it | value, prefix, suffix, decimals, text, accent |
+| number | one figure counts to its value (tabular figures, no padded zeros), a line under it | value, from, prefix, suffix, decimals, text, accent, scale, at |
 | team | people pop up one per beat, then a line above them | people, times, text, text2, text2At, openTop |
 | logo-build | the name forms, brand shapes swap above it on the beat | closeAt, closeDur, swap {items,times,x,y,size} |
-| end-card | logo and address on the last hit | url, logo, shapes, y, logoHeight |
+| end-card | the last hit. Stacked form (logo file, or the wordmark, then `title`, then `subtitle`) when the shot sets title, subtitle, wordmark or a logo file, or the brand has no logo build; otherwise the logo build with shapes | title, titleSize, subtitle (or url), subtitleSize (or urlSize), subtitleAt (or urlAt), logo, logoHeight, aspect, wordmark (text), wordmarkFont (font role), wordmarkSize, at, y; build form: url, shapes, logoHeight |
+| wordmark | the stacked end card with the wordmark even when a logo file exists | as end-card |
 | quote | testimonial: the words, then who said them | text, name, role, img |
 | step | explainer: a numbered step with a line and a screen | n, text, media, device |
 | presenter, face-window, full-page | talking head | owned by the talking-head template |
+
+**Wordmark:** when there is no logo file, the end card sets `brand.json` `wordmark` (`{ text, font, weight, style }`) in its
+own font (load the font file into `public/fonts` and list it in `fonts`); without one, the brand name in the display font.
 
 ## Templates
 
