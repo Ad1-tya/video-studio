@@ -4,20 +4,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { projectDir } from './paths.mjs';
 import { readJson, writeJson } from './json.mjs';
+import { withLock } from './events.mjs';
+import { mark } from './timing.mjs';
 
 export const STAGES = ['brief', 'brand', 'build', 'feedback', 'final'];
 export const STATUSES = ['pending', 'active', 'done'];
 export const KINDS = ['first', 'revision'];
 /** The build's steps in order: id, label for the page, weight in the overall percent. */
 export const STEPS = [
-  { id: 'script', label: 'Script', w: 5 },
-  { id: 'shots', label: 'Shot list', w: 10 },
-  { id: 'scenes', label: 'Scenes', w: 40 },
-  { id: 'cut', label: 'First cut', w: 15 },
+  { id: 'script', label: 'Script', w: 8 },
+  { id: 'shots', label: 'Shot list', w: 7 },
+  { id: 'scenes', label: 'Scenes', w: 45 },
+  { id: 'cut', label: 'First cut', w: 12 },
   { id: 'review', label: "Claude's review", w: 10 },
-  { id: 'fixes', label: 'Fixes', w: 15 },
+  { id: 'fixes', label: 'Fixes', w: 13 },
   { id: 'preview', label: 'Preview', w: 5 },
 ];
+/** A scene's status and how far along that is. */
+export const SCENE_PCT = { pending: 0, reading: 25, writing: 70, compiled: 90, rendered: 100 };
 const REVISION = { ids: ['shots', 'scenes', 'cut', 'preview'], labels: { shots: 'Your notes', cut: 'New cut' } };
 const weight = (id) => STEPS.find((s) => s.id === id)?.w ?? 0;
 const file = (project) => path.join(projectDir(project), 'state.json');
@@ -28,72 +32,149 @@ function save(project, state) {
   writeJson(file(project), state);
   return state;
 }
+/** Read, change and write state.json under a lock: parallel workers report their scenes at the same time. */
+const update = (project, fn) => withLock(file(project), () => { const state = readState(project); const out = fn(state); return save(project, out ?? state); });
 
-/** Overall percent from the steps: done steps count whole, an active step by n/of. */
-export function percent(steps) {
+/** Overall percent from the steps and the scenes: a done step counts whole; the scenes step by the mean of the
+ *  scenes' pct (reading 25, writing 70, compiled 90, rendered 100) or n/of; another active step by its `pct`
+ *  (render.mjs reports it), else a tenth, so the bar moves as soon as work starts. */
+export function percent(steps, scenes = []) {
   const total = steps.reduce((a, s) => a + weight(s.id), 0);
   if (!total) return 0;
+  const mean = scenes.length ? scenes.reduce((a, x) => a + (x.pct ?? 0), 0) / scenes.length / 100 : null;
   let got = 0;
   for (const s of steps) {
-    if (s.status === 'done') got += weight(s.id);
-    else if (s.status === 'active' && s.of > 0) got += weight(s.id) * Math.min(1, (s.n ?? 0) / s.of);
+    let f = 0;
+    if (s.status === 'done') f = 1;
+    else if (s.id === 'scenes' && mean != null) f = Math.min(mean, s.status === 'active' ? 1 : 0.9);
+    else if (s.status === 'active') f = s.of > 0 ? Math.min(1, (s.n ?? 0) / s.of) : s.pct != null ? Math.min(1, s.pct / 100) : 0.1;
+    got += weight(s.id) * f;
   }
-  return Math.round((got / total) * 100);
+  const p = Math.round((got / total) * 100);
+  return Math.max(p, steps.some((s) => s.status !== 'pending') ? 1 : 0);
 }
+/** Recompute build.percent (it never runs backwards inside one build) and the scenes step's n/of from build.scenes. */
+function settle(build) {
+  const sc = build.scenes ?? [];
+  const step = build.steps.find((s) => s.id === 'scenes');
+  if (step && sc.length) { step.of = sc.length; step.n = step.status === 'done' ? sc.length : sc.filter((x) => (x.pct ?? 0) >= SCENE_PCT.compiled).length; }
+  build.percent = Math.max(build.percent ?? 0, percent(build.steps, sc));
+  return build;
+}
+const fresh = (kind, ids) => ({ kind, percent: 0,
+  steps: STEPS.filter((s) => ids.includes(s.id)).map((s) => ({ id: s.id, label: (kind === 'revision' && REVISION.labels[s.id]) || s.label, status: 'pending' })) });
 
 /** Start a build: every step pending. kind "first" has all seven steps; "revision" (after the user's notes) has
- *  shots, scenes, cut, preview unless `steps` names others. */
-export function buildStart(project, kind = 'first', steps) {
+ *  shots, scenes, cut, preview unless `steps` names others. `scenes`: [{ id, label }] for the per-scene progress. */
+export function buildStart(project, kind = 'first', steps, scenes) {
   if (!KINDS.includes(kind)) throw new Error(`bad kind "${kind}" (use ${KINDS.join(', ')})`);
   const ids = steps?.length ? steps : kind === 'revision' ? REVISION.ids : STEPS.map((s) => s.id);
   for (const id of ids) if (!STEPS.some((s) => s.id === id)) throw new Error(`bad step "${id}" (use ${STEPS.map((s) => s.id).join(', ')})`);
-  const state = readState(project);
-  state.build = {
-    kind,
-    percent: 0,
-    steps: STEPS.filter((s) => ids.includes(s.id)).map((s) => ({ id: s.id, label: (kind === 'revision' && REVISION.labels[s.id]) || s.label, status: 'pending' })),
-  };
-  return save(project, state);
+  mark(project, 'build', `${kind}`, 'start');
+  return update(project, (state) => {
+    state.build = fresh(kind, ids);
+    if (scenes?.length) state.build.scenes = scenes.map((x) => ({ id: String(x.id), label: x.label ?? `Scene ${x.id}`, status: 'pending', pct: 0 }));
+  });
 }
 
-/** Set one step's status (and n/of). Steps before an active or done step become done, so the bar never runs backwards. */
-export function buildStep(project, id, status, { n, of } = {}) {
+/** Set one step's status (and n/of, pct). Steps before an active or done step become done, so the bar never runs backwards. */
+export function buildStep(project, id, status, { n, of, pct } = {}) {
   if (!STATUSES.includes(status)) throw new Error(`bad status "${status}" (use ${STATUSES.join(', ')})`);
-  let state = readState(project);
-  if (!state.build?.steps?.length) state = buildStart(project, 'first');
-  const steps = state.build.steps;
-  const i = steps.findIndex((s) => s.id === id);
-  if (i < 0) throw new Error(`step "${id}" is not in this ${state.build.kind} build (${steps.map((s) => s.id).join(', ')})`);
-  const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
-  if (num(of) !== undefined) steps[i].of = num(of);
-  if (num(n) !== undefined) steps[i].n = num(n);
-  if (status === 'done' && steps[i].of != null) steps[i].n = steps[i].of;
-  steps[i].status = status;
-  if (status !== 'pending') for (let k = 0; k < i; k++) { steps[k].status = 'done'; if (steps[k].of != null) steps[k].n = steps[k].of; }
-  state.build.percent = percent(steps);
-  return save(project, state);
+  const marks = [];
+  const out = update(project, (state) => {
+    if (!state.build?.steps?.length) state.build = fresh('first', STEPS.map((s) => s.id));
+    const steps = state.build.steps;
+    const i = steps.findIndex((s) => s.id === id);
+    if (i < 0) throw new Error(`step "${id}" is not in this ${state.build.kind} build (${steps.map((s) => s.id).join(', ')})`);
+    const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
+    if (num(of) !== undefined) steps[i].of = num(of);
+    if (num(n) !== undefined) steps[i].n = num(n);
+    if (num(pct) !== undefined) steps[i].pct = Math.max(0, Math.min(100, num(pct)));
+    if (status === 'done' && steps[i].of != null) steps[i].n = steps[i].of;
+    const set = (s, to) => { if (s.status === to) return; if (to === 'active') marks.push([s.id, 'start']); else if (to === 'done') { if (s.status === 'pending') marks.push([s.id, 'start']); marks.push([s.id, 'end']); } s.status = to; if (to === 'done') delete s.pct; };
+    if (status !== 'pending') for (let k = 0; k < i; k++) { set(steps[k], 'done'); if (steps[k].of != null) steps[k].n = steps[k].of; }
+    set(steps[i], status);
+    settle(state.build);
+  });
+  for (const [sid, phase] of marks) mark(project, 'build', sid, phase);
+  return out;
 }
 
-/** Set the stage. "feedback" is refused while a first build has a step that is not done or the review has not run:
- *  the user never sees an unreviewed cut. */
+/** The scenes of this build, for the per-scene progress: [{ id, label }]. Known scenes keep their status. */
+export function buildScenes(project, scenes) {
+  return update(project, (state) => {
+    if (!state.build?.steps?.length) state.build = fresh('first', STEPS.map((s) => s.id));
+    const old = new Map((state.build.scenes ?? []).map((x) => [String(x.id), x]));
+    state.build.scenes = scenes.map((x) => ({ id: String(x.id), label: x.label ?? old.get(String(x.id))?.label ?? `Scene ${x.id}`, status: old.get(String(x.id))?.status ?? 'pending', pct: old.get(String(x.id))?.pct ?? 0 }));
+    settle(state.build);
+  });
+}
+
+/** One scene's status: pending | reading | writing | compiled | rendered (pct 0, 25, 70, 90, 100). Workers call it. */
+export function buildScene(project, id, status, { label } = {}) {
+  if (!(status in SCENE_PCT)) throw new Error(`bad scene status "${status}" (use ${Object.keys(SCENE_PCT).join(', ')})`);
+  let was, fix = false;
+  const out = update(project, (state) => {
+    if (!state.build?.steps?.length) state.build = fresh('first', STEPS.map((s) => s.id));
+    const list = (state.build.scenes ??= []);
+    let sc = list.find((x) => x.id === String(id));
+    if (!sc) list.push((sc = { id: String(id), label: label ?? `Scene ${id}`, status: 'pending', pct: 0 }));
+    was = sc.status;
+    // a scene that was already compiled and is being written again is a fix: logged apart, so it is not a repeat
+    if ((status === 'reading' || status === 'writing') && (was === 'compiled' || was === 'rendered')) sc.fixing = true;
+    fix = !!sc.fixing;
+    if (status === 'compiled') delete sc.fixing;
+    if (label) sc.label = label;
+    sc.status = status;
+    sc.pct = SCENE_PCT[status];
+    settle(state.build);
+  });
+  const what = fix ? 'fix' : 'scene';
+  if ((status === 'reading' && was !== 'reading') || (status === 'writing' && was !== 'reading' && was !== 'writing')) mark(project, what, id, 'start');
+  else if (status === 'compiled' && was !== 'compiled') mark(project, what, id, 'end');
+  return out;
+}
+
+/** render.mjs reports its progress here: pct of the step that is rendering (cut, fixes or preview), and scenes rendered. */
+export function buildProgress(project, pct, renderedIds = []) {
+  try {
+    if (!fs.existsSync(file(project)) || !readState(project).build?.steps) return null;
+    return update(project, (state) => {
+      const b = state.build;
+      const step = b.steps.find((s) => s.status === 'active' && ['cut', 'fixes', 'preview'].includes(s.id));
+      if (step && pct != null) step.pct = Math.max(step.pct ?? 0, Math.min(100, Math.round(pct)));
+      for (const id of renderedIds) { const sc = (b.scenes ?? []).find((x) => x.id === String(id)); if (sc && sc.status === 'compiled') { sc.status = 'rendered'; sc.pct = 100; } }
+      settle(b);
+    });
+  } catch { return null; }
+}
+
+/** Set the stage. It only moves forward (a late worker or a stale call can't send the page back a step) unless
+ *  `force`. "feedback" is refused while a build has a step that is not done or the first review has not run:
+ *  the user never sees an unreviewed cut. Returns { state, kept } (kept: the stage was ahead already). */
 export function setStage(project, stage, { force = false } = {}) {
   if (!STAGES.includes(stage)) throw new Error(`bad stage "${stage}" (use ${STAGES.join(', ')})`);
-  const state = readState(project);
-  if (stage === 'feedback' && !force) {
-    const open = (state.build?.steps ?? []).filter((s) => s.status !== 'done').map((s) => s.id);
-    if (!state.build?.steps?.length) throw new Error('feedback needs a finished build: no build steps in state.json');
-    if (open.length) throw new Error(`feedback needs a finished build: ${open.join(', ')} not done`);
-    if (state.build.kind === 'first' && !(readReview(project).round >= 1)) throw new Error('feedback needs the review round: review.json has no round');
-  }
-  state.stage = stage;
-  state.step = stage; // the old key, kept for older pages and for carrying on after a context reset
-  if (stage === 'build' && !state.build) state.build = { kind: 'first', percent: 0, steps: STEPS.map((x) => ({ id: x.id, label: x.label, status: 'pending' })) };
-  return save(project, state);
+  let prev, kept = false;
+  const state = update(project, (state) => {
+    prev = state.stage;
+    if (!force && prev && STAGES.indexOf(stage) < STAGES.indexOf(prev)) { kept = true; return state; }
+    if (stage === 'feedback' && !force) {
+      const open = (state.build?.steps ?? []).filter((s) => s.status !== 'done').map((s) => s.id);
+      if (!state.build?.steps?.length) throw new Error('feedback needs a finished build: no build steps in state.json');
+      if (open.length) throw new Error(`feedback needs a finished build: ${open.join(', ')} not done`);
+      if (state.build.kind === 'first' && !(readReview(project).round >= 1)) throw new Error('feedback needs the review round: review.json has no round');
+    }
+    state.stage = stage;
+    state.step = stage; // the old key, kept for older pages and for carrying on after a context reset
+    if (stage === 'build' && !state.build) state.build = fresh('first', STEPS.map((s) => s.id));
+  });
+  if (!kept && prev !== stage) { if (prev) mark(project, 'stage', prev, 'end'); mark(project, 'stage', stage, 'start'); }
+  return { state, kept };
 }
 
 /** Merge plain keys into state.json (dotted keys nest; true/false/numbers are typed). */
 export function setKeys(project, pairs) {
-  const state = readState(project);
+  return update(project, (state) => {
   for (const pair of pairs) {
     const eq = pair.indexOf('=');
     if (eq < 1) throw new Error(`bad pair "${pair}" (use key=value)`);
@@ -105,7 +186,7 @@ export function setKeys(project, pairs) {
     for (const p of parts.slice(0, -1)) o = o[p] && typeof o[p] === 'object' ? o[p] : (o[p] = {});
     o[parts.at(-1)] = val;
   }
-  return save(project, state);
+  });
 }
 
 const reviewFile = (project) => path.join(projectDir(project), 'review.json');

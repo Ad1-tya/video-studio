@@ -65,7 +65,7 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 | `directions.json` | story-writer | `[{ id, name, logline, hook, beats: [string], tone, why, risk, recommended: bool }]`, exactly 3, exactly one recommended |
 | `script.json` | story-writer | the script (below) |
 | `shots.json` | director | the shot list in handbook vocabulary (below) |
-| `music/track.json` | music-pick | `{ id, title, artist, url, file, content_id_checked, bpm, end_hit_s, duration_s, reason, fit, fits, moods_matched, alternatives: [{ id, title, artist, url, bpm, duration_s, fit, moods_matched }] }` |
+| `music/track.json` | music-pick; `preview` by `music-fetch --options` | `{ id, title, artist, url, file, preview, content_id_checked, bpm, end_hit_s, duration_s, reason, fit, fits, moods_matched, alternatives: [{ id, title, artist, url, preview, bpm, duration_s, fit, moods_matched }] }`. `preview` is a playable file in the project (`music/<id>.mp3`) on the pick and on every alternative, or `null` with `preview_error` when it could not be fetched |
 | `beats.json` | beats / music-fit | `{ bpm, offset_s, beats: [s], bars: [s], hits: [s], end_hit_s, duration_s }` |
 | `sfx.json` | director | `[{ t_s: seconds, kind: tap\|tick\|pop\|whoosh\|hit, db?, pan? }]` for `mix.mjs` |
 | `video.json` | `remotion/shots-to-video.mjs` (run by the director) | everything the engine needs (below). Always regenerated from `shots.json`, never hand-patched |
@@ -76,7 +76,8 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 | `state.json` | director, through `events.mjs stage`, `build` and `state` | the stage, the build's steps and percent, and where the run is (below). The page only reads it |
 | `answers/<page>.json` | studio page | the user's answers: brief, brand, feedback, final; `script` whenever the user edits the script on the build page (no stop) |
 | `out/` | render | `preview-v<N>.mp4`, `final-<ratio>-v<N>.mp4`, `segments/`, `stills/`, `renders.jsonl`, `contact.jpg` |
-| `logs/` | scene-builders | `scene-builder-<id>.md`: the craft skills each worker loaded |
+| `scene-pack.md`, `pack/shot-<id>.md` | `scene-pack.mjs` | all a scene-builder reads: the shared pack (hard rules, brand tokens, treatment, look, taste rules, toolkit cheat-sheet, craft digest) and one file per shot (spec, words, beats, both cuts' hand-off specs, its file, one example) |
+| `logs/timing.jsonl` | every script, `events.mjs` | the development log (below) |
 | `checks.json`, `review.md` | checks, taste-check | the automatic checks; the fresh-eyes review in words |
 
 **`script.json`** (story-writer; the build page shows the story as prose and the titles behind a Timeline button, and edits both; the director turns it into `shots.json`):
@@ -96,10 +97,12 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 **`state.json`** (the director writes it only through `events.mjs`; the page reads it; a context reset carries on from it):
 ```json
 { "stage": "build", "step": "build",
-  "build": { "kind": "first", "percent": 35,
+  "build": { "kind": "first", "percent": 51,
+             "scenes": [ { "id": "1", "label": "The ring rolls in", "status": "compiled", "pct": 90 },
+                         { "id": "2", "label": "The comb opens", "status": "writing", "pct": 70 } ],
              "steps": [ { "id": "script", "label": "Script", "status": "done" },
                         { "id": "shots", "label": "Shot list", "status": "done" },
-                        { "id": "scenes", "label": "Scenes", "status": "active", "n": 3, "of": 6 },
+                        { "id": "scenes", "label": "Scenes", "status": "active", "n": 1, "of": 2 },
                         { "id": "cut", "label": "First cut", "status": "pending" },
                         { "id": "review", "label": "Claude's review", "status": "pending" },
                         { "id": "fixes", "label": "Fixes", "status": "pending" },
@@ -109,11 +112,22 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
   "choices": { "music": true },
   "updated": "2026-12-18T10:00:00Z" }
 ```
-- `stage`: `brief`, `brand`, `build`, `feedback` or `final` (`events.mjs stage P <stage>`). **The page shows Feedback only when `stage` is `feedback`.** The script refuses `feedback` until every step in `build.steps` is `done` and, for a first build, `review.json` has a `round`: the user never sees a cut before Claude's review and the one fix round. `step` is the old key and mirrors `stage`.
-- `build.steps`: `[{ id, label, status: pending|active|done, n?, of? }]`, in order. Ids: `script`, `shots`, `scenes`, `cut`, `review`, `fixes`, `preview`. `n`/`of` count scenes (on `scenes`). Setting a step `active` or `done` marks the earlier ones `done` (`events.mjs build P <id> <status> [--n 3 --of 9]`).
-- `build.percent`: 0 to 100, computed from the steps (weights script 5, shots 10, scenes 40, cut 15, review 10, fixes 15, preview 5; an active step counts by `n/of`). 100 means the build is over and the page stops its loader.
+- `stage`: `brief`, `brand`, `build`, `feedback` or `final` (`events.mjs stage P <stage>`). **The page shows Feedback only when `stage` is `feedback`.** The stage only moves forward: a call for a stage behind the current one changes nothing and prints `ok stage: kept <stage>` (`--force` goes back). The script refuses `feedback` until every step in `build.steps` is `done` and, for a first build, `review.json` has a `round`. `step` is the old key and mirrors `stage`.
+- `build.steps`: `[{ id, label, status: pending|active|done, n?, of?, pct? }]`, in order. Ids: `script`, `shots`, `scenes`, `cut`, `review`, `fixes`, `preview`. On `scenes`, `n`/`of` are the scenes compiled and the scene count (kept from `build.scenes`). `pct` is an active step's own progress (`render.mjs` sets it on `cut`, `fixes` or `preview` while it renders). Setting a step `active` or `done` marks the earlier ones `done`.
+- `build.scenes`: `[{ id, label, status, pct }]`, one per shot (`id` is the shot id as a string; `scene-pack.mjs` lists them). `status` → `pct`: `pending` 0, `reading` 25, `writing` 70, `compiled` 90, `rendered` 100. Scene-builders report `reading` and `writing` (`events.mjs build P scene <id> <status>`, safe from parallel workers), `check-scene.mjs` sets `compiled`, `render.mjs` sets `rendered`. A scene being fixed goes back to `writing`.
+- `build.percent`: 0 to 100, computed on every change from the step weights (script 8, shots 7, scenes 45, cut 12, review 10, fixes 13, preview 5): a done step counts whole, the scenes step by the mean of the scenes' `pct`, another active step by its `pct` or `n/of`, else a tenth. It is at least 1 once anything has started and never runs backwards inside one build. 100 means the build is over and the page stops its loader.
 - `build.kind`: `first` (the seven steps) or `revision` (after the user's notes: `shots` labelled "Your notes", `scenes`, `cut` labelled "New cut", `preview`; `events.mjs build P start --kind revision [--steps ...]`). During a revision `stage` stays `feedback`.
 - `choices.music: false` means the user wants no music. `updated` is set on every write. Other keys: `events.mjs state P key=value ...` (dotted keys nest).
+
+**`logs/timing.jsonl`** (development log; one JSON object per line, written without anyone having to remember):
+```json
+{ "ts": "2026-12-18T10:00:00.000Z", "what": "script", "id": "render", "phase": "end", "ms": 41200, "mode": "render", "quality": "preview",
+  "bundle_ms": 21000, "render_ms": 17800, "frames": 900, "fps": 50.6, "concurrency": 6, "segments": 11, "cache_hits": 0, "cache_misses": [1, 2, 3], "scene_ms": { "1": 1500 } }
+```
+- `{ ts, what, id, phase: start|end, ms }`; an `end` carries `ms` since its `start`. `who: "user"` marks the user's own time.
+- `what`: `stage` (id = the stage), `build` (a build step; `first`/`revision` for the build itself), `stop` (a user stop: `who: "user"`, from `events.mjs start/end --who user`), `step` (an event step's start and done), `worker` (each worker's first and last command: `events.mjs time P worker <name> start|end`), `scene` and `fix` (one per shot id, from the scene statuses), `script` (every kit script logs its own run through `cli()` in `lib/json.mjs`; `render`, `render-stills`, `render-warm` with the facts above; a failed run has `error`), `bundle` (id `engine`; `cached: true` when reused).
+- `timing.mjs P` prints the total, machine against user time, the time per stage, every task sorted by time and a `repeat:` line for anything run twice; it also writes one line per run to `~/.video-studio/timings.jsonl`: `{ run, date, project (a hash), shots, video_s, total_ms, machine_ms, user_ms, stages, build, scripts, workers, scenes_ms, bundle_ms, repeats }`, with no names in it.
+- `remotion/shots-to-video.mjs` is the one script outside `scripts/` and logs through `scriptTimer()` in `scripts/lib/timing.mjs`.
 
 **`review.json`** (taste-check writes it; the director sets `status` with `events.mjs review P fixed <ids|must|all>`):
 ```json
@@ -226,17 +240,20 @@ Call them as `node SKILLS/video-kit/scripts/<name>.mjs ...`. Each has `--help`, 
 | Script | Args | Output |
 |---|---|---|
 | `tools.mjs` | `check` \| `install [--need captions,footage,refs] [--yes]` \| `which <ffmpeg\|ffprobe\|whisper\|yt-dlp>` \| `settings get [key]` \| `settings set key=value ...` | `tools.json`, `settings.json`. `check` says `first run yes` when settings.json is missing. Install: engine npm install, ffmpeg (system with the needed filters, else ffmpeg-static), the browser. brew/winget commands are printed, never run. |
+| `timing.mjs` | `P [--json] [--no-save]` | where the time went (above); one line per run in `~/.video-studio/timings.jsonl` |
+| `scene-pack.mjs` | `P [--taste file]` | `scene-pack.md` and `pack/shot-<id>.md`; lists `build.scenes`. Run after the lint passes and whenever `shots.json` changes |
+| `check-scene.mjs` | `P <scene> [--no-mark]` | compiles `custom/scenes/<scene>.tsx` with esbuild alone (about a second; no bundle, no render), checks the default export, warns about hard-coded colours, marks the scene `compiled`. The only check a scene-builder runs |
 | `events.mjs` | `emit P <step> <kind> "<msg>" [--pct n] [--eta s] [--who claude\|user\|chat]`; `start P <step> [--who user]`; `end P <step>` | `events.jsonl`, `timeline.json` |
-| | `stage P <brief\|brand\|build\|feedback\|final>`; `build P start [--kind first\|revision] [--steps ids]`; `build P <step id> <pending\|active\|done> [--n 3 --of 9]`; `state P key=value ...` | `state.json` (above). `stage feedback` errors until the build and the review round are done |
+| | `stage P <brief\|brand\|build\|feedback\|final>`; `build P start [--kind first\|revision] [--steps ids]`; `build P <step id> <pending\|active\|done> [--n 3 --of 9] [--pct 40]`; `build P scene <id> <reading\|writing\|compiled\|rendered> [--label ..]`; `state P key=value ...`; `time P <what> <id> <start\|end>` | `state.json` (above). `stage feedback` errors until the build and the review round are done |
 | | `review P <fixed\|open> <ids\|must\|all>`; `review P normalize` | `review.json` note statuses and shape |
 | `shots-lint.mjs` | `P` or `shots.json` | the lint above (custom scenes, named cuts with hand-offs, variety, originality); `ok shots-lint: ...` or `error: shots-lint: N problems: ...`; `shots-lint.json` |
 | `music-pick.mjs` | `--type launch --length 30 --mood calm,warm [--genre funk] --brand x [--exclude ids] [--project P] [--reuse]` | `P/music/track.json`. Prints `fit 0.6, fits yes`. `fits: false` means no library track matches even one requested mood: then run music-search. Tracks that match a mood always rank above those that don't. `--genre` is a hard filter (the taste file's HARD music rules); nothing in that genre is an `error:`. |
-| `music-fetch.mjs` | `<track id> --project P` | cached MP3, copy in `P/music/` |
+| `music-fetch.mjs` | `<track id> --project P`; `--options --project P` | cached MP3, copy in `P/music/`. `--options` fetches the pick and every alternative in `music/track.json` and writes `preview` on each, so every track offered can be played |
 | `beats.mjs` | `<audio> --out beats.json` | tempo, beats, bars, hits, end hit |
 | `music-fit.mjs` | `<track.json> --length 30 --out P/public/music.wav [--beats beats.json]` | fitted WAV (whole bars cut, the track's own ending on the end hit, tempo within 8 %) + `beats.json` for the new timeline |
 | `mix.mjs` | `--music public/music.wav --sfx sfx.json [--voice voice.wav] --out public/mix.wav` | synthesised SFX, voice ducking, -14 LUFS / -1 dBTP, `credits.txt` |
 | `assets.mjs` | `P [--brand dir]` | creates `public/`, copies every file brand.json names and every sub-folder of the brand kit (from `ROOT/brands/<slug>/`, except `refs/`) into it with the same paths, shrinks images to 2400 px, webp/heic to png; `assets.json` `{ brand: { dir, copied, missing }, files }` |
-| `render.mjs` | `P [--quality preview\|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b]` | `out/preview-v<N>.mp4` or `out/final-<ratio>-v<N>.mp4`. Segments cached per scene, only changed scenes re-render. Preview 720p crf 26, final full size crf 17. Emits `render` progress. |
+| `render.mjs` | `P [--quality preview\|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b]` | `out/preview-v<N>.mp4` or `out/final-<ratio>-v<N>.mp4`. Segments cached per scene, only changed scenes re-render. Preview 720p crf 26, final full size crf 17. Emits `render` progress ("Preparing the engine" once per new bundle, then scenes; it ends with "Cut rendered", never "preview ready") and moves the page's build bar (`build.steps[].pct`, scenes `rendered`). |
 | | `[P] --warm` | bundle, browser and the one-time concurrency benchmark, with a built-in sample (no video.json needed). Prints `warm skipped` if the engine isn't installed yet. Silent on the page. |
 | | `P --stills [--at mid,transitions] [--scenes ids]` | PNGs at each scene's middle and each transition's midpoint in `out/stills/` (cleared first), named `scene-<id>-mid.png` and `scene-<id>-in-<type>.png` (the page reads the first number as the scene). Prints the paths. |
 | `render-hf.mjs` | the same arguments, plus `--out file.mp4 --keep` | HyperFrames fallback: builds HTML/GSAP from `video.json` in a temp folder and renders with the pinned `hyperframes` CLI, audio muxed last, same output names. `--warm` fetches the CLI; `--stills` uses `hyperframes snapshot`. `--frames` is Remotion only. Needs Node 22+. |
@@ -270,7 +287,9 @@ Reads the same `video.json`, covers the templates with a smaller piece set (stat
 
 `SKILLS/start/SKILL.md`, with worker briefs in `SKILLS/start/workers/` and the handbook in `SKILLS/start/reference/handbook/`.
 
-**Build order** (after the brand stop; nothing is shown to the user until the last step): script (`story` + `titles`) → `treatment.md` → shot list (every shot custom, every cut named with its hand-off; `shots-lint`) → scene-builders in parallel (2 or 3 neighbouring shots each, the strongest model; neighbouring groups get the same hand-off spec; scenes follow `remotion/TOOLKIT.md`, with `remotion/examples/` as the quality bar) → first cut → taste-check on full-resolution stills (`review.json`, round 1) → **one** fix round by scene-builders on the must-fix notes (fixed notes `fixed`, the rest `open`) → re-render → `stage feedback`. Stock pieces reach a film only when a scene fails to compile. After the user's notes: `build.kind` `revision`, the same loop without the fix round, and a new review round in parallel.
+**Build order** (after the brand stop; nothing is shown to the user until the last step): one story-writer pass writes the script (`story` + `titles`), `treatment.md` and the shot list (every shot custom, every cut a named move with its hand-off) and lints it → `scene-pack.mjs` → **one scene-builder per shot, all at once** (the strongest model; each reads the pack, its shot file and one example, writes one file and runs `check-scene.mjs`; **workers never render or bundle**) → the director's single chain `shots-to-video` → `render` (one bundle) → stills and checks → taste-check on the stills (`review.json`, round 1, must-fix notes only) → **one** fix round, one scene-builder per affected shot, then one re-render from the per-scene cache; with no must-fix notes the first cut goes straight to feedback → `stage feedback`. Stock pieces reach a film only when a scene fails to compile. After the user's notes: `build.kind` `revision`, the same loop without the fix round, and a new review round in parallel.
+
+**Bundles:** the engine bundle is keyed by the kit source and the project's `custom/` folder, so it is built once per cut (first cut, after fixes, after each revision); `--stills` after a render reuses it. More than that shows up as a `repeat:` line in `timing.mjs`.
 
 ## Changing the kit
 

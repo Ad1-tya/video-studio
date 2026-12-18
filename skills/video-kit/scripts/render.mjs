@@ -17,6 +17,8 @@ import { kitDir, projectDir, studioHome, toolsFile, ensureDir, isMain as isMainO
 import { readJson, writeJson } from './lib/json.mjs';
 import { run as ffrun, probe, runAac } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
+import { scriptTimer, mark } from './lib/timing.mjs';
+import { buildProgress } from './lib/state.mjs';
 import { readSettings } from './lib/settings.mjs';
 import { syncCustom } from '../remotion/custom-scenes.mjs';
 import { checkRenderArgs, stillFrames, clearStills } from './lib/render-args.mjs';
@@ -67,10 +69,16 @@ const WARM_VIDEO = {
   audio: null, quality: 'preview',
 };
 
+// the development log (logs/timing.jsonl): this run, with what it rendered and what came from the cache
+const timer = isMain && proj ? scriptTimer(MODE === 'render' ? 'render' : `render-${MODE}`, [], proj) : null;
+const facts = { mode: MODE, quality };
+
 if (isMain) {
   try {
     await main();
+    timer?.done(facts);
   } catch (e) {
+    timer?.done({ ...facts, error: String(e.message || e).split('\n')[0].slice(0, 160) });
     say('error', String(e.message || e).split('\n')[0]);
     fail(String(e.message || e).split('\n')[0]);
   }
@@ -154,6 +162,7 @@ async function main() {
   let bundled = 0;
   if (!fs.existsSync(path.join(bundleDir, 'index.html'))) {
     say('progress', 'Preparing the engine', { pct: 1 });
+    if (proj) mark(proj, 'bundle', 'engine', 'start');
     const tb = Date.now();
     await bundle({
       entryPoint: path.join(kit, 'src', 'index.ts'),
@@ -172,10 +181,13 @@ async function main() {
       }),
     });
     bundled = (Date.now() - tb) / 1000;
+    if (proj) mark(proj, 'bundle', 'engine', 'end', { ms: Date.now() - tb, key: bundleKey });
     // keep the three newest bundles
     const old = fs.readdirSync(bundlesDir).filter((d) => !d.startsWith('_') && !d.startsWith('serve-')).map((d) => ({ d, t: fs.statSync(path.join(bundlesDir, d)).mtimeMs })).sort((a, b) => b.t - a.t).slice(3);
     for (const { d } of old) fs.rmSync(path.join(bundlesDir, d), { recursive: true, force: true });
   }
+  else if (proj) mark(proj, 'bundle', 'engine', 'end', { ms: 0, cached: true, key: bundleKey });
+  facts.bundle_ms = Math.round(bundled * 1000);
   // A per-project view of the shared bundle: same files, with public/ pointing at the project's public folder.
   // clear serve folders left by runs that crashed (older than a day)
   for (const d of fs.readdirSync(bundlesDir)) {
@@ -286,6 +298,7 @@ async function main() {
     }
     await browser.close({ silent: true }).catch(() => {});
     fs.rmSync(serveDir, { recursive: true, force: true });
+    Object.assign(facts, { stills: files.length, concurrency: 1 });
     console.log(`ok render: ${files.length} stills in ${dir} (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
     for (const f of files) console.log(f);
     return;
@@ -331,7 +344,13 @@ async function main() {
   let doneFrames = 0;
   let lastPct = -1;
   say('start', `Rendering the ${quality === 'final' ? 'final video' : 'preview'}`);
+  // the page's build bar: scenes that come from the cache are rendered already; the rest report as they finish
+  const isTodo = new Set(todo.map((s) => s.id));
+  buildProgress(proj, 3, segs.filter((s) => !isTodo.has(s.id)).map((s) => s.id));
+  const sceneMs = {};
+  const tr = Date.now();
   for (const s of todo) {
+    const ts = Date.now();
     const out = path.join(segDir, `${s.key}.mp4`);
     const tmp = out.replace(/\.mp4$/, '.part.mp4');
     await R.renderMedia({
@@ -343,12 +362,18 @@ async function main() {
           lastPct = pct;
           const el = (Date.now() - T0) / 1000;
           say('progress', `Scene ${s.id}`, { pct, eta: Math.round((el / Math.max(1, pct)) * (100 - pct)) });
+          buildProgress(proj, pct);
         }
       },
     });
     fs.renameSync(tmp, out);
     doneFrames += s.b - s.a + 1;
+    sceneMs[s.id] = Date.now() - ts;
+    buildProgress(proj, Math.round(3 + 92 * (doneFrames / totalFrames)), [s.id]);
   }
+  const renderMs = Date.now() - tr;
+  Object.assign(facts, { concurrency, segments: segs.length, cache_hits: segs.length - todo.length, cache_misses: todo.map((s) => s.id), frames: todo.length ? doneFrames : 0,
+    render_ms: renderMs, fps: todo.length && renderMs ? +(doneFrames / (renderMs / 1000)).toFixed(1) : null, scene_ms: sceneMs });
   await browser.close({ silent: true }).catch(() => {});
 
   // prune segments this render no longer uses
@@ -380,6 +405,7 @@ async function main() {
   const secs = (Date.now() - T0) / 1000;
   const info = probe(outFile);
   fs.appendFileSync(path.join(outDir, 'renders.jsonl'), JSON.stringify({ t: new Date().toISOString(), file: path.basename(outFile), quality, ratio, secs: Number(secs.toFixed(1)), bundle_s: bundled, segments: segs.length, rendered: todo.length, concurrency, size: `${info.width}x${info.height}`, duration: info.duration }) + '\n');
-  say('done', `${quality === 'final' ? 'Final video' : 'Preview'} ready`, { pct: 100 });
+  // a preview is not "ready" for the user here: the director shows it after Claude's review (state.json stage)
+  say('done', quality === 'final' ? 'Final video ready' : 'Cut rendered', { pct: 100 });
   console.log(`ok render: ${path.relative(process.cwd(), outFile) || outFile} (${info.duration.toFixed(1)} s, ${info.width}x${info.height}, ${secs.toFixed(0)} s, ${todo.length}/${segs.length} scenes rendered${note})`);
 }

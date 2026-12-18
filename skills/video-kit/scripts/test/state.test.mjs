@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
 import { tmpDir, rm } from './helpers.mjs';
 import { percent, normalizeReview } from '../lib/state.mjs';
 
@@ -25,7 +25,7 @@ test('build steps: first build has the seven steps, statuses and percent move fo
     assert.deepEqual(s.build.steps[4], { id: 'review', label: "Claude's review", status: 'pending' });
     assert.equal(s.build.kind, 'first');
     assert.equal(s.build.percent, 0);
-    assert.match(sh('build', d, 'scenes', 'active', '--n', '3', '--of', '6').stdout, /^ok build: scenes active, first, 35%/);
+    assert.match(sh('build', d, 'scenes', 'active', '--n', '3', '--of', '6').stdout, /^ok build: scenes active, first, 38%/);
     s = state(d);
     assert.deepEqual(s.build.steps.slice(0, 3).map((x) => x.status), ['done', 'done', 'active']);
     assert.deepEqual([s.build.steps[2].n, s.build.steps[2].of], [3, 6]);
@@ -78,7 +78,9 @@ test('a revision has its own steps and kind, and returns to feedback without a n
 });
 
 test('percent counts done steps whole and an active step by n/of', () => {
-  assert.equal(percent([{ id: 'script', status: 'done' }, { id: 'scenes', status: 'active', n: 1, of: 4 }, { id: 'cut', status: 'pending' }]), 25);
+  assert.equal(percent([{ id: 'script', status: 'done' }, { id: 'scenes', status: 'active', n: 1, of: 4 }, { id: 'cut', status: 'pending' }]), 30);
+  assert.equal(percent([{ id: 'script', status: 'active' }, { id: 'shots', status: 'pending' }]), 5, 'an active step counts a tenth, never 0');
+  assert.equal(percent([{ id: 'scenes', status: 'active' }, { id: 'cut', status: 'pending' }], [{ pct: 70 }, { pct: 90 }]), 63);
   assert.equal(percent([]), 0);
 });
 
@@ -105,4 +107,103 @@ test('review.json: old keys are read, notes get ids and a status, and notes are 
     assert.match(sh('review', d, 'fixed', 'zz').stdout, /^error: no note "zz"/);
   } finally { rm(d); }
   assert.equal(normalizeReview({ round: 2, notes: [{ text: 'x', status: 'fixed' }] }).notes[0].status, 'fixed');
+});
+
+const timing = (d) => fs.readFileSync(path.join(d, 'logs', 'timing.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+
+test('per-scene progress: statuses give pct, the scenes step counts them, percent never runs backwards', () => {
+  const d = tmpDir('scenes');
+  try {
+    sh('stage', d, 'build');
+    sh('build', d, 'shots', 'done');
+    assert.equal(state(d).build.percent, 15);
+    assert.match(sh('build', d, 'scene', '1', 'reading', '--label', 'The comb opens').stdout, /^ok build: scene 1 reading, \d+%/);
+    sh('build', d, 'scene', '2', 'writing');
+    sh('build', d, 'scenes', 'active');
+    let b = state(d).build;
+    assert.deepEqual(b.scenes, [{ id: '1', label: 'The comb opens', status: 'reading', pct: 25 }, { id: '2', label: 'Scene 2', status: 'writing', pct: 70 }]);
+    assert.equal(b.percent, 15 + Math.round(45 * 0.475));
+    sh('build', d, 'scene', '1', 'compiled');
+    sh('build', d, 'scene', '2', 'compiled');
+    b = state(d).build;
+    assert.deepEqual([b.steps[2].n, b.steps[2].of], [2, 2]);
+    const high = b.percent;
+    sh('build', d, 'scene', '2', 'writing'); // a fix: the scene goes back, the bar does not
+    assert.equal(state(d).build.scenes[1].status, 'writing');
+    assert.equal(state(d).build.percent, high);
+    assert.match(sh('build', d, 'cut', 'active', '--pct', '50').stdout, /^ok build: cut active, first, 66%/);
+    assert.match(sh('build', d, 'scene', '2', 'dancing').stdout, /^error: bad scene status/);
+    const t = timing(d).filter((x) => x.what === 'scene' && x.id === '1');
+    assert.deepEqual(t.map((x) => x.phase), ['start', 'end']);
+    assert.ok(t[1].ms >= 0);
+  } finally { rm(d); }
+});
+
+test('parallel workers reporting scenes at once lose nothing', async () => {
+  const d = tmpDir('scenespar');
+  try {
+    sh('stage', d, 'build');
+    await Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((res) => spawn(process.execPath, [script, 'build', d, 'scene', String(i + 1), 'writing']).on('close', res))));
+    const b = state(d).build;
+    assert.equal(b.scenes.length, 8);
+    assert.ok(b.scenes.every((x) => x.pct === 70));
+  } finally { rm(d); }
+});
+
+test('the stage only moves forward unless forced', () => {
+  const d = tmpDir('stagemono');
+  try {
+    sh('stage', d, 'brief');
+    sh('stage', d, 'brand');
+    sh('stage', d, 'build');
+    const r = sh('stage', d, 'brand');
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /^ok stage: kept build/);
+    assert.equal(state(d).stage, 'build');
+    assert.equal(state(d).step, 'build');
+    assert.match(sh('stage', d, 'brand', '--force').stdout, /^ok stage: brand/);
+    assert.equal(state(d).stage, 'brand');
+    const st = timing(d).filter((x) => x.what === 'stage');
+    assert.deepEqual(st.slice(0, 5).map((x) => `${x.id} ${x.phase}`), ['brief start', 'brief end', 'brand start', 'brand end', 'build start']);
+  } finally { rm(d); }
+});
+
+test('timing log: stops are the user\'s time, workers and scripts log, timing.mjs sums and flags repeats', () => {
+  const d = tmpDir('timing');
+  const home = tmpDir('timinghome');
+  const env = { ...process.env, VIDEO_STUDIO_HOME: home };
+  const run = (...a) => spawnSync(process.execPath, a, { encoding: 'utf8', env });
+  try {
+    sh('stage', d, 'brief');
+    sh('start', d, 'brief', '--who', 'user');
+    sh('end', d, 'brief');
+    assert.match(sh('time', d, 'worker', 'brand-scout', 'start').stdout, /^ok time: worker brand-scout start/);
+    sh('time', d, 'worker', 'brand-scout', 'end');
+    sh('time', d, 'worker', 'brand-scout', 'start');
+    sh('time', d, 'worker', 'brand-scout', 'end');
+    sh('stage', d, 'build');
+    sh('build', d, 'script', 'active');
+    sh('build', d, 'script', 'done');
+    // a kit script logs its own run when its arguments name a project
+    fs.writeFileSync(path.join(d, 'shots.json'), JSON.stringify({ shots: [] }));
+    run(path.resolve(import.meta.dirname, '..', 'shots-lint.mjs'), d, '--history', path.join(d, 'none'));
+    const lines = timing(d);
+    const stop = lines.filter((x) => x.what === 'stop');
+    assert.deepEqual(stop.map((x) => [x.id, x.phase, x.who]), [['brief', 'start', 'user'], ['brief', 'end', 'user']]);
+    const lint = lines.filter((x) => x.what === 'script' && x.id === 'shots-lint');
+    assert.deepEqual(lint.map((x) => x.phase), ['start', 'end']);
+    assert.ok(lint[1].ms >= 0 && lint[1].error, 'a failed run is logged with its error');
+    assert.ok(lines.some((x) => x.what === 'build' && x.id === 'script' && x.phase === 'end' && x.ms >= 0));
+    const t = run(path.resolve(import.meta.dirname, '..', 'timing.mjs'), d);
+    assert.match(t.stdout, /^total .*: machine .*, user /);
+    assert.match(t.stdout, /^stages: brief /m);
+    assert.match(t.stdout, /^stop brief .*\(user\)$/m);
+    assert.match(t.stdout, /^repeat: worker brand-scout started 2 times/m);
+    assert.match(t.stdout, /^ok timing: \d+ tasks, .*, 1 repeat$/m);
+    run(path.resolve(import.meta.dirname, '..', 'timing.mjs'), d);
+    const saved = fs.readFileSync(path.join(home, 'timings.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(saved.length, 1, 'one line per run, rewritten');
+    assert.ok(saved[0].stages.brief >= 0 && saved[0].workers['brand-scout'] >= 0 && saved[0].user_ms >= 0);
+    assert.ok(!JSON.stringify(saved[0]).includes(path.basename(d)), 'no project name');
+  } finally { rm(d); rm(home); }
 });

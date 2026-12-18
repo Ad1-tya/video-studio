@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { projectDir } from './paths.mjs';
 import { readJson, writeJson } from './json.mjs';
+import { mark } from './timing.mjs';
 
 export const KINDS = ['start', 'progress', 'done', 'error', 'wait', 'ask'];
 export const WHO = ['claude', 'user', 'chat'];
@@ -19,6 +20,10 @@ export function emit(project, step, kind, msg = '', { pct, eta, who } = {}) {
   if (eta !== undefined && eta !== null && eta !== '') ev.eta = Number(eta);
   if (who) ev.who = who;
   fs.appendFileSync(path.join(dir, 'events.jsonl'), JSON.stringify(ev) + '\n');
+  // the development log (logs/timing.jsonl): every step's start and end; a user stop is the user's time, not the machine's
+  const what = who === 'user' ? 'stop' : 'step';
+  if (kind === 'start') mark(dir, what, step, 'start', who === 'user' ? { who } : {});
+  else if (kind === 'done' || kind === 'error') mark(dir, what, step, 'end', kind === 'error' ? { error: true } : {});
   return ev;
 }
 
@@ -39,7 +44,7 @@ export function readEvents(project) {
 }
 
 /** Run fn while holding <file>.lock (created exclusively, stale after 10 s), so parallel workers don't drop timeline entries. */
-function withLock(file, fn) {
+export function withLock(file, fn) {
   const lock = file + '.lock';
   const until = Date.now() + 5000;
   for (;;) {

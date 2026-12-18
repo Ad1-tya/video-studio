@@ -20,6 +20,7 @@ import { readJson, writeJson } from './lib/json.mjs';
 import { checkRenderArgs, stillFrames, clearStills } from './lib/render-args.mjs';
 import { run as ffrun, probe, ffmpegPath, runAac } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
+import { scriptTimer } from './lib/timing.mjs';
 
 export const HF_VERSION = process.env.VIDEO_STUDIO_HF_VERSION || '0.9.107';
 
@@ -51,10 +52,13 @@ const say = (kind, msg, extra) => {
 const RATIOS = { '16x9': [1920, 1080], '9x16': [1080, 1920], '4x5': [1080, 1350], '1x1': [1080, 1080] };
 const ratioOf = (w, h) => Object.entries(RATIOS).find(([, [a, b]]) => Math.abs(a / b - w / h) < 0.02)?.[0] ?? `${w}x${h}`;
 
+const timer = proj ? scriptTimer(MODE === 'render' ? 'render' : `render-${MODE}`, [], proj) : null;
 try {
   await main();
+  timer?.done({ mode: MODE, engine: 'hyperframes' });
 } catch (e) {
   const msg = String(e.message || e).split('\n')[0];
+  timer?.done({ mode: MODE, engine: 'hyperframes', error: msg.slice(0, 160) });
   say('error', msg);
   fail(msg);
 }

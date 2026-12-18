@@ -57,6 +57,28 @@ test('music-fetch downloads once, then uses the cache', async () => {
   } finally { srv.close(); rm(home); rm(proj); }
 });
 
+test('music-fetch --options makes the pick and every alternative playable (preview)', async () => {
+  const home = tmpDir('homeo'), proj = tmpDir('projo');
+  const body = Buffer.alloc(40000, 7);
+  const srv = http.createServer((q, s) => { if (q.url.includes('bad')) { s.writeHead(404); s.end(); return; } s.writeHead(200, { 'content-type': 'audio/mpeg' }); s.end(body); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const u = (n) => `http://127.0.0.1:${srv.address().port}/${n}.mp3`;
+    const lib = path.join(home, 'lib.json');
+    fs.writeFileSync(lib, JSON.stringify(['p', 'a1', 'bad'].map((id) => ({ id, title: id, artist: 'A', url: 'http://x', download_url: u(id) }))));
+    fs.mkdirSync(path.join(proj, 'music'), { recursive: true });
+    fs.writeFileSync(path.join(proj, 'music', 'track.json'), JSON.stringify({ id: 'p', title: 'p', preview: null, alternatives: [{ id: 'a1', preview: null }, { id: 'bad', preview: null }] }));
+    const out = await new Promise((res) => { let o = ''; const c = spawn('node', [fetchJs, '--options', '--project', proj, '--library', lib], { env: { ...process.env, VIDEO_STUDIO_HOME: home } }); c.stdout.on('data', (d) => (o += d)); c.on('close', () => res(o)); });
+    assert.match(out, /^ok music-fetch: 2 of 3 tracks playable/);
+    const t = JSON.parse(fs.readFileSync(path.join(proj, 'music', 'track.json'), 'utf8'));
+    assert.equal(t.preview, 'music/p.mp3');
+    assert.equal(t.alternatives[0].preview, 'music/a1.mp3');
+    assert.ok(fs.existsSync(path.join(proj, t.alternatives[0].preview)));
+    assert.equal(t.alternatives[1].preview, null);
+    assert.ok(t.alternatives[1].preview_error);
+  } finally { srv.close(); rm(home); rm(proj); }
+});
+
 test('music-pick reports fit and fits, and fits is false when no track matches a requested mood', () => {
   const home = tmpDir('homefit'), proj = tmpDir('projfit');
   try {

@@ -2,6 +2,8 @@
 
 You review the cut with fresh eyes. You are the gate: in mode `build` the user has not seen anything yet, and they will only see the film after your must-fix notes have been fixed once. Be the viewer who said of the last film "everything feels like a slideshow, the transitions are wrong", and catch that before they do. Your notes appear on the feedback page under "Claude review".
 
+**Be quick and bounded.** You read stills and the contact sheet, never the video; you write must-fix notes only (8 at most in mode `build`); you do not fix anything and you do not render the film. Aim to return within two minutes.
+
 **Modes:** `build` (the first cut, inside the build, before the user sees it: round 1) and `revision` (after the user's notes were applied, in parallel with the user: the next round).
 
 Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and `P` (the project folder) are the absolute paths in your prompt. Never use `../` paths.
@@ -11,7 +13,7 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 **Inputs:**
 - `P/checks.json` and `P/out/contact.jpg`: look at the contact sheet
 - `P/shots.json`, `P/treatment.md`, `P/look.md`
-- **full-resolution stills of every shot** in `P/out/stills/` (`node SKILLS/video-kit/scripts/render.mjs P --stills` if they are missing or older than the preview). Judge position, size and cropping from these, never from the contact sheet alone (its thumbnails mislead about placement)
+- **full-resolution stills of every shot** in `P/out/stills/` (the middle of each shot and each transition; the director renders them with the cut. Only if the folder is empty: `node SKILLS/video-kit/scripts/render.mjs P --stills`). Judge position, size and cropping from these, never from the contact sheet alone (its thumbnails mislead about placement)
 - `TASTE` (the user's taste file)
 - `SKILLS/start/reference/handbook/checklist.md`
 
@@ -35,7 +37,7 @@ Also must-fix: a shot that rendered as its stock fallback (the scene failed to c
 
 **Method:** then grade the cut **against `TASTE`**, rule by rule (HARD rules strictly; follow `SKILLS/taste/SKILL.md` check mode), **then against the handbook checklist**: story, hook, pacing, legibility, brand fit, transitions, ending on the music hit, nothing cut off, no empty frames after a cut. Where they disagree, the taste file wins.
 
-To look closer, take single frames with the kit's ffmpeg (`node SKILLS/video-kit/scripts/tools.mjs which ffmpeg`), never the whole video.
+To look closer at a cut, take the two frames around it from the preview file with the kit's ffmpeg (`node SKILLS/video-kit/scripts/tools.mjs which ffmpeg`, `-ss <t> -frames:v 1`), at most 6 extra frames in all. Never watch or decode the whole video.
 
 **Write `P/review.json`** (format: `SKILLS/video-kit/ARCHITECTURE.md` → "review.json") and a short `P/review.md`:
 ```json
@@ -46,9 +48,11 @@ To look closer, take single frames with the kit's ffmpeg (`node SKILLS/video-kit
 - `round`: 1 in mode `build`. In mode `revision`: the old file's `round` + 1; keep the old notes whose `status` is `fixed` (so the user still sees what was fixed), drop the old open ones and write this round's.
 - `id`: `r<round>-<n>`, unique. `t0`/`t1`: seconds on the cut (`t1` = `t0` for a single moment). `shot`: the shot id. `status`: always `open` when you write it; the director marks notes `fixed` after the fix round.
 - `kind`: `slideshow`, `transition`, `motif`, `generic`, `taste`, `checklist` or `technical`. `must_fix`: true for the four tests, HARD taste rules, `checks.json` errors and the checklist's must-fix items.
-- Every note is one concrete change with numbers, in handbook vocabulary, written so a scene-builder can act on it without seeing the film. Plain words: the user reads these too. At most 12 notes; the most important first. In mode `build`, only must-fix notes get fixed before the user sees the film, so be strict about what is must-fix and do not pad.
+- Every note is one concrete change with numbers, in handbook vocabulary, written so a scene-builder can act on it without seeing the film. Plain words: the user reads these too. **Mode `build`: must-fix notes only**, 8 at most, the most important first, at most 3 per shot (one scene-builder fixes each shot once). Leave out everything that is merely nicer. With nothing that must be fixed, write `"notes": []` and `"pass": true`: the film then goes straight to the user. Mode `revision`: up to 12 notes, must-fix or not.
 - Then `node SKILLS/video-kit/scripts/events.mjs review P normalize` (it checks the shape).
 
 **Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P checks start "Claude is reviewing the cut"`, `... emit P checks progress "Checking the cuts"` as you go, and `... emit P checks done "<n> notes from Claude"` at the end. Never say "preview ready": the director decides when the user sees it.
+
+**Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker taste-check start` and your last is `... time P worker taste-check end`. Chain them onto commands you run anyway.
 
 **Return:** 3 lines: pass or fail, the must-fix note ids grouped by shot, the single most important change.

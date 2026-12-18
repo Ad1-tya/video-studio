@@ -71,6 +71,7 @@ cli(async (argv) => {
   const track = {
     id: String(t.id), title: t.title, artist: t.artist, url: t.url,
     file: `music/${t.id}.mp3`,
+    preview: null, // music-fetch --options fills `preview` (a playable file in the project) for the pick and each alternative
     content_id_checked: t.content_id_checked || null,
     bpm: t.bpm ?? null, end_hit_s: t.end_hit_s ?? null, duration_s: t.duration_s ?? null,
     reason,
@@ -78,7 +79,7 @@ cli(async (argv) => {
     fit: best.fit,
     fits,
     moods_matched: best.hits,
-    alternatives: ok.slice(1, 4).map((x) => ({ id: String(x.t.id), title: x.t.title, artist: x.t.artist, url: x.t.url, bpm: x.t.bpm ?? null, duration_s: x.t.duration_s ?? null, fit: x.fit, moods_matched: x.hits })),
+    alternatives: ok.slice(1, 4).map((x) => ({ id: String(x.t.id), title: x.t.title, artist: x.t.artist, url: x.t.url, preview: null, bpm: x.t.bpm ?? null, duration_s: x.t.duration_s ?? null, fit: x.fit, moods_matched: x.hits })),
   };
   const proj = path.resolve(a.project || '.');
   const out = path.join(proj, 'music', 'track.json');
