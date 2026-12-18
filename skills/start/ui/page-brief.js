@@ -39,6 +39,17 @@ export function buildBrief(data, opts = {}) {
     slug.value = what.value.replace(/https?:\/\/(www\.)?/, "").split(/[\s/.]+/).filter(Boolean).slice(0, 3).join("-").toLowerCase().replace(/[^a-z0-9-]/g, "");
   });
   slug.addEventListener("input", () => (slug.dataset.touched = "1"));
+  // A length in the text ("25 second", "30s", "1 min") picks the Length, until the user picks one themselves.
+  const fromBrief = h("span", { class: "from-brief", hidden: true }, "From your brief");
+  let lengthTouched = !!prev.length;
+  length.addEventListener("click", () => { lengthTouched = true; fromBrief.hidden = true; });
+  const syncLength = () => {
+    if (lengthTouched) return;
+    const s = lengthIn(what.value);
+    if (s) { length.set(String(s)); fromBrief.hidden = false; }
+    else if (!fromBrief.hidden) { length.set("30"); fromBrief.hidden = true; }
+  };
+  what.addEventListener("input", syncLength);
 
   const hasMore = prev.footage || prev.references;
   const more = h("div", { class: "group", hidden: !hasMore },
@@ -73,7 +84,7 @@ export function buildBrief(data, opts = {}) {
     brandNew,
     field("Type", type),
     field("Format", ratio, { hint: "Pick more than one to get each version." }),
-    field("Length", length),
+    field(["Length", fromBrief], length),
     field("Sound", [voice, voiceHint]),
     captionsField,
     h("div", {}, toggle),
@@ -92,6 +103,15 @@ export function buildBrief(data, opts = {}) {
       form),
     focus: () => what.focus(),
   };
+}
+
+/** Seconds named in a brief: "25 second", "30s", "45 sec", "1 min", "1.5 minutes", "90-second". */
+export function lengthIn(text) {
+  const t = String(text || "").toLowerCase();
+  const m = t.match(/(\d+(?:\.\d+)?)\s*-?\s*(minutes?|mins?|m)\b/);
+  if (m) return Math.round(Number(m[1]) * 60);
+  const s = t.match(/(\d+(?:\.\d+)?)\s*-?\s*(seconds?|secs?|s)\b/);
+  return s ? Math.round(Number(s[1])) : null;
 }
 
 /** The studio page's brief step. */

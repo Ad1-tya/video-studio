@@ -40,6 +40,22 @@ app.replaceChildren(h("div", { class: "studio" },
   h("header", { class: "bar" }, h("div", { class: "left" }, h("span", { class: "type-label" }, "Studio"), title), h("div", { class: "bar-right" }, activity, themeToggle())),
   rail, banner, soft, readBar, view));
 
+/* ---------- a short name for the bar: "Preamb launch", not the first 80 characters of the brief */
+export function shortTitle(s) {
+  const fits = (t) => t && t.length <= 40 ? t : null;
+  const b = s.brief || {};
+  const human = (x) => String(x || "").replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+  const derived = () => {
+    const text = `${b.what || ""} ${b.title || ""}`;
+    const site = text.match(/(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+)\.[a-z]{2,}/i)?.[1];
+    const name = (s.brand?.name && !/^(brand|untitled)$/i.test(s.brand.name) ? s.brand.name : null) || (site ? human(site) : null);
+    if (!name) return null;
+    const kind = (b.type || text.match(/\b(launch|teaser|explainer|reel|promo|trailer|testimonial|feature)\b/i)?.[1] || "video").toLowerCase().replace("-", " ");
+    return `${name} ${kind}`;
+  };
+  return fits(b.title) || fits(s.script?.title) || derived() || human(s.slug) || "Studio";
+}
+
 /* ---------- step rail */
 function drawRail() {
   const cur = ORDER.indexOf(follow);
@@ -120,7 +136,7 @@ function refresh() {
   const next = currentStep(snap);
   const moved = next !== follow;
   follow = next;
-  title.textContent = snap.brief?.title || snap.script?.title || snap.slug || "";
+  title.textContent = shortTitle(snap);
   document.title = `${title.textContent || "Studio"} · Studio`;
   if (snap.brand) loadBrandFonts(snap.brand);
   const a = snap.answers?.[follow];

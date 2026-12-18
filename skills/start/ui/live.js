@@ -80,13 +80,18 @@ export function typical(step, timings = {}) {
 }
 
 /** The step Claude is busy with right now: the latest start (or progress) that has no done/error after it. */
+// The pages are the user's stops: a start on one of them (a timeline mark) is the user's turn, not a worker running,
+// unless a worker says so with who:"claude". Anything with who:"user", and any wait, closes the step.
+const USER_STOPS = new Set(["brief", "brand", "script", "feedback", "final"]);
 export function running(events) {
   const open = new Map();
   for (const e of events) {
     if (!e.step) continue;
+    const userTurn = e.who === "user" || e.kind === "wait" || e.kind === "answered";
+    if (userTurn || e.kind === "done" || e.kind === "error") { open.delete(e.step); continue; }
+    if (USER_STOPS.has(e.step) && e.who !== "claude") continue;
     if (e.kind === "start") open.set(e.step, { step: e.step, start: e.t, last: e });
     else if (e.kind === "progress") { const o = open.get(e.step) || { step: e.step, start: e.t }; o.last = e; open.set(e.step, o); }
-    else if (e.kind === "done" || e.kind === "error" || e.kind === "answered") open.delete(e.step);
   }
   return [...open.values()].sort((a, b) => b.last.t - a.last.t)[0] || null;
 }

@@ -168,6 +168,13 @@ export function chipsCustom(options, { multi = false, value, placeholder = "", c
   });
   const wrap = h("div", { class: "chips" }, base, input);
   wrap.style.alignItems = "center";
+  // set("25") picks a matching chip, or "Custom" with the value in its box.
+  wrap.set = (v) => {
+    const known = options.some(([o]) => o === v);
+    base.set(known ? v : "__custom");
+    input.hidden = known;
+    if (!known) input.value = v;
+  };
   wrap.get = () => {
     const v = base.get();
     const custom = input.value.trim();
@@ -191,6 +198,7 @@ export function chips(options, { multi = false, value = multi ? [] : "" } = {}) 
   };
   render();
   wrap.get = () => state;
+  wrap.set = (v) => { state = multi ? [...v] : v; render(); };
   return wrap;
 }
 

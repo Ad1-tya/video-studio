@@ -924,3 +924,9 @@ a.btn.primary { color: var(--fg-inverse); }
   .actions.sticky .row > .hint:empty { display: none; }
   .actions.sticky:has(.add-note textarea:not([hidden])) .grow { flex-basis: 100%; order: 0; }
 }
+
+/* Logos and other thumbnails in a row: a fixed height, so SVGs with only a viewBox still have a size. */
+.thumbs .thumb-img:not(.add-file) img { height: 96px; max-height: none; width: auto; max-width: min(100%, 20rem); object-fit: contain; }
+.chip[aria-pressed="true"], [data-theme="paper"] .chip[aria-pressed="true"] { background: var(--bg-inverse); border-color: var(--bg-inverse); color: var(--fg-inverse); }
+.chip[aria-pressed="true"]::before { content: "✓"; margin-right: 0.375rem; font-size: 0.8125rem; }
+.from-brief { font-size: 0.8125rem; color: var(--fg-3); margin-left: 0.5rem; font-weight: 400; }

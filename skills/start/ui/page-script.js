@@ -150,7 +150,7 @@ export function mountScript(el, ctx) {
     meta.textContent = s ? [s.direction, s.ratio?.replace("x", ":"), total ? `${Math.round(total)} s` : "", `${beats().length} scenes`].filter(Boolean).join(" · ") : "";
     const writing = running(events) && ["script", "story-writer", "story", "storyboard"].includes(running(events).step);
     lead.textContent = !beats().length || writing ? "Claude is writing the script. Scenes appear here one by one." : ro ? "What you approved." : "Read it through. Click any bold words to change them, then press Approve.";
-    approve.disabled = !beats().length || !!writing;
+    approve.disabled = !beats().length || snap.script?.partial === true;
     const changed = edits.size || Object.values(notes).some((v) => v?.trim()) || general.trim();
     approve.textContent = changed ? "Approve with changes" : "Approve script";
   }

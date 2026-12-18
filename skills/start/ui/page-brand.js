@@ -61,7 +61,7 @@ export function mountBrand(el, ctx) {
       h("div", { class: "brand-row" },
         h("span", { class: "field-label" }, "Logo"),
         logos.length || !brandBusy()
-          ? h("div", { class: "thumbs" }, ...logos.map((l) => IMG.test(l.file) ? thumbImage(assetUrl(l.file), l.label || "Logo", l.on === "dark" ? "on-dark" : "on-light") : h("span", { class: "hint" }, l.file.split("/").pop())), ro ? null : uploadTile())
+          ? h("div", { class: "thumbs" }, ...logos.map((l) => IMG.test(l.file) ? logoTile(l) : h("span", { class: "hint" }, l.file.split("/").pop())), ro ? null : uploadTile())
           : skeleton("logo-sk", "Finding the logo")),
       h("div", { class: "brand-row" }, h("span", { class: "field-label" }, "Colours"), drawColours(b)),
       h("div", { class: "brand-row" }, h("span", { class: "field-label" }, "Fonts"),
@@ -71,6 +71,22 @@ export function mountBrand(el, ctx) {
           : brandBusy() ? skeleton("line-sk", "Finding fonts") : h("p", { class: "hint" }, "No fonts found")),
       shots.length ? h("div", { class: "brand-row" }, h("span", { class: "field-label" }, "From the site"), h("div", { class: "thumbs" }, ...shots.map((s) => thumbImage(assetUrl(s.file), s.label || "Image")))) : null,
       advanced(b)));
+  }
+
+  // A logo sits on the tile its `on` asks for (light / dark). For SVGs the tile follows the logo's own colours, so
+  // a pale logo never lands on white, whatever the label says. currentColor draws black inside <img>.
+  function logoTile(l) {
+    const tile = thumbImage(assetUrl(l.file), l.label || "Logo", l.on === "dark" ? "on-dark" : "on-light");
+    if (/\.svg$/i.test(l.file)) fetch(assetUrl(l.file)).then((r) => r.text()).then((svg) => {
+      const lum = (x) => { const n = parseInt(x.length === 4 ? [...x.slice(1)].map((c) => c + c).join("") : x.slice(1), 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
+      const inks = [...svg.matchAll(/(?:fill|stroke|color)\s*[=:]\s*["']?(#[0-9a-f]{6}|#[0-9a-f]{3})\b/gi)].map((m) => lum(m[1]));
+      if (/currentColor/i.test(svg) && !/\bcolor\s*=\s*["']#/i.test(svg)) inks.push(0);
+      if (/(?:fill|stroke)\s*=\s*["']?white\b/i.test(svg)) inks.push(1);
+      if (!inks.length) return;
+      const light = inks.every((v) => v > 0.7), dark = inks.every((v) => v < 0.4);
+      if (light || dark) { tile.classList.toggle("on-dark", light); tile.classList.toggle("on-light", dark); }
+    }).catch(() => {});
+    return tile;
   }
 
   function drawColours(b) {
@@ -231,9 +247,10 @@ export function mountBrand(el, ctx) {
   }
 
   /* ---------- approve */
+  // Ready when each file is there and complete; worker events only decide where placeholders show.
   const ready = () => {
     const missing = [];
-    if (!snap.brand || brandBusy()) missing.push("the brand");
+    if (!snap.brand?.colors?.length || snap.brand.partial === true || snap.brand.status === "partial") missing.push("the brand");
     if (!(snap.directions || []).length) missing.push("the directions");
     if (!snap.track && snap.state?.choices?.music !== false) missing.push("the music");
     return missing;
@@ -244,7 +261,7 @@ export function mountBrand(el, ctx) {
     why.textContent = missing.length ? `Waiting for ${missing.join(", ").replace(/, ([^,]*)$/, " and $1")}` : "";
     const changed = edits.size || removed.length || added.length || uploads.length || general.trim();
     approve.textContent = changed ? "Approve with changes" : "Approve";
-    lead.textContent = missing.length ? "Claude is still finding things. They appear here as they're ready." : ro ? "What you approved." : "Nothing to fill in. Check it and press Approve.";
+    lead.textContent = missing.length && !ro ? "Claude is still finding things. They appear here as they're ready." : ro ? "What you approved." : "Nothing to fill in. Check it and press Approve.";
   }
   approve.addEventListener("click", async () => {
     approve.disabled = true;
