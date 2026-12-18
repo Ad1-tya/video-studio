@@ -11,7 +11,6 @@ Projects/*/
 
 # Your own taste stays on your machine; only the starter and template are shared
 taste/*
-!taste/starter.md
 !taste/TEMPLATE.md
 
 # Tools and caches
