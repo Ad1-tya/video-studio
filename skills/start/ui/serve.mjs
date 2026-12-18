@@ -151,7 +151,10 @@ export function summarise(page, a, snap = {}) {
     return L.join("\n");
   }
   if (page === "script" && (a.text != null || a.decision === "note")) {
-    if (a.text != null) L.push("# Script edited on the build page", "", "The user's full on-screen text, one line per beat (rebuild only the shots whose words changed):", "", "```", a.text, "```");
+    if (a.text != null) {
+      L.push("# Script edited on the build page", "", "The on-screen words as the user left them (a beat's words were one line each; a beat may now span two lines). Rebuild only the shots whose words changed:", "", "```", a.text, "```");
+      if (a.previous != null) L.push("", "Before:", "", "```", a.previous, "```");
+    }
     else L.push("# Note on the build");
     if (a.general?.trim()) L.push("", `Note: ${a.general.trim()}`);
     return L.join("\n");
