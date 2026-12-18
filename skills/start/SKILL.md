@@ -26,9 +26,10 @@ Paths (always absolute; workers don't share your working folder):
    - First run only: "Do you make videos for a company of 4 or more people without a Remotion licence?" Yes means the HyperFrames engine.
    - Save the answers: `node KIT/scripts/tools.mjs settings set engine=<remotion|hyperframes> company4plus=<true|false> asked.install=<now> asked.licence=<now>`.
    - On yes, start `node KIT/scripts/tools.mjs install && node KIT/scripts/render.mjs P --warm` **in the background** and carry on. Without install work, still start `render.mjs P --warm` in the background.
-3. **Open the studio** right away, no further question: start `node UI serve --project P --no-open` in the background. It prints the URL.
-   - **Desktop app:** open that URL in the side Browser pane. **Anywhere else:** run it without `--no-open` and print the link once.
-   - With `--chat`, or no browser at all, ask the page's questions in chat instead (`reference/chat-mode.md`).
+   - In the same message, always ask how they want to work, with two buttons: **Open the studio** (first, recommended) and **Use chat instead**. Skip it with `--chat` (chat) or when they've already chosen in `settings.json` → `mode`. Save the choice with `settings set mode=<studio|chat>`.
+3. **Open the studio:** start `node UI serve --project P --no-open` in the background. It prints the URL.
+   - **Desktop app:** open that URL in the side Browser pane. **Anywhere else:** run it without `--no-open` (it opens their browser) and print the link once, so terminal users can click it.
+   - In chat mode, or with no browser at all, ask the page's questions in chat instead (`reference/chat-mode.md`).
 4. **Load the taste file** (`taste/<name>.md`, else the starter) and keep only the rules that apply to this video type.
 
 ## 1. The run
@@ -37,7 +38,7 @@ Start each worker with the Agent tool, in the background, as `general-purpose`, 
 
 > Follow `SKILLS/start/workers/<name>.md`. SKILLS=`<abs>`, ROOT=`<abs>`, P=`<abs>`, taste file=`<abs>`. Mode: … Inputs: … Write: … Return 3 lines.
 
-Start everything that can run at the same time **in one message**. Report your own progress with `node KIT/scripts/events.mjs emit P <step> <kind> "<plain words>"`; workers emit their own.
+Start everything that can run at the same time **in one message**. The page must never go quiet: emit an event before each step you do yourself (writing the shot list, sound effects, the engine input, checks), as well as at its end. Report your own progress with `node KIT/scripts/events.mjs emit P <step> <kind> "<plain words>"`; workers emit their own.
 
 | Worker | Model | When |
 |---|---|---|
