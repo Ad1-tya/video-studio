@@ -20,6 +20,9 @@ import path from 'node:path';
 import { syncCustom } from './custom-scenes.mjs';
 
 const argv = process.argv.slice(2);
+import { scriptTimer } from '../scripts/lib/timing.mjs';
+const __timer = argv[0] && !argv[0].startsWith('-') ? scriptTimer('shots-to-video', [], path.resolve(argv[0])) : null;
+process.on('exit', (code) => { try { __timer?.done({ exit: code }); } catch {} });
 const opt = (k) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined; };
 const has = (k) => argv.includes(`--${k}`);
 if (has('help') || !argv[0]) {
