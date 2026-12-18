@@ -105,7 +105,7 @@ async function main(argv) {
   for (const m of stderr.matchAll(/freeze_start: ([\d.]+)[\s\S]*?freeze_duration: ([\d.]+)/g)) {
     const st = parseFloat(m[1]), du = parseFloat(m[2]);
     // The closing end-card hold is wanted (the ending lands on the music hit and rests): info, not a warning.
-    const closing = info.duration && st >= info.duration - 4;
+    const closing = info.duration > 8 && st >= info.duration - 4;
     add('freeze', a['allow-freeze'] || closing ? 'info' : 'warning', `still image for ${r2(du)} s from ${r2(st)} s${closing ? ' (closing end-card hold)' : ''}`, st);
   }
   // freezedetect leaves an open freeze at the very end without duration; ignore
