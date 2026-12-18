@@ -27,6 +27,6 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 - The taste file overrides any reference.
 - If the brief names reference videos, look at them only through the page (frames grabbed in the browser). Never download them.
 
-**Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P look-scout progress "Reading the references"`, and `... emit P look-scout done "Style brief ready"` at the end.
+**Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P look progress "Reading the references"`, and `... emit P look done "Style brief ready"` at the end.
 
 **Return:** 3 lines: the signature move, the motif, the pacing.

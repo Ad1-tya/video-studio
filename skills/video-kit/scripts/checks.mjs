@@ -3,7 +3,7 @@
 // Black frames, frozen stretches, single-frame glitches, audio present and not silent, loudness, specs, contact sheet.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './lib/paths.mjs';
 import { parseArgs, writeJson, cli } from './lib/json.mjs';
 import { run, probe, ffmpegInfo } from './lib/ffmpeg.mjs';
 
@@ -105,4 +105,4 @@ async function main(argv) {
   console.log(`${pass ? 'ok' : 'FAIL'} checks: ${errs} errors, ${warns} warnings, ${r2(info.duration)}s ${info.width}x${info.height}${metrics.lufs != null ? `, ${metrics.lufs} LUFS` : ''} -> ${outFile}`);
   if (!pass) process.exitCode = 1;
 }
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) cli(main, HELP);
+if (isMain(import.meta.url)) cli(main, HELP);

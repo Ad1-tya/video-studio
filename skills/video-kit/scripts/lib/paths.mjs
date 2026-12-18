@@ -24,3 +24,11 @@ export function projectDir(p) {
   return abs; // callers may create it
 }
 export const toolsFile = () => path.join(studioHome(), 'tools.json');
+/** True when the file at `url` is the script node was started with. Follows symlinks: skills are often linked in. */
+export function isMain(url) {
+  try {
+    return !!process.argv[1] && fs.realpathSync(fileURLToPath(url)) === fs.realpathSync(path.resolve(process.argv[1]));
+  } catch {
+    return false;
+  }
+}

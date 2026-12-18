@@ -58,7 +58,26 @@ test('stillFrames: each scene middle and each transition midpoint', () => {
   ] };
   const all = stillFrames(video);
   assert.deepEqual(all.map((f) => f.frame), [30, 70, 100, 170, 179, 185]);
-  assert.equal(all[1].name, 'transition-into-2-push');
+  assert.equal(all[1].name, 'scene-2-in-push');
   assert.deepEqual(stillFrames(video, { at: ['mid'] }).map((f) => f.frame), [30, 100, 170, 185]);
   assert.deepEqual(stillFrames(video, { scenes: new Set(['2']) }).map((f) => f.frame), [70, 100]);
+});
+
+test('scripts run when started through a symlinked skills folder', () => {
+  const d = tmpDir('link');
+  try {
+    const link = path.join(d, 'video-kit');
+    fs.symlinkSync(path.resolve(import.meta.dirname, '..', '..'), link);
+    const r = spawnSync(process.execPath, [path.join(link, 'scripts', 'render.mjs'), d, '--bogus'], { encoding: 'utf8' });
+    assert.match(r.stdout, /^error: unknown flag --bogus/, 'render.mjs ran');
+    const p = path.join(d, 'proj');
+    for (const s of ['events.mjs']) {
+      const e = spawnSync(process.execPath, [path.join(link, 'scripts', s), 'emit', p, 'build', 'progress', 'hi'], { encoding: 'utf8' });
+      assert.match(e.stdout, /^ok emit/, `${s} ran`);
+    }
+    for (const s of ['checks.mjs', 'mix.mjs']) {
+      const e = spawnSync(process.execPath, [path.join(link, 'scripts', s), '--help'], { encoding: 'utf8' });
+      assert.match(e.stdout, /usage/, `${s} ran`);
+    }
+  } finally { rm(d); }
 });

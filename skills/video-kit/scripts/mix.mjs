@@ -3,7 +3,7 @@
 // Synthesised SFX placed from sfx.json, optional voice with music ducking, two-pass loudness to -14 LUFS / -1 dBTP.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './lib/paths.mjs';
 import { parseArgs, readJson, cli } from './lib/json.mjs';
 import { decodePcm, writeWav, run, ffmpegInfo } from './lib/ffmpeg.mjs';
 import { KINDS, defaultDb, SR } from './lib/sfx.mjs';
@@ -105,4 +105,4 @@ async function main(argv) {
   }
   console.log(`ok mix: ${secs.toFixed(1)}s, ${I.toFixed(1)} LUFS, ${P === null ? '?' : P.toFixed(1)} dBFS peak, ${sfx.length} sfx${voice ? ', voice ducked' : ''} -> ${a.out}`);
 }
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) cli(main, HELP);
+if (isMain(import.meta.url)) cli(main, HELP);

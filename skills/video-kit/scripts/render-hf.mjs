@@ -142,7 +142,7 @@ async function main() {
       frames.forEach((f, i) => {
         const hit = shots.find((x) => Math.abs(parseFloat(x.slice(3)) - times[i]) < 0.002);
         if (!hit) return;
-        const file = path.join(dir, `${String(f.frame).padStart(5, '0')}-${f.name}.png`);
+        const file = path.join(dir, `${f.name}.png`);
         fs.copyFileSync(path.join(dir, hit), file);
         files.push(file);
       });

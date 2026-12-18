@@ -14,8 +14,8 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
    - The CDN mp3 links download fine from the shell.
 2. Keep only tracks **not** marked "Content ID Registered", with a clear ending (a real outro, not a fade), at 60–180 s.
 3. Pick 3. For each, add an entry to the library in its format, and download it with `node SKILLS/video-kit/scripts/music-fetch.mjs <id> --project P`.
-4. Run `music-pick` again with the same moods so `P/music/track.json` points at the best new track.
+4. Run `node SKILLS/video-kit/scripts/music-pick.mjs --type <type> --length <s> --mood <moods> --brand <brand> --project P` again, so `P/music/track.json` points at the best new track.
 
-**Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P music-search progress "Found 2 of 3 tracks"`, and `... emit P music-search done "3 new tracks"` at the end.
+**Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P music progress "Found 2 of 3 tracks"`, and `... emit P music done "3 new tracks"` at the end.
 
 **Return:** 3 lines: the track names and why each fits.

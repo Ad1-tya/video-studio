@@ -20,6 +20,6 @@ To look closer, take single frames with the kit's ffmpeg (`node SKILLS/video-kit
 - **Must fix:** breaks a hard rule, or is clearly broken
 - **Could be better:** with the shot id and a concrete change in handbook vocabulary
 
-**Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P taste-check progress "Checking the preview"`, and `... emit P taste-check done "Review written"` at the end.
+**Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P checks progress "Checking the preview"`, and `... emit P checks done "Review written"` at the end.
 
 **Return:** 3 lines: pass or fail, the number of must-fix items, the single most important change.

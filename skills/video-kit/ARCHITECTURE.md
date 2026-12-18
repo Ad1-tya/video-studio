@@ -87,7 +87,7 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 - `kind`: start, progress, done, error, wait, ask. The page server also writes answered, notification and clear.
 - `who`: `claude` (default), `user` (a user stop: the page shows it as the user's turn, not as work), `chat` (a question asked in chat; the page shows a banner).
 - Older lines used `t` instead of `ts`; readers accept both (`readEvents()` in `scripts/lib/events.mjs`).
-- Write events only through `events.mjs` (never by hand). Workers use their own step names (`brand-scout`, `story-writer`, `look-scout`, `build`, `music-search`, `taste-check`). The director marks a user stop with `events.mjs start P <brief|brand|script|feedback|final> --who user`.
+- Write events only through `events.mjs` (never by hand). Workers use step names the page maps to its steps: `brand-scout`, `directions`, `look`, `music` (brand step); `story-writer` (script step); `build`, `checks` (preview step). The director marks a user stop with `events.mjs start P <brief|brand|script|feedback|final> --who user`.
 
 ## brand.json
 
@@ -176,7 +176,7 @@ Call them as `node SKILLS/video-kit/scripts/<name>.mjs ...`. Each has `--help`, 
 | `assets.mjs` | `P` | `public/*` shrunk to 2400 px, webp/heic to png, `assets.json` |
 | `render.mjs` | `P [--quality preview\|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b]` | `out/preview-v<N>.mp4` or `out/final-<ratio>-v<N>.mp4`. Segments cached per scene, only changed scenes re-render. Preview 720p crf 26, final full size crf 17. Emits `render` progress. |
 | | `[P] --warm` | bundle, browser and the one-time concurrency benchmark, with a built-in sample (no video.json needed). Prints `warm skipped` if the engine isn't installed yet. Silent on the page. |
-| | `P --stills [--at mid,transitions] [--scenes ids]` | PNGs at each scene's middle and each transition's midpoint in `out/stills/` (cleared first), named `<frame>-scene-<id>-mid.png` and `<frame>-transition-into-<id>-<type>.png`. Prints the paths. |
+| | `P --stills [--at mid,transitions] [--scenes ids]` | PNGs at each scene's middle and each transition's midpoint in `out/stills/` (cleared first), named `scene-<id>-mid.png` and `scene-<id>-in-<type>.png` (the page reads the first number as the scene). Prints the paths. |
 | `render-hf.mjs` | the same arguments, plus `--out file.mp4 --keep` | HyperFrames fallback: builds HTML/GSAP from `video.json` in a temp folder and renders with the pinned `hyperframes` CLI, audio muxed last, same output names. `--warm` fetches the CLI; `--stills` uses `hyperframes snapshot`. `--frames` is Remotion only. Needs Node 22+. |
 | `checks.mjs` | `<video> [--expect-duration s] [--expect-size WxH] --out checks.json` | black frames, frozen stretches, one-frame glitches, audio, loudness, specs, `contact.jpg` |
 | `matte.mjs` | `<video> --out public/presenter.webm` | alpha cut-out (macOS Vision); elsewhere an `error:` and the template uses a framed presenter |

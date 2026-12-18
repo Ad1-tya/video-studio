@@ -37,10 +37,10 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
   - no periods in on-screen text if the taste file says so
   - one idea per line, about 3 words per second
 
-**Progress:** emit as each direction or scene is written, so the page fills in live (never write `events.jsonl` by hand):
+**Progress:** emit as each direction or scene is written, so the page fills in live (never write `events.jsonl` by hand). The step is `directions` in mode directions and `story-writer` in mode script:
 
-`node SKILLS/video-kit/scripts/events.mjs emit P story-writer progress "Direction 2 of 3 written"`
+`node SKILLS/video-kit/scripts/events.mjs emit P directions progress "Direction 2 of 3 written"`
 
-Finish with `node SKILLS/video-kit/scripts/events.mjs emit P story-writer done "Directions ready"` (or `"Script ready"`).
+Finish with `... emit P directions done "Directions ready"` (mode script: `... emit P story-writer done "Script ready"`).
 
 **Return:** 3 lines: the directions' names (or the script's length and beat count), the recommended direction, any facts you couldn't confirm.

@@ -20,7 +20,8 @@ export function checkRenderArgs(argv, { usage, bool = [], value = [] }) {
   return { args };
 }
 
-/** Frames for --stills: each scene's middle ("mid") and each entry transition's midpoint ("transitions"). */
+/** Frames for --stills: each scene's middle ("mid") and each entry transition's midpoint ("transitions").
+ *  Names start with the scene id (scene-<id>-mid, scene-<id>-in-<type>): the studio page reads the first number as the scene. */
 export function stillFrames(video, { at = ['mid', 'transitions'], scenes = null } = {}) {
   const fps = video.fps || 30;
   const out = [];
@@ -28,7 +29,7 @@ export function stillFrames(video, { at = ['mid', 'transitions'], scenes = null 
     if (scenes && !scenes.has(String(s.id))) continue;
     if (at.includes('transitions') && s.in?.type && s.in.type !== 'cut' && s.from > 0) {
       const d = s.in.dur ?? (s.in.ms ? Math.round((s.in.ms * fps) / 1000) : 0);
-      if (d > 0) out.push({ frame: Math.min(video.duration - 1, s.from + Math.floor(d / 2)), name: `transition-into-${s.id}-${s.in.type}` });
+      if (d > 0) out.push({ frame: Math.min(video.duration - 1, s.from + Math.floor(d / 2)), name: `scene-${s.id}-in-${s.in.type}` });
     }
     if (at.includes('mid')) out.push({ frame: Math.min(video.duration - 1, s.from + Math.floor((s.dur || 1) / 2)), name: `scene-${s.id}-mid` });
   }

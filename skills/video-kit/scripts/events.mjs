@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // events.mjs: emit | start | end. Writes Projects/<slug>/events.jsonl and timeline.json. Also exports emit/start/end/readEvents.
-import { fileURLToPath } from 'node:url';
 import { parseArgs, cli } from './lib/json.mjs';
 import { emit, start, end, readEvents } from './lib/events.mjs';
+import { isMain } from './lib/paths.mjs';
 
 export { emit, start, end, readEvents };
 
@@ -13,7 +13,7 @@ const HELP = `usage:
   events.mjs end <project> <step>
   Each event line: {ts, step, kind, msg, pct?, eta?, who?}`;
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   cli(async (argv) => {
     const a = parseArgs(argv);
     const [cmd, project, step, kind, msg] = a._;

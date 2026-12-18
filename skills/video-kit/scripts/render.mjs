@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { kitDir, projectDir, studioHome, toolsFile, ensureDir } from './lib/paths.mjs';
+import { kitDir, projectDir, studioHome, toolsFile, ensureDir, isMain as isMainOf } from './lib/paths.mjs';
 import { readJson, writeJson } from './lib/json.mjs';
 import { run as ffrun, probe } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
@@ -27,7 +27,7 @@ const fail = (msg) => {
 };
 export const checkArgs = (argv) => checkRenderArgs(argv, { usage: USAGE, bool: ['no-bench'], value: ['frames'] });
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+const isMain = isMainOf(import.meta.url);
 const checked = isMain ? checkArgs(process.argv.slice(2)) : { args: { _: [] } };
 if (isMain && checked.error) fail(checked.error);
 const args = checked.args;
@@ -261,7 +261,7 @@ async function main() {
     ensureDir(dir);
     const files = [];
     for (const { frame, name } of frames) {
-      const file = path.join(dir, `${String(frame).padStart(5, '0')}-${name}.png`);
+      const file = path.join(dir, `${name}.png`);
       await R.renderStill({ composition: comp, serveUrl: serveDir, inputProps: video, frame, output: file, imageFormat: 'png', scale, overwrite: true, puppeteerInstance: browser, browserExecutable, logLevel: LOG });
       files.push(file);
     }

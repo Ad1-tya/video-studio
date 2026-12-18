@@ -35,7 +35,7 @@ Paths (always absolute; workers don't share your working folder):
 
 Start each worker with the Agent tool, in the background, as `general-purpose`, with the worker's model from the table. The prompt is always:
 
-> Follow `SKILLS/start/workers/<name>.md`. SKILLS=`<abs>`, ROOT=`<abs>`, P=`<abs>`. Mode: … Inputs: … Write: … Return 3 lines.
+> Follow `SKILLS/start/workers/<name>.md`. SKILLS=`<abs>`, ROOT=`<abs>`, P=`<abs>`, taste file=`<abs>`. Mode: … Inputs: … Write: … Return 3 lines.
 
 Start everything that can run at the same time **in one message**. Report your own progress with `node KIT/scripts/events.mjs emit P <step> <kind> "<plain words>"`; workers emit their own.
 
