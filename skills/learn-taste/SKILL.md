@@ -9,10 +9,12 @@ argument-hint: "[taste name, default: the user's] [scope: this-chat|all-notes]"
 The taste file is the user's voice when they are not in the room. Keep it short, specific and true.
 
 ## 1. Find the file
-`taste/<name>.md` in the working folder (or the path in `STUDIO.md`). If it doesn't exist, copy
-`taste/starter.md` (Half's taste) from the studio repo as the starting point, rename it in the frontmatter and title,
+The user's taste file, found with the `/taste` rule (`ROOT/taste/`, then `~/.video-studio/taste/`). If it doesn't exist, copy
+`starter.md` (Half's taste, `SKILLS/taste/starter.md`) as the starting point into `ROOT/taste/<name>.md`, rename it in the frontmatter and title,
 and tell the user their feedback now overrides it rule by rule. If they would rather start from nothing, copy
-`taste/TEMPLATE.md` instead. Read the whole current file first. Never edit `taste/starter.md` itself.
+`taste/TEMPLATE.md` instead. Read the whole current file first. Never edit `starter.md` itself.
+After saving, also copy the file to `~/.video-studio/taste/<name>.md` (mark one file `default: true`), so `/start` finds
+the user's taste from any folder.
 
 ## 2. Collect evidence
 Go through, in this order:

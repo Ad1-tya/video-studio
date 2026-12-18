@@ -16,8 +16,9 @@ Run it on `shots.json` before building, then again on the preview contact sheet.
 12. **Sound.** Section changes on bars, key moves on hits; one whoosh, one impact, one tick; voice over music by 6 dB; about -14 LUFS social, -16 to -18 web; no abrupt music cut; a stinger on the logo.
 13. **Ending (sheet).** Clear final frame; logo or URL held 1.5 to 2 s (2 to 4 s for premium); one CTA; the ending reuses the motif.
 14. **Formats.** Each ratio checked on its own, not as a crop of 16:9; UI, logo and URL out of platform UI zones (9:16: bottom 320 px free).
-15. **Technical (`checks.json`).** Correct size, fps and codec; no black or flash frames, frozen stretches or single-frame glitches; audio present; contact sheet looked at.
+15. **Technical (`checks.json`).** Correct size, fps and codec; no black, empty or flash frames, frozen stretches or single-frame glitches; audio present; contact sheet looked at. Every `checks.json` error and every problem seen in a still is *must fix*: never wave one off as "just a dark background". If an error is truly fine, say which frame you looked at and why in `review.md`.
+16. **No empty frames (stills).** After a cut or wipe onto a plain background, text or an object is on screen within 3 frames; nothing sits blank waiting for a reveal.
 
 ## Report format (taste-check)
 
-`must fix`: breaks 1, 2, 6, 7, 8, 9 or 15. `should fix`: pacing, contrast, motif, sound. `note`: taste only. Return a list of `{ item, shot id, what is wrong, what to change in numbers }`. Prefer a concrete change ("shot 4 hold 90 frames, not 40") over a feeling ("feels rushed").
+`must fix`: breaks 1, 2, 6, 7, 8, 9, 15 or 16. `should fix`: pacing, contrast, motif, sound. `note`: taste only. Return a list of `{ item, shot id, what is wrong, what to change in numbers }`. Prefer a concrete change ("shot 4 hold 90 frames, not 40") over a feeling ("feels rushed").

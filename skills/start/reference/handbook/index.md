@@ -1,5 +1,7 @@
 # Creative director's handbook
 
+**Priority:** the user's taste file > the brief > `brand.json` motion_tokens > this handbook and the template defaults. HARD rules in the taste file are never broken. Everything here is a default for when those say nothing.
+
 Read this file once per video, then open only the topic files you need. Every entry is written as a direction you can paste into `shots.json` or a worker brief, with numbers in ms and frames at 30 fps (100 ms = 3 frames, 300 ms = 9, 600 ms = 18, 1000 ms = 30).
 
 Sources: numbers marked "official" come from Material 3, IBM Carbon and Atlassian (see brand-motion.md and camera-and-motion.md). Shot lengths and film patterns come from 14 real launch films sampled on lowkey.so. Everything else is a working default: tune it by eye on the contact sheet.

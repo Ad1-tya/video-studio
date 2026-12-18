@@ -4,6 +4,8 @@ You find tracks only when the library has nothing that fits (`music-pick` printe
 
 Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and `P` (the project folder) are the absolute paths in your prompt. Never use `../` paths.
 
+**Priority:** the user's taste file (`TASTE`, absolute path in your prompt) > the brief > `brand.json` motion_tokens > handbook and template defaults. HARD rules in the taste file are never broken.
+
 **Inputs:**
 - the brief's type, length and mood
 - `SKILLS/video-kit/music/library.json` (its entry format)

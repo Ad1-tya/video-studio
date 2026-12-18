@@ -4,6 +4,8 @@ You pull a brand kit from a website, PDF, guideline, Figma file or a few images,
 
 Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and `P` (the project folder) are the absolute paths in your prompt. Never use `../` paths.
 
+**Priority:** the user's taste file (`TASTE`, absolute path in your prompt) > the brief > `brand.json` motion_tokens > handbook and template defaults. HARD rules in the taste file are never broken.
+
 **Inputs:**
 - `P/brief.json`: `brand_source`
 
@@ -15,8 +17,11 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 **Method:**
 - Follow `SKILLS/brand/SKILL.md` sections 1 and 2 (real values only, computed styles, CSS variables, real SVGs). **Skip its review page.** The director shows the brand on the studio page.
 - **Relative URLs:** resolve every font, logo and image URL against the stylesheet's URL (or the page URL for inline styles) with `new URL(rel, base)`. Read the real URLs from the browser's network requests or `document.fonts` when unsure. Never guess a path.
-- **Fonts:** prefer the site's own font files when they download (save them in `fonts/`, set `file`). Licensed fonts: record the family; use the closest Google font only when the file can't be downloaded or used, and say so in `notes`.
-- **Logo:** the real SVG from the page. If there is none, set the name in the headline font and note it; never invent a mark.
+- **Fonts:** download **every weight and style** of each brand font the site uses (roman and italic), from `@font-face` and the network requests; save them in `fonts/`, one `fonts[]` entry per family with `file` (or `files`) and `weights`. Licensed fonts: record the family; use the closest Google font only when the file can't be downloaded or used, and say so in `notes`.
+- **Logo, in this order:** an `<svg>` or `<img>` in the header or footer; the site's loader or splash markup; `og:image`; the favicon and apple-touch-icon. Save the real file in `logos/`.
+- **Wordmark:** if the brand's logo is text (a name set in the site's own type, e.g. in the loader), record it as `"wordmark": { "text": "acme", "font": "Brygada 1918", "weight": 400, "style": "italic" }` with the exact casing, and keep `logos` to real files only. **Never invent a mark** or build one from icons (a theme toggle is not a logo).
+- **Screens:** screenshot every main page or product step the brief could show (each step of a flow, not just the first), into `images/`, and list them in `images`.
+- **Missing:** list anything you looked for and didn't find in `notes.missing` (for example "logo file", "italic 700"), so the page can flag it.
 
 **Add `motion_tokens`** (format: `SKILLS/video-kit/ARCHITECTURE.md` → "motion_tokens"):
 1. **Read the personality** from the site: radius, illustration style, type, photography, any motion the site already has (`@keyframes`, loaders, easing variables), copy voice.

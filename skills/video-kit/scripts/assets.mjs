@@ -1,15 +1,58 @@
 #!/usr/bin/env node
-// assets.mjs <project> : probe everything in <project>/public, shrink big images (max 2400 px), convert webp/heic to png, write assets.json.
+// assets.mjs <project> : copy the brand's files into <project>/public, probe everything there, shrink big images (max 2400 px),
+// convert webp/heic to png, write assets.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs, writeJson, cli } from './lib/json.mjs';
-import { projectDir } from './lib/paths.mjs';
+import { projectDir, isMain } from './lib/paths.mjs';
 import { run, probe, ffmpegInfo } from './lib/ffmpeg.mjs';
 
-const HELP = `usage: assets.mjs <project> [--max 2400]
-  looks at <project>/public (files the engine reads), resizes images wider or taller than --max in place,
+const HELP = `usage: assets.mjs <project> [--max 2400] [--brand <brand folder>]
+  creates <project>/public if needed and copies the brand's files into it with the same relative paths brand.json uses
+  (logos, fonts, shapes, illustrations, images, patterns, screenshots, devices, logo parts). The brand folder is --brand,
+  else <root>/brands/<brand.json slug> next to <root>/Projects. Files already in public/ with the same size are left alone.
+  Then it looks at public/ (files the engine reads), resizes images wider or taller than --max in place,
   writes a png beside each webp/heic (the original stays), and writes <project>/assets.json with sizes.`;
+const BRAND_DIRS = ['logos', 'fonts', 'shapes', 'illustrations', 'images', 'patterns', 'screenshots', 'devices'];
+const slugify = (x) => String(x || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Every relative file path brand.json points at. */
+export function brandFiles(b) {
+  const out = new Set();
+  const add = (f) => { if (typeof f === 'string' && f && !/^(https?:|data:|#|\/)/.test(f) && !f.includes('..')) out.add(f.replace(/^public\//, '')); };
+  for (const l of b.logos || []) add(l.file);
+  for (const f of b.fonts || []) add(f.file);
+  for (const p of b.logo_build?.parts || []) add(p.src);
+  for (const d of Object.values(b.devices || {})) add(d?.shape);
+  for (const s of b.motion_tokens?.shapes || []) add(s);
+  for (const k of ['images', 'patterns', 'illustrations', 'screenshots']) for (const x of b[k] || []) add(typeof x === 'string' ? x : x?.file);
+  return [...out];
+}
+
+/** Copy the brand folder's files into public/. Returns {dir, copied, missing}. */
+export function copyBrand(proj, pub, brandArg) {
+  const bj = path.join(proj, 'brand.json');
+  if (!fs.existsSync(bj)) return { dir: null, copied: 0, missing: [] };
+  const b = JSON.parse(fs.readFileSync(bj, 'utf8'));
+  const root = path.resolve(proj, '..', '..');
+  const cands = [brandArg && path.resolve(brandArg), path.join(root, 'brands', b.slug || ''), path.join(root, 'brands', slugify(b.name))].filter((d) => d && fs.existsSync(path.join(d, 'brand.json')));
+  const dir = cands[0];
+  if (!dir) return { dir: null, copied: 0, missing: brandFiles(b).filter((f) => !fs.existsSync(path.join(pub, f))) };
+  let copied = 0;
+  const copy = (rel) => {
+    const src = path.join(dir, rel), dest = path.join(pub, rel);
+    if (!fs.existsSync(src) || !fs.statSync(src).isFile()) return false;
+    if (fs.existsSync(dest) && fs.statSync(dest).size === fs.statSync(src).size) return true;
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+    copied++;
+    return true;
+  };
+  for (const d of BRAND_DIRS) if (fs.existsSync(path.join(dir, d))) for (const f of walk(path.join(dir, d))) copy(path.relative(dir, f));
+  const missing = brandFiles(b).filter((rel) => !copy(rel) && !fs.existsSync(path.join(pub, rel)));
+  return { dir, copied, missing };
+}
 const IMG = new Set(['.png', '.jpg', '.jpeg', '.webp', '.heic', '.heif', '.avif', '.bmp', '.tiff', '.tif']);
 const VID = new Set(['.mp4', '.mov', '.webm', '.mkv', '.m4v']);
 const AUD = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac']);
@@ -32,11 +75,12 @@ function toPng(src, dest) {
   }
 }
 
-cli(async (argv) => {
+if (isMain(import.meta.url)) cli(async (argv) => {
   const a = parseArgs(argv);
   const proj = projectDir(a._[0]);
   const pub = path.join(proj, 'public');
-  if (!fs.existsSync(pub)) throw new Error(`no public/ folder in ${proj}`);
+  fs.mkdirSync(pub, { recursive: true });
+  const brand = copyBrand(proj, pub, a.brand);
   if (!ffmpegInfo()) throw new Error('ffmpeg missing');
   const max = Number(a.max || 2400);
   const list = [];
@@ -71,7 +115,9 @@ cli(async (argv) => {
     } catch (e) { row.note = String(e.message).slice(0, 120); failed++; }
     list.push(row);
   }
-  writeJson(path.join(proj, 'assets.json'), list);
+  writeJson(path.join(proj, 'assets.json'), { brand: { dir: brand.dir, copied: brand.copied, missing: brand.missing }, files: list });
   const total = list.reduce((s, r) => s + r.bytes, 0);
-  console.log(`ok assets: ${list.length} files, ${(total / 1e6).toFixed(1)} MB, ${resized} resized, ${converted} converted${failed ? `, ${failed} problems (see assets.json)` : ''}`);
+  const bn = brand.dir ? `, ${brand.copied} brand files copied` : ', no brand folder found';
+  const miss = brand.missing.length ? `, ${brand.missing.length} brand files missing: ${brand.missing.slice(0, 3).join(' ')}` : '';
+  console.log(`ok assets: ${list.length} files, ${(total / 1e6).toFixed(1)} MB, ${resized} resized, ${converted} converted${bn}${miss}${failed ? `, ${failed} problems (see assets.json)` : ''}`);
 }, HELP);

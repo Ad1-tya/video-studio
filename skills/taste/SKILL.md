@@ -7,10 +7,15 @@ argument-hint: "[name] [load|check] [file to check]"
 # /taste
 
 ## Find the taste
-`taste/<name>.md` in the working folder, else the path in `STUDIO.md`. No name given: use the user's own file, the
-one file directly in `taste/` other than `TEMPLATE.md` and `starter.md`, or the one `STUDIO.md` names as default.
-No file of their own yet: use `taste/starter.md` (Half's taste, shipped with the studio), say in one line that it is
-the starter taste, and suggest `/learn-taste` after the first round of feedback to make it theirs.
+A name given: `taste/<name>.md`. No name: look in `ROOT/taste/` (the working folder) first, then in
+`~/.video-studio/taste/` (so a user without a studio folder keeps their taste anywhere), skipping `TEMPLATE.md` and
+`starter.md`, and take, in order: the file whose frontmatter says `default: true`; else the one `STUDIO.md` names;
+else the only file there. No file of their own yet: use `starter.md` from this skill's folder (`SKILLS/taste/starter.md`,
+Half's taste, shipped with the skills), say in one line that it is the starter taste, and suggest `/learn-taste` after
+the first round of feedback to make it theirs.
+
+**The taste file is the default and wins:** taste file > the brief > `brand.json` motion_tokens > handbook and template
+defaults. HARD rules are never broken.
 
 Filter rules by scope: keep `[general]`, the current brand's `[brand: X]` and the current `[type: Y]`.
 Ignore other brands' rules entirely (their colours, fonts and logos never cross over).

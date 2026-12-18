@@ -4,10 +4,12 @@ You write a short style brief for this video.
 
 Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and `P` (the project folder) are the absolute paths in your prompt. Never use `../` paths.
 
+**Priority:** the user's taste file (`TASTE`, absolute path in your prompt) > the brief > `brand.json` motion_tokens > handbook and template defaults. HARD rules in the taste file are never broken.
+
 **Inputs** (the director starts you only once `P/brand.json` exists):
 - `P/brief.json` (`references`)
 - `P/brand.json` (`motion_tokens`)
-- the taste file
+- `TASTE` (the taste file)
 - `SKILLS/start/reference/handbook/real-films.md` and `SKILLS/start/reference/handbook/brand-motion.md`
 
 **Write `P/look.md`, at most 15 lines:**

@@ -41,10 +41,11 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 
 **`settings.json`:**
 ```json
-{ "engine": "remotion", "company4plus": false, "asked": { "install": "2026-12-18T10:00:00Z", "licence": "2026-12-18T10:00:00Z" } }
+{ "engine": "remotion", "company4plus": false, "mode": "studio", "asked": { "install": "2026-12-18T10:00:00Z", "licence": "2026-12-18T10:00:00Z" } }
 ```
 - `engine`: `"remotion"` (default) or `"hyperframes"`. `render.mjs` hands everything to `render-hf.mjs` when it is `"hyperframes"`.
 - `company4plus`: the user makes videos for a company of 4 or more people without a Remotion licence. `true` means `engine: "hyperframes"`.
+- `mode`: `"studio"` (the page) or `"chat"`, once the user has chosen.
 - `asked`: when each step-0 question was answered.
 - Read and write it with `tools.mjs settings get [key]` and `tools.mjs settings set key=value ...`. Set merges, dotted keys nest (`asked.install=...`), and `true`/`false`/numbers are typed. Older files may carry other keys; leave them.
 
@@ -56,12 +57,12 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 | `brand.json` | brand-scout, or copied from `ROOT/brands/<b>/` | the brand (below) plus `motion_tokens` |
 | `look.md` | look-scout | style brief, at most 15 lines |
 | `directions.json` | story-writer | `[{ id, name, logline, hook, beats: [string], tone, why, risk, recommended: bool }]`, exactly 3, exactly one recommended |
-| `script.json` | story-writer | the storyboard format; each beat also has `scene` (a template scene id) and `story` (one plain sentence) |
+| `script.json` | story-writer | the script (below) |
 | `shots.json` | director | the shot list in handbook vocabulary (below) |
 | `music/track.json` | music-pick | `{ id, title, artist, url, file, content_id_checked, bpm, end_hit_s, duration_s, reason, fit, fits, moods_matched, alternatives: [{ id, title, artist, url, bpm, duration_s, fit, moods_matched }] }` |
 | `beats.json` | beats / music-fit | `{ bpm, offset_s, beats: [s], bars: [s], hits: [s], end_hit_s, duration_s }` |
 | `sfx.json` | director | `[{ t_s: seconds, kind: tap\|tick\|pop\|whoosh\|hit, db?, pan? }]` for `mix.mjs` |
-| `video.json` | scene-builder | everything the engine needs (below) |
+| `video.json` | `remotion/shots-to-video.mjs` (run by scene-builder) | everything the engine needs (below). Always regenerated from `shots.json`, never hand-patched |
 | `custom/` | scene-builder | `index.ts` exporting `scenes`, plus `*.tsx`, only when no piece can do a shot |
 | `public/` | assets, music-fit, mix | images, screenshots, logos, fonts, `music.wav`, `mix.wav`, cut-outs; the engine's public folder |
 | `events.jsonl` | everyone, via `events.mjs` | progress for the studio page (below) |
@@ -70,6 +71,15 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 | `answers/<page>.json` | studio page | the user's answers: brief, brand, script, feedback, final |
 | `out/` | render | `preview-v<N>.mp4`, `final-<ratio>-v<N>.mp4`, `segments/`, `stills/`, `renders.jsonl`, `contact.jpg` |
 | `checks.json`, `review.md` | checks, taste-check | the automatic checks; the fresh-eyes review |
+
+**`script.json`** (story-writer; the Script page shows and edits it; the director turns it into `shots.json`):
+```json
+{ "title": "Acme launch", "slug": "acme-launch", "direction": "d2", "template": "launch", "ratio": "16x9", "length_s": 25, "voice": "text",
+  "beats": [ { "id": 1, "start": 0, "end": 2.5, "scene": "statement", "story": "One plain sentence: what happens",
+               "onScreen": "Say what you need", "visual": "How it looks and moves", "media": "images/start.png",
+               "voice": "", "sound": "Music bed, soft key clicks" } ] }
+```
+`start`/`end` in seconds, back to back from 0 to `length_s`; `scene` is a scene id (`pieces.md`); `onScreen` is the exact on-screen words (`\n` for a line break); `media` is a path in `public/` or empty.
 
 **`state.json`** (the director writes it at each step, so a context reset can carry on; the page reads `step`):
 ```json
@@ -108,8 +118,10 @@ The brand skill's format, plus these keys the engines read:
 - `url`: shown on the end card.
 - `logo_build`: the logo in parts for the LogoBuild piece; `h` is the parts' common height in their own units, `w` each part's width, `keep` the part that stays when the logo closes.
 - `devices`: the brand's own device drawings; `screen` is `[x, y, w, h]` in the SVG's viewBox units. Without them, a clean frame is drawn in brand colours.
-- All file paths are relative to `P/public/` (assets copies them there).
-- `notes.hide`: screenshots showing test or personal data, for the assets script to blur or relabel.
+- All file paths are relative to the brand folder, and so to `P/public/`: `assets.mjs P` copies the brand folder's files there with the same paths.
+- `wordmark`: `{ text, font, weight, style }` when the logo is the name set in type; `logos` then lists only real files (or none).
+- `images`: product screenshots (`[{ file, label }]` or paths).
+- `notes.hide`: screenshots showing test or personal data, for the assets script to blur or relabel. `notes.missing`: what brand-scout looked for and didn't find.
 
 **`motion_tokens`** (brand-scout derives them with `SKILLS/start/reference/handbook/brand-motion.md`; anything missing falls back to the engine defaults):
 ```json
@@ -173,7 +185,7 @@ Call them as `node SKILLS/video-kit/scripts/<name>.mjs ...`. Each has `--help`, 
 | `beats.mjs` | `<audio> --out beats.json` | tempo, beats, bars, hits, end hit |
 | `music-fit.mjs` | `<track.json> --length 30 --out P/public/music.wav [--beats beats.json]` | fitted WAV (whole bars cut, the track's own ending on the end hit, tempo within 8 %) + `beats.json` for the new timeline |
 | `mix.mjs` | `--music public/music.wav --sfx sfx.json [--voice voice.wav] --out public/mix.wav` | synthesised SFX, voice ducking, -14 LUFS / -1 dBTP, `credits.txt` |
-| `assets.mjs` | `P` | `public/*` shrunk to 2400 px, webp/heic to png, `assets.json` |
+| `assets.mjs` | `P [--brand dir]` | creates `public/`, copies the brand's files (from `ROOT/brands/<slug>/`) into it with brand.json's paths, shrinks images to 2400 px, webp/heic to png; `assets.json` `{ brand: { dir, copied, missing }, files }` |
 | `render.mjs` | `P [--quality preview\|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b]` | `out/preview-v<N>.mp4` or `out/final-<ratio>-v<N>.mp4`. Segments cached per scene, only changed scenes re-render. Preview 720p crf 26, final full size crf 17. Emits `render` progress. |
 | | `[P] --warm` | bundle, browser and the one-time concurrency benchmark, with a built-in sample (no video.json needed). Prints `warm skipped` if the engine isn't installed yet. Silent on the page. |
 | | `P --stills [--at mid,transitions] [--scenes ids]` | PNGs at each scene's middle and each transition's midpoint in `out/stills/` (cleared first), named `scene-<id>-mid.png` and `scene-<id>-in-<type>.png` (the page reads the first number as the scene). Prints the paths. |

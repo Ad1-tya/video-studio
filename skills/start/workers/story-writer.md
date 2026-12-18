@@ -4,10 +4,12 @@ You write the story: first three directions, then the full script for the one th
 
 Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and `P` (the project folder) are the absolute paths in your prompt. Never use `../` paths.
 
+**Priority:** the user's taste file (`TASTE`, absolute path in your prompt) > the brief > `brand.json` motion_tokens > handbook and template defaults. HARD rules in the taste file are never broken.
+
 **Inputs:**
 - `P/brief.json`
 - `P/brand.json` (voice), if it's already there
-- the user's taste file
+- `TASTE` (the user's taste file)
 - `SKILLS/storyboard/references/` (`storybrand.md`, `copy.md`, `video-types.md`)
 - `SKILLS/start/reference/handbook/structures.md`
 
@@ -25,11 +27,18 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 - 3 directions that are really different: a different hook, structure or tone, not three wordings of one idea.
 - Use real names, products and numbers from the source only. Never invent any.
 
-**Mode `script`:** for the chosen direction, write `P/script.json`.
-- Use the storyboard format. Each beat also has:
-  - `scene`: a scene id from the template for this video type
-  - `story`: one plain sentence describing what happens, for the Script page
-  - the exact on-screen words, the voice line if any, and the sound
+**Mode `script`:** for the chosen direction, write `P/script.json`, exactly this shape (schema: `SKILLS/video-kit/ARCHITECTURE.md` → "script.json"):
+```json
+{ "title": "Acme launch", "slug": "acme-launch", "direction": "d2", "template": "launch", "ratio": "16x9", "length_s": 25, "voice": "text",
+  "beats": [
+    { "id": 1, "start": 0, "end": 2.5, "scene": "statement",
+      "story": "An empty prompt with a blinking caret, then the address types in",
+      "onScreen": "Say what you need", "visual": "Paper frame, prompt on the headline axis, caret blinks twice",
+      "media": "", "voice": "", "sound": "Music bed, soft key clicks" } ] }
+```
+- `start`/`end` in seconds; beats are back to back from 0 to `length_s`.
+- `scene`: a scene id from the template for this video type (`SKILLS/video-kit/pieces.md`).
+- `story`: one plain sentence for the Script page. `onScreen`: the exact words (a line break is `\n`). `media`: a file in `P/public/` (or one the brand kit has) or empty; never name a screenshot that doesn't exist.
 - Timings must add up to the target length.
 - Before writing, run every line through `copy.md` and the taste file:
   - no hype words

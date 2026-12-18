@@ -26,3 +26,5 @@ Run every on-screen line and voiceover line through this.
 
 Frameworks to try when stuck: PAS (problem, agitate, solve), AIDA (attention, interest, desire, action),
 Before-After-Bridge, "You know how... / Well, we...".
+
+**Periods and addresses.** "No periods in on-screen text" means sentence periods. URLs, domains, file names, install commands and decimals keep their dots (`designbyhalf.com`, `npx skills add ...`, `4.5`); the engine's `text.noPeriods` keeps them too.

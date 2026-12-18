@@ -30,13 +30,14 @@ Paths (always absolute; workers don't share your working folder):
 3. **Open the studio:** start `node UI serve --project P --no-open` in the background. It prints the URL.
    - **Desktop app:** open that URL in the side Browser pane. **Anywhere else:** run it without `--no-open` (it opens their browser) and print the link once, so terminal users can click it.
    - In chat mode, or with no browser at all, ask the page's questions in chat instead (`reference/chat-mode.md`).
-4. **Load the taste file** (`taste/<name>.md`, else the starter) and keep only the rules that apply to this video type.
+4. **Find the taste file** with the `/taste` rule: in `ROOT/taste/`, then `~/.video-studio/taste/`, the file marked `default: true`, else the one `STUDIO.md` names, else the only one; with none, `SKILLS/taste/starter.md`. That is `TASTE`. Keep the rules that apply to this video type.
+   **Priority, always:** `TASTE` > the brief > `brand.json` motion_tokens > handbook and template defaults. HARD rules are never broken.
 
 ## 1. The run
 
 Start each worker with the Agent tool, in the background, as `general-purpose`, with the worker's model from the table. The prompt is always:
 
-> Follow `SKILLS/start/workers/<name>.md`. SKILLS=`<abs>`, ROOT=`<abs>`, P=`<abs>`, taste file=`<abs>`. Mode: … Inputs: … Write: … Return 3 lines.
+> Follow `SKILLS/start/workers/<name>.md`. SKILLS=`<abs>`, ROOT=`<abs>`, P=`<abs>`, TASTE=`<abs>`. Priority: TASTE > brief > motion_tokens > handbook; HARD rules never broken. Mode: … Inputs: … Write: … Return 3 lines.
 
 Start everything that can run at the same time **in one message**. The page must never go quiet: emit an event before each step you do yourself (writing the shot list, sound effects, the engine input, checks), as well as at its end. Report your own progress with `node KIT/scripts/events.mjs emit P <step> <kind> "<plain words>"`; workers emit their own.
 
@@ -58,23 +59,22 @@ Start everything that can run at the same time **in one message**. The page must
 2. **In parallel, the moment the brief arrives:**
    - workers: `brand-scout`, `story-writer` (directions); `look-scout` when `brand.json` exists
    - scripts: `music-pick` with the brief's moods (then `music-fetch`; `music-search` if it prints `fits no`), `tools.mjs install --need <extras the brief implies>`
-3. **Stop 2, Brand + direction + music.** `wait brand`. The page fills in as the files land. Apply the user's edits to `brand.json` and mark it approved; save the chosen direction and track in `state.json`.
+3. **Stop 2, Brand + direction + music.** `wait brand`. The page fills in as the files land. Apply the user's edits to `brand.json` and mark it approved; save the chosen direction and track in `state.json`. Then at once `assets.mjs P` (creates `public/`, copies the brand's files in).
 4. **In parallel:**
    - `story-writer` (full script for the chosen direction)
-   - `assets.mjs P`
    - `music-fit.mjs` to the target length (it writes `beats.json`)
    - footage only: `transcribe.mjs` and `matte.mjs`
 5. **Stop 3, Script.** `wait script`. Apply the inline edits word for word.
-6. **Write `shots.json` yourself:** the shot list in handbook vocabulary (section 2). Then start `scene-builder` (it checks stills with `render.mjs P --stills`) and, in parallel, write `sfx.json` from the shots and run `mix.mjs`.
+6. **Write `shots.json` yourself:** the shot list in handbook vocabulary (section 2). Then start `scene-builder` (it checks stills with `render.mjs P --stills`) and, in parallel, write `sfx.json` from the shots and run `mix.mjs ... --track P/music/track.json --credits P/credits.txt`. `video.json` always comes from `shots.json` through one command (`KIT/remotion/shots-to-video.mjs`); never hand-patch it.
 7. **Preview:**
    - `render.mjs P --quality preview` (it uses the engine in `settings.json`), then `checks.mjs`, then `taste-check`.
-   - Fix anything marked *must fix* before the user sees it.
+   - Fix anything marked *must fix* before the user sees it. Every `checks.mjs` error and every still warning is must-fix (look at the frames; never dismiss one as a dark background).
    - Then stop 4, `wait feedback` (and `wait final` after **Make the final video**).
-8. **Feedback rounds:** map each note to a shot, change only those shots, and re-render (only the changed scenes are rendered again). Repeat until they press **Make the final video**.
+8. **Feedback rounds:** map each note to a shot by its time against `video.json` scenes (`from`, `dur`), not the page's beat number, change only those shots, and re-render (only the changed scenes are rendered again). Repeat until they press **Make the final video**.
 9. **Final:**
    - `render.mjs P --quality final`, then `checks.mjs`.
-   - Thumbnails and credits go on the Final page.
-   - Offer `/learn-taste` in one line.
+   - Credits come from `credits.txt`. Thumbnail: one frame of the end card, `ffmpeg` (`tools.mjs which ffmpeg`) to `P/out/thumb-<ratio>-v<N>.jpg`. If `ROOT/Output/` exists, copy the final there as `<slug>-<ratio>-v<N>.mp4`.
+   - Offer `/learn-taste`: in chat mode in one line; in studio mode as a `done` event on step `final`.
 
 **Approvals rule:** nothing the user will see in the video is built before stops 2 and 3. Work done early (searches, downloads, warm-up) is thrown away if they change their mind.
 

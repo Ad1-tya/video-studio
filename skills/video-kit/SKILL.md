@@ -19,7 +19,7 @@ Per-machine state lives in `~/.video-studio` (override with `$VIDEO_STUDIO_HOME`
 - `music-fetch.mjs <track id> --project dir` : download a library track once (cached), copy it to `<project>/music/<id>.mp3`.
 - `music-fit.mjs <track.json> --length 30 --out public/music.wav [--beats beats.json]` : cut whole bars so the track's own ending lands at the end, crossfade 12 ms on the downbeat, tempo within 8 %. Writes the beat map for the new timeline.
 - `mix.mjs --music public/music.wav --sfx sfx.json [--voice voice.wav] --out public/mix.wav` : built-in synthesised sounds (tap, tick, pop, whoosh, hit), voice ducking, -14 LUFS and -1 dBTP, `credits.txt`.
-- `assets.mjs <project>` : shrink big images in `public/`, convert webp and heic to png, write `assets.json`.
+- `assets.mjs <project> [--brand dir]` : create `public/`, copy the brand kit's files into it (same paths as brand.json), shrink big images, convert webp and heic to png, write `assets.json`.
 - `checks.mjs <video> [--expect-duration s] [--expect-size WxH] --out checks.json` : black frames, frozen stretches, one-frame glitches, silent or missing audio, loudness, specs, `contact.jpg`.
 - `render.mjs <project> [--quality preview|final] [--scenes ids] [--ratio 16x9]`, `--warm` (bundle, browser, benchmark; no video.json needed), `--stills [--at mid,transitions]` (PNGs in `out/stills/`) : Remotion, or HyperFrames (`render-hf.mjs`, same arguments) when `settings.json` says so.
 - `tools.mjs settings get [key] | settings set key=value` : the step-0 answers in `~/.video-studio/settings.json`; missing file = first run.
