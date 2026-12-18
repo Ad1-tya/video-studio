@@ -14,14 +14,16 @@ const run = (...a) => spawnSync(process.execPath, a, { encoding: 'utf8' });
 const SHOTS = { fps: 30, template: 'launch', shots: [
   { id: 1, scene: 'acme-open', fallback: 'statement', start_s: 0, end_s: 2, text: 'Say it', note: 'The ring rolls in. Then it stops' },
   { id: 2, scene: 'acme-ring', fallback: 'device', start_s: 2, end_s: 5, in: { move: 'object-carry', ms: 400 }, handoff: { id: 'ring', rect: [760, 340, 400, 400], r: 200, color: 'accent' }, hero: true },
-  { id: 3, scene: 'acme-end', fallback: 'end-card', start_s: 5, end_s: 8, in: { move: 'colour-wipe' }, handoff: { id: 'ring', rect: 'full' } },
+  { id: 3, scene: 'acme-end', fallback: 'end-card', site_motion: 'kf-marquee', start_s: 5, end_s: 8, in: { move: 'colour-wipe' }, handoff: { id: 'ring', rect: 'full' } },
 ] };
 
 test('scene-pack writes one pack and one file per shot, with the same hand-off spec on both sides of a cut', () => {
   const d = tmpDir('pack');
   try {
     fs.writeFileSync(path.join(d, 'shots.json'), JSON.stringify(SHOTS));
-    fs.writeFileSync(path.join(d, 'brand.json'), JSON.stringify({ name: 'Acme', signature_motion: 'a ring that rolls and settles', motion_tokens: { stagger_ms: 60 }, notes: { hide: ['x'] } }));
+    fs.writeFileSync(path.join(d, 'brand.json'), JSON.stringify({ name: 'Acme', signature_motion: 'a ring that rolls and settles', motion_tokens: { stagger_ms: 60 }, notes: { hide: ['x'] },
+      site_motion: [{ id: 'kf-marquee', what: 'a marquee of client names', where: { url: 'https://acme.test', selector: '.ticker' }, trigger: 'loop', duration_ms: 18000, easing: 'linear', properties: ['transform'], impact: 'high', frames: ['refs/motion/marquee-1.png'], recreate: 'a row of the real names moving sideways' }] }));
+    fs.writeFileSync(path.join(d, 'assets.json'), JSON.stringify({ brand: { dir: '/brands/acme' } }));
     fs.writeFileSync(path.join(d, 'treatment.md'), 'The ring is the motif.');
     fs.writeFileSync(path.join(d, 'beats.json'), JSON.stringify({ bpm: 120, beats: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5], hits: [3], end_hit_s: 7 }));
     fs.writeFileSync(path.join(d, 'script.json'), JSON.stringify({ story: 'A ring.', shots: [{ id: 2, story: 'The ring opens', titles: [{ text: 'Open up', t_s: 2.5 }] }] }));
@@ -45,6 +47,12 @@ test('scene-pack writes one pack and one file per shot, with the same hand-off s
     assert.match(s2, /s02-window\.tsx/);
     assert.match(s2, /custom\/scenes\/acme-ring\.tsx/);
     assert.match(fs.readFileSync(path.join(d, 'pack', 'shot-3.md'), 'utf8'), /last shot/);
+    // the site's own motion: listed in the pack, spelled out in the shot that is cast with it
+    assert.match(p, /How the site itself moves[\s\S]*`kf-marquee`\*\* \(high, in shot 3\): a marquee of client names/);
+    assert.match(p, /No static screenshot/);
+    const s3 = fs.readFileSync(path.join(d, 'pack', 'shot-3.md'), 'utf8');
+    assert.match(s3, /uses the site's own motion `kf-marquee`.*18000 ms, linear.*Rebuild it in code.*\/brands\/acme\/refs\/motion\/marquee-1\.png/);
+    assert.doesNotMatch(s2, /site's own motion/);
     const b = JSON.parse(fs.readFileSync(path.join(d, 'state.json'), 'utf8')).build;
     assert.deepEqual(b.scenes.map((x) => [x.id, x.label, x.status]), [['1', 'The ring rolls in', 'pending'], ['2', 'acme-ring', 'pending'], ['3', 'acme-end', 'pending']]);
     assert.match(run(pack, tmpDir('packnone')).stdout, /^error: scene-pack: no shots/);

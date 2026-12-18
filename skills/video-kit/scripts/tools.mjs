@@ -7,14 +7,15 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { studioHome, kitDir, ensureDir, toolsFile } from './lib/paths.mjs';
 import { readJson, writeJson, parseArgs, cli } from './lib/json.mjs';
-import { ffmpegInfo, ffprobePath, resetCache } from './lib/ffmpeg.mjs';
+import { ffmpegInfo, ffprobePath, resetCache, remotionFfprobe } from './lib/ffmpeg.mjs';
 import { isMain } from './lib/paths.mjs';
 import { settingsFile, firstRun, readSettings, setSettings, getSetting } from './lib/settings.mjs';
 
 const HELP = `usage: tools.mjs check | install [--need captions,footage,refs] [--yes] | which <ffmpeg|ffprobe|whisper|yt-dlp>
        tools.mjs settings get [key] | settings set key=value [key=value ...]
   check    print what is installed (and write ~/.video-studio/tools.json); says "first run" when settings.json is missing
-  install  engine (npm), ffmpeg (ffmpeg-static if no full ffmpeg), Chrome for Remotion; extras via --need
+  install  engine (npm ci with the kit's lockfile, else npm install), ffmpeg (ffmpeg-static only if no full ffmpeg on PATH or in
+           the usual Homebrew folders; ffprobe-static only without the Remotion engine), Chrome for Remotion; extras via --need
            whisper model download only with --yes; brew/winget commands are printed, never run
   settings ~/.video-studio/settings.json: { engine: "remotion"|"hyperframes", company4plus: bool, asked: { install: iso, licence: iso } }
            set merges; dotted keys nest (asked.install=2026-12-18); true/false/numbers are typed`;
@@ -80,6 +81,14 @@ function npmRun(args, cwd) {
   if (r.status !== 0) throw new Error(`npm ${args[0]} failed: ${(String(r.stderr).trim() || String(r.stdout).trim() || r.error?.message || 'no output').split('\n').slice(-2).join(' ')}`);
 }
 
+/** ffprobe-static is only worth its download when no other ffprobe works (no Remotion engine, none on the system). */
+export function ffprobeNeeded() {
+  if (remotionFfprobe()) return false;
+  resetCache();
+  const p = safe(ffprobePath);
+  return !p || p.includes('ffprobe-static');
+}
+
 async function install(a) {
   const home = ensureDir(studioHome());
   const need = String(a.need || '').split(',').filter(Boolean);
@@ -94,8 +103,13 @@ async function install(a) {
   else if (fs.existsSync(kitPkg)) {
     if (installed) say('engine: the kit changed its packages, updating');
     fs.copyFileSync(kitPkg, path.join(engineDir, 'package.json'));
-    say('engine: npm install (a few minutes the first time)...');
-    npmRun(['install', '--no-audit', '--no-fund'], engineDir);
+    // with a lockfile in the kit: `npm ci` (no version resolving, the same packages for everyone)
+    const kitLock = path.join(kitDir(), 'remotion', 'package-lock.json');
+    const ci = fs.existsSync(kitLock);
+    if (ci) fs.copyFileSync(kitLock, path.join(engineDir, 'package-lock.json'));
+    say(`engine: npm ${ci ? 'ci' : 'install'} (a few minutes the first time)...`);
+    try { npmRun(ci ? ['ci', '--no-audit', '--no-fund'] : ['install', '--no-audit', '--no-fund'], engineDir); }
+    catch (e) { if (!ci) throw e; say('engine: npm ci failed, trying npm install'); fs.rmSync(path.join(engineDir, 'package-lock.json'), { force: true }); npmRun(['install', '--no-audit', '--no-fund'], engineDir); }
     fs.writeFileSync(stamp, pkgHash);
     say('engine: installed');
   } else say('engine: skipped (skills/video-kit/remotion/package.json not there yet)');
@@ -106,7 +120,9 @@ async function install(a) {
     say('ffmpeg: installing ffmpeg-static into ~/.video-studio/ffmpeg ...');
     const d = ensureDir(path.join(home, 'ffmpeg'));
     if (!fs.existsSync(path.join(d, 'package.json'))) writeJson(path.join(d, 'package.json'), { name: 'ffmpeg-tools', private: true });
-    npmRun(['install', '--no-audit', '--no-fund', 'ffmpeg-static', 'ffprobe-static'], d);
+    // ffprobe: Remotion's own is used when the engine is there; ffprobe-static (335 MB of download) only without it
+    const pkgs = ffprobeNeeded() ? ['ffmpeg-static', 'ffprobe-static'] : ['ffmpeg-static'];
+    npmRun(['install', '--no-audit', '--no-fund', ...pkgs], d);
     // ffprobe-static ships every platform (~335 MB); keep only this machine's binary (~60-75 MB).
     const pb = path.join(d, 'node_modules', 'ffprobe-static', 'bin');
     try {

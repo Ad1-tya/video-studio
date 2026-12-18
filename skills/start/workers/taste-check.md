@@ -21,11 +21,13 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 
 You always run: once inside the first build, and after every revision. The director never skips you to save time.
 
-**Four tests on every shot, from the full-resolution stills and single frames. Any fail is must-fix:**
+**Five tests on every shot, from the full-resolution stills and single frames. Any fail is must-fix:**
 1. **Slideshow test.** Would this shot work as a slide? Signs: a flat coloured field with centred text; one layer; text that only fades or slides in; a subject under 60% of the frame; a still layout with a slow push; more than 2 s where nothing meaningful changes (take frames 1 s apart and compare). Across the film: the same reveal, the same move or even lengths shot after shot.
 2. **Transition test.** For every cut, read `shots.json` → the incoming shot's `in.move` and `handoff`, then take the last frame before the cut and the first frame after it. Is the shared element in both, in the `handoff` rect (position within about 2% of the frame, size within about 5%), same colour and rotation? Does the transition named actually happen (an object carries, a wipe grows from the element, the camera goes through), or does it read as a plain cut or cross-fade? Does the join land on the beat (`beats.json`)? A plain cut is fine only where the shot has no `in.move` and gives a reason (`in.props.why`).
 3. **Motif test.** Is the treatment's motif visible in every shot, doing the job the treatment gives it there? Name each shot where it is missing or only decoration.
 4. **Any-brand test.** Could any brand run this shot with its own logo swapped in? If yes, name what is generic and what from this brand's world (product, `signature_motion`, shapes, imagery, voice) should replace it.
+
+5. **Static screenshot test.** Does any shot show a flat, still screenshot where the site itself moves (`brand.json` → `site_motion`, and the shot's `site_motion` in `shots.json`)? A shot cast with a site motion must show that motion rebuilt with real elements; any screenshot must be a moving, cropped subject. Name the shot and the site motion it should rebuild.
 
 Also must-fix: a shot that rendered as its stock fallback (the scene failed to compile); say so plainly.
 
@@ -47,7 +49,7 @@ To look closer at a cut, take the two frames around it from the preview file wit
 ```
 - `round`: 1 in mode `build`. In mode `revision`: the old file's `round` + 1; keep the old notes whose `status` is `fixed` (so the user still sees what was fixed), drop the old open ones and write this round's.
 - `id`: `r<round>-<n>`, unique. `t0`/`t1`: seconds on the cut (`t1` = `t0` for a single moment). `shot`: the shot id. `status`: always `open` when you write it; the director marks notes `fixed` after the fix round.
-- `kind`: `slideshow`, `transition`, `motif`, `generic`, `taste`, `checklist` or `technical`. `must_fix`: true for the four tests, HARD taste rules, `checks.json` errors and the checklist's must-fix items.
+- `kind`: `slideshow`, `transition`, `motif`, `generic`, `screenshot`, `taste`, `checklist` or `technical`. `must_fix`: true for the five tests, HARD taste rules, `checks.json` errors and the checklist's must-fix items.
 - Every note is one concrete change with numbers, in handbook vocabulary, written so a scene-builder can act on it without seeing the film. Plain words: the user reads these too. **Mode `build`: must-fix notes only**, 8 at most, the most important first, at most 3 per shot (one scene-builder fixes each shot once). Leave out everything that is merely nicer. With nothing that must be fixed, write `"notes": []` and `"pass": true`: the film then goes straight to the user. Mode `revision`: up to 12 notes, must-fix or not.
 - Then `node SKILLS/video-kit/scripts/events.mjs review P normalize` (it checks the shape).
 

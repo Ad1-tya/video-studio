@@ -4,7 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpDir, rm } from './helpers.mjs';
-import { lint, originality, overlap, tokens, bespokeProblems, TRANSITIONS } from '../shots-lint.mjs';
+import { lint, originality, overlap, tokens, bespokeProblems, siteMotion, TRANSITIONS } from '../shots-lint.mjs';
 
 const script = path.resolve(import.meta.dirname, '..', 'shots-lint.mjs');
 const shot = (id, start, end, extra = {}) => ({ id, scene: 'statement', start_s: start, end_s: end, ...extra });
@@ -169,4 +169,25 @@ test('shots-lint: every shot is a custom scene and every cut a named transition 
   d = copy();
   delete d.shots[0].in;
   assert.deepEqual(lint(d).problems, []);
+});
+
+test('shots-lint: notes when the site has high-impact motion and no shot uses it; fails on an unknown id', () => {
+  const brand = { site_motion: [{ id: 'kf-marquee', impact: 'high' }, { id: 'hover-1', impact: 'low' }] };
+  let r = siteMotion(GOOD, brand);
+  assert.deepEqual(r.problems, []);
+  assert.match(r.warnings[0], /the site moves \(kf-marquee\) and no shot uses it/);
+  const cast = { ...GOOD, shots: GOOD.shots.map((s, i) => (i === 2 ? { ...s, site_motion: 'kf-marquee' } : s)) };
+  assert.deepEqual(siteMotion(cast, brand), { problems: [], warnings: [], used: 1 });
+  r = siteMotion({ ...GOOD, shots: GOOD.shots.map((s, i) => (i === 2 ? { ...s, site_motion: 'nope' } : s)) }, brand);
+  assert.match(r.problems[0], /shot 3: site_motion "nope" is not in brand\.json/);
+  assert.deepEqual(siteMotion(GOOD, { site_motion: [{ id: 'hover-1', impact: 'low' }] }).warnings, []);
+  assert.deepEqual(siteMotion(GOOD, {}).warnings, []);
+  // through the CLI: a pass with the note
+  const d = tmpDir('lintsm');
+  try {
+    fs.writeFileSync(path.join(d, 'shots.json'), JSON.stringify(GOOD));
+    fs.writeFileSync(path.join(d, 'brand.json'), JSON.stringify(brand));
+    const ok = spawnSync(process.execPath, [script, d, '--history', path.join(d, 'none.jsonl')], { encoding: 'utf8' });
+    assert.match(ok.stdout, /^ok shots-lint: .*1 note: the site moves/, ok.stdout);
+  } finally { rm(d); }
 });

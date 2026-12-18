@@ -25,6 +25,12 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 
 **Record `signature_motion`** (always; a brand without it can't direct a film) (the first candidate for the video's signature move): one or two sentences on the site's own animation, from loaders and splash screens, hero animations, hover states, `@keyframes`, scroll effects and GSAP or Framer Motion configs (read the scripts' easing and duration values). Say what moves, how, and with which timing, e.g. `"pretty ambitious closes up into preamb; paper shapes drop and settle at a 2° lean, 640 ms ease-out"`. Nothing animates: say so, and name the move the brand's shapes and type suggest.
 
+**Record `site_motion`** (the site's own motion as data, so the film can rebuild it instead of showing screenshots). Budget: 60 seconds in all.
+1. Run `node SKILLS/video-kit/scripts/site-motion.mjs <site url> --project P` at the start, alongside your browser pass (it fetches the page, its CSS and scripts itself; do not read raw CSS for this). It writes `P/site-motion.json` with a ready `site_motion` list: keyframes in use, marquees, scroll reveals, hover states, cursor effects, animated video, Lottie, canvas or SVG, and the libraries behind them (GSAP, Framer Motion, Lenis...), each with duration, easing, properties, an `impact` guess and how to rebuild it.
+2. In the browser pass you are already doing, look at the page once for what a script cannot see: what actually moves on load, on scroll and on hover. Correct the list: drop entries that are not visible on the page, fix `what` in plain words (name the real element: "the pricing cards", not a class name), set `impact` (`high`: a viewer would remember it; `medium`: gives the brand its feel; `low`: ordinary), add anything impressive the script missed (a JS-driven hero, a page transition). Keep at most 8, strongest first.
+3. **Frames, when the browser tools allow, for the 2 to 4 `high` entries only:** 3 to 5 screenshots across the animation (start, middle, end; scroll or hover to trigger it), saved as `ROOT/brands/<slug>/refs/motion/<id>-<n>.png` and listed in the entry's `frames` (paths relative to the brand folder). No screen recording, no video download. Skip this without complaint if it would pass the budget.
+4. Write the list to `brand.json` → `site_motion` (format: `SKILLS/video-kit/ARCHITECTURE.md` → "site_motion"), and write `signature_motion` as its one-line summary. A site with no motion worth using gets `"site_motion": []`.
+
 **Add `motion_tokens`** (format: `SKILLS/video-kit/ARCHITECTURE.md` → "motion_tokens"):
 1. **Read the personality** from the site: radius, illustration style, type, photography, any motion the site already has (`@keyframes`, loaders, easing variables), copy voice.
 2. **Map it** with the personality table in `SKILLS/start/reference/handbook/brand-motion.md`.
@@ -44,4 +50,4 @@ Finish with `node SKILLS/video-kit/scripts/events.mjs emit P brand-scout done "B
 
 **Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker brand-scout start` and your last is `... time P worker brand-scout end`. Chain them onto commands you run anyway.
 
-**Return:** 3 lines: brand name and status, the personality in 3 words, anything you couldn't find (and any font you replaced).
+**Return:** 3 lines: brand name and status; the personality in 3 words and the `high` site motions by id; anything you couldn't find (and any font you replaced).

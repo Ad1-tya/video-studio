@@ -1,5 +1,9 @@
-// Resolve ffmpeg/ffprobe and run them. Order: $FFMPEG_PATH, system ffmpeg with the needed filters,
-// ffmpeg-static in ~/.video-studio/ffmpeg, then Remotion's bundled ffmpeg (decode/encode only).
+// Resolve ffmpeg/ffprobe and run them.
+// ffmpeg: $FFMPEG_PATH, a system ffmpeg with the needed filters (PATH, then the usual Homebrew and /usr/local folders,
+// which are often not on an app's PATH), ffmpeg-static in ~/.video-studio/ffmpeg, then Remotion's bundled ffmpeg
+// (decode/encode only).
+// ffprobe: $FFPROBE_PATH, the one beside ffmpeg, PATH, the same system folders, Remotion's bundled ffprobe, and
+// only last ffprobe-static (a 335 MB download that is installed only when the Remotion engine is absent).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -24,6 +28,12 @@ function onPath(name) {
   const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [name], { encoding: 'utf8' });
   return r.status === 0 ? r.stdout.split('\n')[0].trim() : null;
 }
+/** Folders where a full ffmpeg often lives without being on PATH. $VIDEO_KIT_FFMPEG_DIRS (path-list) replaces them. */
+export function systemDirs() {
+  if (process.env.VIDEO_KIT_FFMPEG_DIRS != null) return process.env.VIDEO_KIT_FFMPEG_DIRS.split(path.delimiter).filter(Boolean);
+  return process.platform === 'win32' ? [] : ['/opt/homebrew/opt/ffmpeg-full/bin', '/opt/homebrew/bin', '/usr/local/bin'];
+}
+const inDirs = (name) => systemDirs().map((d) => path.join(d, name + exe)).filter((p) => fs.existsSync(p));
 function staticBin(pkg) {
   const dir = path.join(studioHome(), 'ffmpeg', 'node_modules', pkg);
   try {
@@ -54,8 +64,10 @@ export function ffmpegInfo() {
   let r = null;
   if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) r = { path: process.env.FFMPEG_PATH, source: 'env', full: filtersOk(process.env.FFMPEG_PATH) };
   if (!r) {
-    const sys = onPath('ffmpeg');
-    if (sys && filtersOk(sys)) r = { path: sys, source: 'system', full: true };
+    // the first system ffmpeg that passes the filter test: PATH, then the usual folders
+    for (const sys of [...new Set([onPath('ffmpeg'), ...inDirs('ffmpeg')].filter(Boolean))]) {
+      if (filtersOk(sys)) { r = { path: sys, source: 'system', full: true }; break; }
+    }
   }
   if (!r) {
     const s = staticBin('ffmpeg-static');
@@ -82,11 +94,14 @@ export function ffprobePath() {
   }
   if (p && !works(p)) p = null;
   if (!p) { const q = onPath('ffprobe'); if (q && works(q)) p = q; }
-  if (!p) p = staticBin('ffprobe-static');
+  if (!p) p = inDirs('ffprobe').find(works) ?? null;
   if (!p) p = remotionBin('ffprobe');
+  if (!p) p = staticBin('ffprobe-static');
   if (!p) throw new Error('ffprobe not found. Run: node skills/video-kit/scripts/tools.mjs install');
   return (cache.fp = p);
 }
+/** Remotion's own ffprobe, when the engine is installed (then ffprobe-static is not needed). */
+export const remotionFfprobe = () => remotionBin('ffprobe');
 export function resetCache() {
   cache = {};
 }

@@ -25,6 +25,7 @@ const HELP = `usage: shots-lint.mjs <project | shots.json> [--out shots-lint.jso
   originality, against ~/.video-studio/history.jsonl (or --history): fails when the ordered scene/move sequence
   overlaps more than 60% with a video of a different brand, or reuses another brand's hero or signature shot;
   a note when it overlaps more than 60% with this brand's earlier video, unless shots.json says "series": true.
+  site motion: a note when brand.json has high-impact "site_motion" and no shot has "site_motion": "<id>"; fails on an id that is not there.
   The brand is --brand, else shots.json "brand", else <project>/brand.json slug.`;
 
 export const CARRY_TYPES = ['match-cut', 'object', 'zoom-through', 'morph', 'screen-fill', 'pile-sweep', 'drop-flip', 'team-pop', 'tagline-closeup'];
@@ -176,6 +177,19 @@ export function lint(doc, { endHit = doc.end_hit_s ?? null } = {}) {
   return { problems, warnings, stats };
 }
 
+/** The site's own motion (brand.json site_motion): a note when high-impact entries exist and no shot uses one;
+ *  a problem when a shot names an entry that is not there. */
+export function siteMotion(doc, brand) {
+  const list = Array.isArray(brand?.site_motion) ? brand.site_motion : [];
+  const problems = [], warnings = [];
+  const ids = new Set(list.map((m) => m.id));
+  const used = (doc.shots ?? []).map((s) => [s.id, s.site_motion ?? s.props?.site_motion]).filter(([, m]) => m != null);
+  if (list.length) for (const [id, m] of used) for (const one of [m].flat()) if (!ids.has(one)) problems.push(`shot ${id}: site_motion "${one}" is not in brand.json (${[...ids].join(', ')})`);
+  const high = list.filter((m) => m.impact === 'high');
+  if (high.length && !used.length) warnings.push(`the site moves (${high.map((m) => m.id).join(', ')}) and no shot uses it: cast at least one where it fits the story ("site_motion": "<id>" on the shot), rebuilt in code, not as a screenshot`);
+  return { problems, warnings, used: used.length };
+}
+
 /** One token per shot: what it is and how it arrives. */
 export const tokens = (shots) => (shots ?? []).map((s) => `${s.scene}|${s.carry ?? s.in?.carry ?? s.in?.move ?? s.in?.type ?? 'cut'}`);
 const heroOf = (shots) => (shots ?? []).filter((s) => s.hero === true || s.signature === true);
@@ -240,6 +254,10 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   problems.push(...orig.problems);
   warnings.push(...orig.warnings);
   stats.max_overlap_other_brand = orig.max_other;
+  const sm = siteMotion(doc, readJson(path.join(path.dirname(file), 'brand.json'), {}));
+  problems.push(...sm.problems);
+  warnings.push(...sm.warnings);
+  stats.site_motion = sm.used;
   writeJson(a.out ? path.resolve(a.out) : path.join(path.dirname(file), 'shots-lint.json'), { pass: !problems.length, problems, warnings, stats });
   if (problems.length) throw new Error(`shots-lint: ${problems.length} problem${problems.length > 1 ? 's' : ''}: ${problems.join('; ')}`);
   console.log(`ok shots-lint: ${stats.shots} shots, ${stats.carries} carries, ${stats.custom} custom, length spread ${stats.len_cv ?? '-'}, pass${warnings.length ? ` (${warnings.length} note${warnings.length > 1 ? 's' : ''}: ${warnings.join('; ')})` : ''}`);

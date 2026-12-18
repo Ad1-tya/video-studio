@@ -23,7 +23,8 @@ Run it on `shots.json` before building, then again on the preview contact sheet.
 19. **Not a slideshow (stills).** No shot is a flat coloured field with centred text; every shot has a subject that does something and at least two layers that move differently; no shot would work as a slide.
 20. **Cuts join.** Every cut has the named transition from `shots.json` and the shared element sits in the same box on both sides (last frame before, hand-off frame after); no plain cut or cross-fade without a reason in the shot list.
 21. **Motif in every shot**, doing the job the treatment gives it; and no shot another brand could run with its logo swapped in.
+22. **The site's motion is used.** No shot is a flat static screenshot where the site itself moves; a shot cast with a `site_motion` shows it rebuilt with real elements.
 
 ## Report format (taste-check)
 
-`must fix`: breaks 1, 2, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20 or 21. `should fix`: pacing, contrast, motif, sound. `note`: taste only. Return a list of `{ item, shot id, what is wrong, what to change in numbers }`. Prefer a concrete change ("shot 4 hold 90 frames, not 40") over a feeling ("feels rushed").
+`must fix`: breaks 1, 2, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20, 21 or 22. `should fix`: pacing, contrast, motif, sound. `note`: taste only. Return a list of `{ item, shot id, what is wrong, what to change in numbers }`. Prefer a concrete change ("shot 4 hold 90 frames, not 40") over a feeling ("feels rushed").

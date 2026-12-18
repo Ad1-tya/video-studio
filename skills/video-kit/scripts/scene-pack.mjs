@@ -44,13 +44,14 @@ const HARD = `1. **You never render and never bundle.** No \`render.mjs\`, no \`
 2. **One file, yours alone:** \`P/custom/scenes/<scene>.tsx\`. Touch nothing else: not \`shots.json\`, not \`video.json\`, not another scene, no shared files, nothing under the skills folder.
 3. **One subject, filling at least 60% of the frame.** Big type: hero lines 10 to 14% of the frame height, nothing under 6%.
 4. **No flat coloured card with centred text.** A subject that does something, and at least two layers that move differently.
-5. **Nothing near-static for more than 2 s.** Something meaningful changes at least every 2 s; a slow push over a still layout does not count.
-6. **The motif is visible in this shot** and does the job the treatment gives it here.
-7. **The cuts join on the shared element:** on the cut frame it sits exactly on the hand-off rect, drawn exactly as the spec says, on your side as on your neighbour's. Never swap the named move for a plain cut or a cross-fade.
-8. **Moves land on the beats** listed for your shot; the big one on the hit.
-9. **Everything from the brand:** colours, fonts, easing, springs and durations through the toolkit. No hex values, no font names, nothing from the brand's \`dont\` list, no gradients unless the brand uses them, no tagline or helper text.
-10. **No empty frames:** the subject is on screen within 3 frames of the cut.
-11. **Could any brand run this shot?** If yes, rebuild it from this brand's product, shapes and signature motion.`;
+5. **No static screenshot.** Where the product or the site is shown, draw it live (real text, real cards, real states, moving as the site moves). A screenshot is allowed only as a moving, cropped subject (a push into the part that matters, in a device or on a tilted plane), never as a flat still, and never where the pack says the site itself moves.
+6. **Nothing near-static for more than 2 s.** Something meaningful changes at least every 2 s; a slow push over a still layout does not count.
+7. **The motif is visible in this shot** and does the job the treatment gives it here.
+8. **The cuts join on the shared element:** on the cut frame it sits exactly on the hand-off rect, drawn exactly as the spec says, on your side as on your neighbour's. Never swap the named move for a plain cut or a cross-fade.
+9. **Moves land on the beats** listed for your shot; the big one on the hit.
+10. **Everything from the brand:** colours, fonts, easing, springs and durations through the toolkit. No hex values, no font names, nothing from the brand's \`dont\` list, no gradients unless the brand uses them, no tagline or helper text.
+11. **No empty frames:** the subject is on screen within 3 frames of the cut.
+12. **Could any brand run this shot?** If yes, rebuild it from this brand's product, shapes and signature motion.`;
 
 export function buildPack(dir, { taste, type } = {}) {
   const brand = readJson(path.join(dir, 'brand.json'), {});
@@ -61,6 +62,12 @@ export function buildPack(dir, { taste, type } = {}) {
   const fps = shotsDoc.fps ?? 30;
   const ref = path.join(kitDir(), '..', 'start', 'reference');
   const tokens = Object.fromEntries(['name', 'url', 'colors', 'roles', 'fonts', 'type_scale', 'radius', 'logos', 'wordmark', 'signature_motion', 'motion_tokens'].filter((k) => brand[k] != null).map((k) => [k, brand[k]]));
+  const motion = Array.isArray(brand.site_motion) ? brand.site_motion : [];
+  const brandDir = readJson(path.join(dir, 'assets.json'), {}).brand?.dir ?? null;
+  const frames = (m) => (m.frames ?? []).map((f) => (brandDir && !path.isAbsolute(f) ? path.join(brandDir, f) : f));
+  const cast = new Map();
+  for (const s of shotsDoc.shots) for (const id of [s.site_motion ?? s.props?.site_motion ?? []].flat()) cast.set(id, [...(cast.get(id) ?? []), s.id]);
+  const motionText = motion.length ? motion.map((m) => `- **\`${m.id}\`** (${m.impact ?? 'medium'}${cast.has(m.id) ? `, in shot ${cast.get(m.id).join(', ')}` : ''}): ${m.what}. Trigger: ${m.trigger ?? '-'}; ${m.duration_ms ?? '?'} ms, ${m.easing ?? 'no easing recorded'}; animates ${(m.properties ?? []).join(', ') || '-'}. Rebuild: ${m.recreate ?? '-'}`).join('\n') : '';
   const tasteText = taste ? tasteRules(read(path.resolve(taste)), type ?? shotsDoc.template ?? 'launch').replace(/^#{1,6}\s/gm, '### ') : '';
   const ex = path.join(kitDir(), 'remotion', 'examples', 'launch', 'custom', 'scenes');
   const pack = [
@@ -68,6 +75,7 @@ export function buildPack(dir, { taste, type } = {}) {
     'Everything you need to write your scene. Read this file and your shot file; nothing else, except one example scene.', '',
     '## Hard rules (a scene that breaks one is not done)', '', HARD, '',
     '## The brand', '', brand.signature_motion ? `**Signature motion:** ${brand.signature_motion}\n` : '', '```json', oneLine(tokens), '```', '',
+    motionText ? `## How the site itself moves\n\nThe brand's own motion, read from its site. A shot that is cast with one of these (its shot file says so) rebuilds that motion in code with the brand's real elements, timings and easing. Other shots may borrow the easing and the feel.\n\n${motionText}\n` : '',
     '## The treatment', '', read(path.join(dir, 'treatment.md')) || '(no treatment.md)', '',
     read(path.join(dir, 'look.md')) ? `## The look\n\n${read(path.join(dir, 'look.md'))}\n` : '',
     tasteText ? `## The user's taste (wins over everything below; HARD rules are never broken)\n\n${tasteText}\n` : '',
@@ -99,6 +107,7 @@ export function buildPack(dir, { taste, type } = {}) {
       words?.story ? `**Story:** ${words.story}` : '',
       words?.titles?.length ? `**On-screen words (exact):** ${words.titles.map((t) => `"${t.text}" at ${a != null ? +(t.t_s - a).toFixed(2) : t.t_s} s into the shot`).join('; ')}` : s.text ? `**On-screen words (exact):** "${s.text}"` : '**On-screen words:** none',
       `**Beats inside this shot** (seconds from its start): ${inside.length ? inside.join(', ') : bpm ? `every ${(60 / bpm).toFixed(2)} s` : 'none listed'}${hits.length ? `. **Hit at ${hits.join(', ')}**: the big move lands there` : ''}`,
+      ...[s.site_motion ?? s.props?.site_motion ?? []].flat().map((id) => { const m = motion.find((x) => x.id === id); return m ? `**This shot uses the site's own motion \`${id}\`:** ${m.what}. ${m.duration_ms ?? '?'} ms, ${m.easing ?? 'no easing recorded'}, animates ${(m.properties ?? []).join(', ') || '-'}${m.keyframes ? `; keyframes: \`${m.keyframes}\`` : ''}. Where: ${m.where?.url ?? ''} ${m.where?.selector ?? ''}. **Rebuild it in code** with the real elements (live-drawn UI, real text, the real easing): ${m.recreate ?? ''}${frames(m).length ? ` Frames of it to look at (open at most 3): ${frames(m).map((f) => `\`${f}\``).join(', ')}` : ''}` : ''; }),
       s.hero ? '**This is the hero moment of the film.** Make it the best few seconds.' : '', s.signature ? '**This shot carries the signature move.**' : '', '',
       '## The cut into this shot', '',
       prev ? `From shot ${prev.id} (\`${prev.scene}\`${prev.note ? `: ${prev.note}` : ''}). You are the **incoming** side. Your neighbour has this identical spec:` : 'This is the first shot: no cut into it. Open on the subject within 3 frames.',
