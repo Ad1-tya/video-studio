@@ -126,6 +126,36 @@ export const Device: React.FC<{
 export const deviceHeight = (kind: string, size: number, branded = false) =>
   branded ? size : kind === "phone" ? size * 2.05 : kind === "browser" ? size * 0.625 + Math.max(28, size * 0.035) : size * 0.56;
 
+/**
+ * Where a device's screen sits, relative to the device's centre, for a frame of width `size`:
+ * { dx, dy, sw, sh } in px. Brand-drawn frames need the frame SVG's viewBox (from useSvg).
+ */
+export function screenGeom(kind: string, size: number, frame?: { screen: [number, number, number, number] }, viewBox?: [number, number, number, number], paper = false) {
+  if (frame && viewBox) {
+    const [x, y, w, h] = viewBox;
+    const pad = paper ? 0.0273 * w : 0;
+    const k = size / (w + 2 * pad);
+    const H = (h + 2 * pad) * k;
+    const [rx, ry, rw, rh] = frame.screen;
+    const g = 0.012 * size;
+    const left = (rx - (x - pad)) * k - g, top = (ry - (y - pad)) * k - g;
+    const sw = rw * k + 2 * g, sh = rh * k + 2 * g;
+    return { dx: left + sw / 2 - size / 2, dy: top + sh / 2 - H / 2, sw, sh };
+  }
+  if (kind === "phone") {
+    const bez = size * 0.035;
+    return { dx: 0, dy: 0, sw: size - 2 * bez, sh: size * 2.05 - 2 * bez };
+  }
+  if (kind === "browser") {
+    const bar = Math.max(28, size * 0.035);
+    const H = size * 0.625 + bar;
+    return { dx: 0, dy: bar / 2, sw: size, sh: H - bar };
+  }
+  const sw = size * 0.8, sh = sw * 0.625, bez = size * 0.016, baseH = size * 0.028;
+  const H = sh + 2 * bez + baseH;
+  return { dx: 0, dy: bez + sh / 2 - H / 2, sw, sh };
+}
+
 export const CardFlip: React.FC<{ at: number; dur?: number; front: React.ReactNode; back: React.ReactNode; perspective?: number; style?: React.CSSProperties }> = ({ at, dur, front, back, perspective = 3200, style }) => {
   const f = useCurrentFrame();
   const m = useMotion();

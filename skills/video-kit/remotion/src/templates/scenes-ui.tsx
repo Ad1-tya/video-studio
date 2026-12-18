@@ -235,7 +235,7 @@ export const EndCardStack: React.FC<SceneProps & { forceWordmark?: boolean }> = 
           <div style={{ fontFamily: wm.family, fontWeight: wm.weight, fontStyle: wm.style, fontSize: wmPx, lineHeight: 1.2, color, whiteSpace: "nowrap", transform: `translateY(${(1 - me) * 115}%)` }}>{wm.text}</div>
         </div>
       ) : null}
-      {title ? <Words text={title} at={at + (topH ? m.dur("micro") : 0)} size={p.titleSize} defaultSize="display" color={color} align="center" style={{ left: 0, width: L.w, top: y0 + topH + g1 }} /> : null}
+      {title ? <Words text={title} at={at + (topH ? m.dur("micro") : 0)} reveal="mask-up" size={p.titleSize} defaultSize="display" color={color} align="center" style={{ left: 0, width: L.w, top: y0 + topH + g1 }} /> : null}
       {subtitle ? <Words text={subtitle} at={p.subtitleAt ?? p.urlAt ?? at + m.dur("base")} size={subPx / u} reveal="mask-up" stagger_ms={0} color={color} align="center" style={{ left: 0, width: L.w, top: y0 + topH + g1 + (title ? titlePx * 1.12 : 0) + g2, opacity: 0.85 }} /> : null}
     </AbsoluteFill>
   );

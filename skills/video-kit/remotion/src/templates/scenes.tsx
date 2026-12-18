@@ -63,9 +63,10 @@ export const Statement: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
   const bg = b.color(p.bg ?? "bg");
   const color = p.color ?? b.on(bg);
   const o = p.object;
-  const textNode = o
-    ? <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size} defaultSize="display" color={color} exitAt={p.exitAt} style={textBox(L, L.vertical ? "top" : "left", p.textBox)} align={L.vertical ? "center" : "left"} />
-    : <BigStatement text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size} color={color} exitAt={p.exitAt} fill={p.fill ?? 0.8} />;
+  // beside an object, or placed by `textBox`: a positioned line; otherwise one line sized to fill the frame
+  const textNode = o || p.textBox
+    ? <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size} defaultSize="display" color={color} exitAt={p.exitAt} style={textBox(L, L.vertical ? "top" : "left", p.textBox)} align={p.textBox?.align ?? (L.vertical ? "center" : "left")} />
+    : <BigStatement text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size} color={color} exitAt={p.exitAt} fill={p.fill ?? 0.8} y={p.y != null ? L.sy(p.y) : undefined} />;
   let obj: React.ReactNode = null;
   if (o) {
     const S = L.unit * (o.size ?? 900);
@@ -147,8 +148,10 @@ export const FlipScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
   const S = L.unit * (p.size ?? 1700);
   const x = p.x != null ? L.sx(p.x) : L.vertical ? L.cx : L.w * 0.755;
   const yBase = p.y != null ? L.sy(p.y) : L.vertical ? L.h * 0.62 : L.h * 0.79;
-  const land = prog(f, enter - 0.3 * fps, enter + 0.06 * fps, m.ease("drop"));
-  const settle = prog(f, enter, enter + 0.5 * fps, m.ease("enter"));
+  // `landAt`: when the device lands (default: as the entry transition ends)
+  const landF = p.landAt ?? enter;
+  const land = prog(f, landF - 0.3 * fps, landF + 0.06 * fps, m.ease("drop"));
+  const settle = prog(f, landF, landF + 0.5 * fps, m.ease("enter"));
   const flip = prog(f, flipAt - 0.32 * fps, flipAt + 0.36 * fps, m.ease("move")) * 180;
   const front = flip < 90;
   const rise = prog(f, enter, dur, m.ease("linear"));
@@ -161,7 +164,7 @@ export const FlipScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
   );
   return (
     <AbsoluteFill style={{ background: bg1 }}>
-      <Words text={p.text} at={enter + 0.02 * fps} reveal={p.reveal} size={p.textSize ?? "display"} color={p.color ?? b.on(bg1)} align={L.vertical ? "center" : "left"} style={tb} lineHeight={1.12} />
+      <Words text={p.text} at={landF + 0.02 * fps} reveal={p.reveal} size={p.textSize ?? "display"} color={p.color ?? b.on(bg1)} align={L.vertical ? "center" : "left"} style={tb} lineHeight={1.12} />
       {sheetP > 0 && (
         <AbsoluteFill style={{ background: bg2, ...sheet.style }}>
           <Words text={p.text2} at={flipAt + 0.08 * fps} reveal={p.reveal} size={p.textSize ?? "display"} color={p.color2 ?? b.on(bg2)} align={L.vertical ? "center" : "left"} style={tb} lineHeight={1.12} />

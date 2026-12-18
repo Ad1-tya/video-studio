@@ -287,7 +287,7 @@ async function main() {
   const scenes = [...video.scenes].sort((a, b) => a.from - b.from);
   const overlap = (t) => (!t || !t.dur ? 0 : ['cut', 'match-cut', 'object'].includes(t.type) ? 0 : t.dur);
   const publicHash = hashDir(publicDir, false);
-  const common = sha(JSON.stringify({ bundleKey, brand: video.brand, w: video.width, h: video.height, fps: video.fps, template: video.template, beats: video.beats ?? null, text: video.text ?? null, quality, publicHash }));
+  const common = sha(JSON.stringify({ bundleKey, brand: video.brand, w: video.width, h: video.height, fps: video.fps, template: video.template, beats: video.beats ?? null, text: video.text ?? null, carry: video.carry ?? null, quality, publicHash }));
   const segs = [];
   for (let i = 0; i < scenes.length; i++) {
     const a = i === 0 ? 0 : scenes[i].from;

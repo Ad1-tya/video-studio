@@ -6,7 +6,9 @@
 import { scenes as custom } from "@project";
 import type { BrandJson } from "../lib/brand";
 import type { SceneComponent } from "../types";
-import { sharedScenes } from "./scenes";
+import { sharedScenes as baseScenes } from "./scenes";
+import { moveScenes } from "./scenes-moves";
+const sharedScenes = { ...baseScenes, ...moveScenes } as Record<string, SceneComponent>;
 import { talkingHead, defaultShots as talkingHeadShots } from "./talking-head";
 
 export type ScriptBeat = { id: number; start: number; end: number; onScreen?: string; visual?: string; voice?: string; sound?: string; scene?: string; story?: string; media?: string };
@@ -59,11 +61,11 @@ function make(name: string, order: Template["order"], extra: Record<string, Scen
 }
 
 const hasShapes = (b: BrandJson) => (b.motion_tokens?.shapes ?? []).length > 0;
-const ending = (i: number, n: number, b: BrandJson) => (i === n - 1 ? "end-card" : i === n - 2 && b.logo_build ? "logo-build" : null);
+const ending = (i: number, n: number, b: BrandJson) => (i === n - 1 ? "end-card" : i === n - 2 && (b.logo_build || (b as any).wordmark) ? "tagline-closeup" : null);
 
 export const templates: Record<string, Template> = {
   // hook -> problem or claim -> product moments -> proof or people -> name -> end card
-  launch: make("launch", (i, n, b) => ending(i, n, b) ?? (i === 0 ? (hasShapes(b) ? "pile" : "statement") : i === 1 ? "statement" : i % 2 ? "statement" : "device")),
+  launch: make("launch", (i, n, b) => ending(i, n, b) ?? (i === 0 ? (hasShapes(b) ? "pile-sweep" : "statement") : i === 1 ? "statement" : i % 2 ? "statement" : "device")),
   // question -> one product moment -> result -> end card
   feature: make("feature", (i, n, b) => ending(i, n, b) ?? (i === 0 ? "statement" : i === n - 2 ? "number" : "device")),
   // steps as scenes, voiceover-led

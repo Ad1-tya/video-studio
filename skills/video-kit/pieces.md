@@ -176,6 +176,45 @@ fields above. Times are seconds in `shots.json`, frames in `video.json`.
 **Wordmark:** when there is no logo file, the end card sets `brand.json` `wordmark` (`{ text, font, weight, style }`) in its
 own font (load the font file into `public/fonts` and list it in `fonts`); without one, the brand name in the display font.
 
+
+## Continuity and choreographed moves
+
+A film feels alive when objects **carry across cuts** instead of every shot starting from an empty frame. Two tools:
+
+**`carry` (continuity layer, `pieces/carry.tsx`)**: objects drawn above the scenes that keep their identity while the
+scenes change under them. Define them once at the top of `shots.json`, then give keys per shot:
+```json
+"carry": [{ "id": "laptop", "kind": "device", "device": "laptop", "color": "fg", "fill": "bg", "size": 420, "mediaWidth": 335 }],
+"shots": [ { "id": 1, "carry": [{ "id": "laptop", "at": 0.6, "x": 1630, "y": 730, "rotate": -3, "ease": "drop" }] },
+           { "id": 2, "carry": [{ "id": "laptop", "at": 0.5, "x": 1400, "y": 520, "scale": 2.1, "rock": 10 },
+                                { "id": "laptop", "at": "out", "x": 960, "y": 784, "scale": 4.1, "color": "bg", "media": "img/app.png" }] },
+           { "id": 3, "carry": { "id": "laptop", "to": "screen-fill" } } ]
+```
+- kinds: `shape` (a brand shape), `device` (laptop, phone, browser; brand-drawn frame if the brand has one), `word`, `image`.
+- key fields: `at` (seconds from the shot start, or `in` / `out`), `x`, `y` (centre on 1920x1080), `scale`, `rotate`,
+  `opacity`, `ease` (how it moves into this key), `rock` (a damped wobble after landing), `color`, `media` (screen
+  image from here on), `fill: true` (device: its screen covers the frame). `"id"` alone holds it through the shot;
+  `{ id, to: "screen-fill" }` grows it until its screen fills the frame by the end of the shot.
+- Not drawn before its first key or after its last. Typical uses: the object that survives a sweep; a match cut
+  (the background changes under the same object); pile-to-device; screen-fill into the product.
+
+**Moves (stock scenes)**
+
+| Scene | What happens | Props |
+|---|---|---|
+| pile-sweep | brand shapes drop on the beat (one per beat, then halves, quarters, eighths) around a stamped line, then one big brand shape (a hand, a sheet) sweeps across and pushes everything off | text, wordTimes, size, y, start, until, pool, exclude, seed, sweep {shape, color, at, dur, size, rotate} |
+| screen-fill | a device holds a real screen under a headline, then grows until its screen fills the frame | text, device, media, mediaWidth, x, y, size, enter, fillAt, fillDur, scroll |
+| drop-flip | a device drops in at a tilt; the background changes behind it; the screen turns over (= flip) | as flip, plus landAt |
+| team-pop | people pop up one per beat on their own colours and patterns (= team) | as team |
+| tagline-closeup | a longer phrase closes up into the name: the brand's logo parts (logo_build) or, with `letters: true` or no logo build, the letters of the name stay and slide together | from, to, closeAt, closeDur, y, yClosed, size, sizeClosed, swap |
+| color-bridge | a short flat brand-colour beat, optionally one stamped word or one shape | bg, text, shape |
+
+**Pacing:** vary shot lengths on the grid (fast pile on eighths, calmer product shots, a lift at people on
+half-beats, the biggest hit on the name). Equal-length shots with the same reveal and the same push read as a slideshow.
+
+**End card:** the logo lands on the music hit and holds 2 s or less with a subtle move. Title and address use mask-up,
+never letters flying in. No tagline under the lockup unless brand.json says it is the brand's own line.
+
 ## Templates
 
 | Type | Default scene order (`defaultShots`) |

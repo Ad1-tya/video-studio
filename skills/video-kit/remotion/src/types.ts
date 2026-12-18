@@ -1,4 +1,5 @@
 // video.json: the engine's whole input. See video-kit/ARCHITECTURE.md -> "video.json".
+import type React from "react";
 import type { BrandJson } from "./lib/brand";
 import type { TransitionSpec } from "./pieces/transitions";
 
@@ -25,6 +26,8 @@ export type VideoProps = {
   audio?: { src?: string; volume?: number } | null;
   sfx?: { t: number; kind: string }[];
   quality?: "preview" | "final";
+  /** objects that carry across cuts, drawn above the scenes (pieces/carry.tsx) */
+  carry?: import("./pieces/carry").CarryObj[];
   /** On-screen text rules, e.g. { noPeriods: true }. */
   text?: { noPeriods?: boolean };
 };

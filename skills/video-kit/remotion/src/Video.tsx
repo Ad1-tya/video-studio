@@ -6,6 +6,7 @@ import { MotionProviders, SceneCtx, prog } from "./lib/motion";
 import { src, useFonts } from "./lib/assets";
 import { inLook, outLook, overlapOf, transitionEase } from "./pieces/transitions";
 import { Grain } from "./pieces/texture";
+import { CarryLayer } from "./pieces/carry";
 import { TypeCtx } from "./pieces/type";
 import { Easing } from "remotion";
 import { resolveScene } from "./templates";
@@ -96,6 +97,7 @@ const Inner: React.FC<VideoProps> = (p) => {
           </Sequence>
         );
       })}
+      <CarryLayer items={p.carry} />
       <Grain />
       {p.audio?.src ? <Audio src={src(p.audio.src)} volume={p.audio.volume ?? 1} /> : null}
     </AbsoluteFill>

@@ -101,10 +101,10 @@ const lengthS = Number(lengthArg ?? list[list.length - 1].end_s);
 const total = Math.round(lengthS * fps);
 
 const IN_TYPES = new Set(['cut', 'color-flip', 'wipe-linear', 'wipe-radial', 'wipe-iris', 'iris', 'wipe-shape', 'wipe-torn', 'push', 'soft-push', 'match-cut', 'object', 'zoom-through', 'morph', 'mask-reveal', 'light-streak', 'whip', 'flip', 'glitch', 'over', 'wipe', 'torn']);
-const KIT_SCENES = new Set(['pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'quote', 'step', 'ui-screens', 'cards-pick', 'typed-prompt', 'wordmark', 'presenter', 'face-window', 'full-page']);
+const KIT_SCENES = new Set(['pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'quote', 'step', 'ui-screens', 'cards-pick', 'typed-prompt', 'wordmark', 'pile-sweep', 'screen-fill', 'tagline-closeup', 'color-bridge', 'drop-flip', 'team-pop', 'presenter', 'face-window', 'full-page']);
 let customSrc = '';
 for (const f of ['custom/index.tsx', 'custom/index.ts']) if (exists(f)) customSrc += fs.readFileSync(path.join(dir, f), 'utf8');
-const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx']);
+const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry']);
 
 const scenes = list.map((s, i) => {
   const from = Math.round(s.start_s * fps);
@@ -142,6 +142,41 @@ const scenes = list.map((s, i) => {
   return sc;
 });
 
+// ---------- carry: objects that live above the scenes and survive cuts (pieces/carry.tsx)
+// shots.json top level: carry: [{ id, kind, shape|device|text|src, color, size, ... }]  (definitions; also allowed inline)
+// shot level:  carry: "id"                      hold where it is for the whole shot
+//              carry: { id, to: "screen-fill" }  grow so its screen fills the frame by the end of the shot
+//              carry: [{ id, at: 0.4 | "in" | "out", x, y, scale, rotate, opacity, ease, fill, media, rock }]  keyframes
+//              (`at` is seconds from the shot's start; x, y on the 1920x1080 reference)
+const carryDefs = new Map();
+for (const d of shots.carry ?? []) carryDefs.set(d.id, { ...d, keys: [] });
+const KEY_FIELDS = ['x', 'y', 'scale', 'rotate', 'opacity', 'ease', 'fill', 'media', 'rock', 'color'];
+for (const s of list) {
+  if (s.carry == null) continue;
+  const entries = Array.isArray(s.carry) ? s.carry : [s.carry];
+  const t0 = s.start_s, t1 = s.end_s;
+  for (const e of entries) {
+    const ent = typeof e === 'string' ? { id: e, hold: true } : e;
+    if (!ent.id) { warn(`shot ${s.id}: carry entry without an id`); continue; }
+    if (!carryDefs.has(ent.id)) carryDefs.set(ent.id, { id: ent.id, keys: [] });
+    const def = carryDefs.get(ent.id);
+    for (const [k, v] of Object.entries(ent)) if (!KEY_FIELDS.includes(k) && !['id', 'at', 'to', 'hold'].includes(k) && def[k] == null) def[k] = v;
+    const at = (a) => (a === 'in' || a == null ? t0 : a === 'out' ? t1 : t0 + Number(a));
+    const key = (t, extra) => def.keys.push({ t: F(t), ...extra });
+    if (ent.hold) { key(t0, {}); key(t1, {}); continue; }
+    if (ent.to === 'screen-fill') { if (!def.keys.length || def.keys[def.keys.length - 1].t < F(t0)) key(t0, {}); key(t1, { fill: true, ease: ent.ease ?? 'move', ...(ent.media ? { media: ent.media } : {}) }); continue; }
+    const extra = {};
+    for (const k of KEY_FIELDS) if (ent[k] != null) extra[k] = ent[k];
+    key(at(ent.at), extra);
+  }
+}
+const carry = [...carryDefs.values()].filter((d) => {
+  if (!d.kind) { warn(`carry "${d.id}" has no kind (shape, device, word or image); skipped`); return false; }
+  if (!d.keys.length) { warn(`carry "${d.id}" is never used by a shot; skipped`); return false; }
+  d.keys.sort((a, b) => a.t - b.t);
+  return true;
+});
+
 // beats
 let beats;
 if (exists('beats.json')) {
@@ -175,7 +210,7 @@ const text = { ...(prev.text ?? {}), ...(shots.text ?? {}), ...(has('no-periods'
 
 const video = {
   fps, width: W, height: H, duration: total, brand, template: shots.template ?? 'launch', scenes,
-  ...(beats ? { beats } : {}), ...(Object.keys(text).length ? { text } : {}), audio, ...(sfx ? { sfx } : {}), quality: 'preview',
+  ...(beats ? { beats } : {}), ...(carry.length ? { carry } : {}), ...(Object.keys(text).length ? { text } : {}), audio, ...(sfx ? { sfx } : {}), quality: 'preview',
 };
 fs.writeFileSync(path.join(dir, 'video.json'), JSON.stringify(video, null, 1));
 for (const w of warnings) console.log(`warning: ${w}`);
