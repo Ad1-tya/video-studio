@@ -31,6 +31,14 @@ export const PAGES = ["brief", "brand", "script", "feedback", "final"];
 
 const studioHome = () => process.env.VIDEO_STUDIO_HOME || path.join(os.homedir(), ".video-studio");
 
+/** Notification hook payloads that mean "Claude is blocked on you in chat". */
+export function wantsBanner(b = {}) {
+  const t = String(b.notification_type || b.type || "").toLowerCase();
+  if (b.banner === true) return true;
+  if (!t || /idle/.test(t)) return false;
+  return /permission|elicitation|prompt|question|dialog|input_required/.test(t);
+}
+
 /* ------------------------------------------------------------ security */
 
 /**
@@ -85,7 +93,13 @@ export function findBin(name) {
   const cands = [];
   const home = studioHome();
   if (env) cands.push(env);
-  if (process.env.FFMPEG_PATH) cands.push(path.join(path.dirname(process.env.FFMPEG_PATH), name));
+  // What `tools.mjs check|install` recorded, first after the env override.
+  try {
+    const t = JSON.parse(fs.readFileSync(path.join(home, "tools.json"), "utf8"));
+    const rec = name === "ffmpeg" ? (t.ffmpeg?.path || t.ffmpeg) : (t.ffprobe?.path || t.ffprobe);
+    if (typeof rec === "string") cands.push(rec);
+  } catch {}
+  if (process.env.FFMPEG_PATH) cands.push(path.join(path.dirname(process.env.FFMPEG_PATH), name + exe));
   cands.push(`/opt/homebrew/opt/ffmpeg-full/bin/${name}`, `/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`);
   for (const d of (process.env.PATH || "").split(path.delimiter)) if (d) cands.push(path.join(d, name + exe));
   // What `tools.mjs install` puts in ~/.video-studio for people without a system ffmpeg.
@@ -484,8 +498,10 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
         let b = {};
         try { b = JSON.parse((await body(req)) || "{}"); } catch {}
         // {clear:true} lowers the banner. Anything else is a Claude Code Notification hook payload (or any JSON).
-        // Idle notifications while a page waits for the user: the answer belongs on the page, so no banner.
-        if (/idle/i.test(b.notification_type || b.type || "") && snap.pending?.length) return json(res, { ok: true, ignored: "idle while a page waits" });
+        // The banner is for real prompts in chat (a permission prompt, a question dialog). Idle notifications and
+        // payloads without a type raise nothing: during a background wait the answer belongs on this page.
+        // A script can still raise it on purpose with {message, banner:true}.
+        if (!b.clear && !wantsBanner(b)) return json(res, { ok: true, ignored: b.notification_type || b.type || "no type" });
         if (b.clear) appendEvent(PROJECT, { step: snap.state?.step || "", kind: "clear", who: "chat", msg: "" });
         else appendEvent(PROJECT, { step: snap.state?.step || "", kind: "notification", who: "chat", msg: b.message || b.msg || b.title || "Claude needs your answer in chat.", type: b.notification_type || b.type || undefined });
         readEvents();

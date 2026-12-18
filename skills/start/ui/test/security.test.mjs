@@ -64,3 +64,25 @@ test("traversal, files outside the project, dotfiles and symlink escapes: refuse
 test("unsatisfiable range: 416", async () => {
   assert.equal((await req("/file?p=Projects/demo/out/ok.txt", { headers: { Range: "bytes=999-" } })).code, 416);
 });
+
+test("notifications: banner only for real prompts in chat", async () => {
+  const events = () => (fs.existsSync(path.join(P, "events.jsonl")) ? fs.readFileSync(path.join(P, "events.jsonl"), "utf8") : "").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.kind === "notification");
+  const before = events().length;
+  const post = (b) => req("/api/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+  await post({ message: "Claude is waiting for your input", notification_type: "idle_prompt" });
+  await post({ message: "Something happened" });
+  assert.equal(events().length, before, "idle and untyped payloads raise nothing");
+  await post({ message: "Claude needs your permission to use Bash", notification_type: "permission_prompt" });
+  const last = events().pop();
+  assert.equal(last.msg, "Claude needs your permission to use Bash");
+  await post({ message: "Pick one", notification_type: "elicitation_dialog" });
+  assert.equal(events().length, before + 2);
+});
+
+test("wantsBanner", async () => {
+  const { wantsBanner } = await import("../serve.mjs");
+  assert.equal(wantsBanner({ notification_type: "permission_prompt" }), true);
+  assert.equal(wantsBanner({ notification_type: "idle_prompt" }), false);
+  assert.equal(wantsBanner({}), false);
+  assert.equal(wantsBanner({ message: "x", banner: true }), true);
+});
