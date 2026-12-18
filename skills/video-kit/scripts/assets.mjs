@@ -43,7 +43,8 @@ export function copyBrand(proj, pub, brandArg) {
   const copy = (rel) => {
     const src = path.join(dir, rel), dest = path.join(pub, rel);
     if (!fs.existsSync(src) || !fs.statSync(src).isFile()) return false;
-    if (fs.existsSync(dest) && fs.statSync(dest).size === fs.statSync(src).size) return true;
+    // leave a copy alone when it is newer than the source (a resized copy has a different size but must not be copied again)
+    if (fs.existsSync(dest) && (fs.statSync(dest).size === fs.statSync(src).size || fs.statSync(dest).mtimeMs >= fs.statSync(src).mtimeMs)) return true;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(src, dest);
     copied++;

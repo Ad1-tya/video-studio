@@ -45,3 +45,27 @@ test('duck curve drops under speech and recovers after', () => {
   assert.ok(g[Math.round(0.5 * sr)] > 0.99);
   assert.ok(g[Math.round(3.8 * sr)] > 0.95, `after ${g[Math.round(3.8 * sr)]}`);
 });
+
+import { parseCues } from '../mix.mjs';
+test('sfx cues accept t_s seconds, t frames with fps, the {sfx:[]} wrapper, and reject cues with no time', () => {
+  assert.deepEqual(parseCues([{ t_s: 1.5, kind: 'tap' }], null)[0].t_s, 1.5);
+  assert.equal(parseCues([{ t: 45, kind: 'tap' }], 30)[0].t_s, 1.5);
+  assert.equal(parseCues({ sfx: [{ t: 60, kind: 'pop' }] }, 30)[0].t_s, 2);
+  assert.throws(() => parseCues([{ t: 45, kind: 'tap' }], null), /frame rate/);
+  assert.throws(() => parseCues([{ kind: 'tap' }], 30), /neither t_s/);
+});
+
+test('mix places frame-timed cues using the video.json next to sfx.json', () => {
+  const d = tmpDir('mixf');
+  try {
+    clickTrack(path.join(d, 'm.wav'), 100, 4, { bed: true });
+    fs.writeFileSync(path.join(d, 'video.json'), JSON.stringify({ fps: 30 }));
+    fs.writeFileSync(path.join(d, 'sfx.json'), JSON.stringify({ sfx: [{ t: 30, kind: 'hit' }] }));
+    const r = spawnSync('node', [script, '--music', path.join(d, 'm.wav'), '--sfx', path.join(d, 'sfx.json'), '--out', path.join(d, 'o.wav')], { encoding: 'utf8' });
+    assert.match(r.stdout, /^ok mix.*1 sfx/, r.stdout + r.stderr);
+    fs.writeFileSync(path.join(d, 'bad.json'), JSON.stringify([{ kind: 'tap' }]));
+    const b = spawnSync('node', [script, '--music', path.join(d, 'm.wav'), '--sfx', path.join(d, 'bad.json'), '--out', path.join(d, 'o2.wav')], { encoding: 'utf8' });
+    assert.match(b.stdout, /^error: sfx cue 0 has neither/);
+    assert.equal(b.status, 1);
+  } finally { rm(d); }
+});

@@ -109,6 +109,7 @@ cli(async (argv) => {
   if (!trackJson || !a.length) throw new Error('usage: music-fit.mjs <track.json> --length 30 --out public/music.wav [--end-at s]');
   if (!ffmpegInfo().full) throw new Error('this needs a full ffmpeg. Run: node skills/video-kit/scripts/tools.mjs install');
   const track = readJson(trackJson);
+  if (!track.file) throw new Error('track.json has no file: run music-fetch first');
   const file = resolveFile(trackJson, track.file);
   const length = Number(a.length);
   const out = a.out || 'public/music.wav';

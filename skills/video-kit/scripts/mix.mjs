@@ -8,8 +8,9 @@ import { parseArgs, readJson, cli } from './lib/json.mjs';
 import { decodePcm, writeWav, run, ffmpegInfo } from './lib/ffmpeg.mjs';
 import { KINDS, defaultDb, SR } from './lib/sfx.mjs';
 
-const HELP = `usage: mix.mjs [--music m.wav] [--sfx sfx.json] [--voice v.wav] --out public/mix.wav [--length s] [--lufs -14] [--tp -1] [--duck 10] [--track music/track.json] [--credits credits.txt]
-  sfx.json: [{ "t_s": 1.2, "kind": "tap|tick|pop|whoosh|hit", "db": -13, "pan": 0 }]
+const HELP = `usage: mix.mjs [--music m.wav] [--sfx sfx.json] [--video video.json] [--fps 30] [--voice v.wav] --out public/mix.wav [--length s] [--lufs -14] [--tp -1] [--duck 10] [--track music/track.json] [--credits credits.txt]
+  sfx.json: [{ "t_s": 1.2, "kind": "tap|tick|pop|whoosh|hit", "db": -13, "pan": 0 }]  (or {"sfx":[...]}; "t" in frames also works,
+            with the frame rate from --fps or the video.json next to sfx.json / given with --video)
   writes the mix (48 kHz stereo 24-bit) and credits.txt when a track.json is known`;
 
 export function measure(file) {
@@ -42,6 +43,21 @@ export function duckCurve(voice, frames, duckDb) {
   return g;
 }
 
+/** Cues from sfx.json: an array or {sfx:[...]}. Each needs t_s (seconds) or t (frames, needs fps). Returns [{t_s, kind, db, pan}]. */
+export function parseCues(raw, fps) {
+  const list = Array.isArray(raw) ? raw : Array.isArray(raw?.sfx) ? raw.sfx : null;
+  if (!list) throw new Error('sfx.json must be a list of cues, or {"sfx": [...]}');
+  return list.map((c, n) => {
+    let t = null;
+    if (Number.isFinite(c?.t_s)) t = c.t_s;
+    else if (Number.isFinite(c?.t)) {
+      if (!(fps > 0)) throw new Error(`sfx cue ${n} uses "t" (frames) but no frame rate is known: pass --fps or --video video.json`);
+      t = c.t / fps;
+    } else throw new Error(`sfx cue ${n} has neither t_s (seconds) nor t (frames)`);
+    return { ...c, t_s: t };
+  });
+}
+
 async function main(argv) {
   const a = parseArgs(argv);
   if (!a.out) throw new Error('missing --out');
@@ -49,7 +65,12 @@ async function main(argv) {
   const target = Number(a.lufs ?? -14), tp = Number(a.tp ?? -1), duckDb = Number(a.duck ?? 10);
   const music = a.music ? decodePcm(a.music, { sr: SR, ch: 2 }) : null;
   const voice = a.voice ? decodePcm(a.voice, { sr: SR, ch: 2 }) : null;
-  const sfx = a.sfx ? readJson(a.sfx) : [];
+  let fps = Number(a.fps) || null;
+  if (!fps) {
+    const vj = a.video || (a.sfx && fs.existsSync(path.join(path.dirname(path.resolve(a.sfx)), 'video.json')) ? path.join(path.dirname(path.resolve(a.sfx)), 'video.json') : null);
+    if (vj && fs.existsSync(vj)) fps = Number(readJson(vj).fps) || null;
+  }
+  const sfx = a.sfx ? parseCues(readJson(a.sfx), fps) : [];
   let secs = Number(a.length || 0);
   if (!secs) secs = Math.max(music ? music.length / 2 / SR : 0, voice ? voice.length / 2 / SR : 0, ...sfx.map((s) => s.t_s + 1));
   if (!secs) throw new Error('nothing to mix (give --music, --voice or --sfx)');

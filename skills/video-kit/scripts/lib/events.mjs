@@ -38,14 +38,31 @@ export function readEvents(project) {
   return out;
 }
 
+/** Run fn while holding <file>.lock (created exclusively, stale after 10 s), so parallel workers don't drop timeline entries. */
+function withLock(file, fn) {
+  const lock = file + '.lock';
+  const until = Date.now() + 5000;
+  for (;;) {
+    try { fs.closeSync(fs.openSync(lock, 'wx')); break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      try { if (Date.now() - fs.statSync(lock).mtimeMs > 10000) fs.rmSync(lock, { force: true }); } catch {}
+      if (Date.now() > until) { fs.rmSync(lock, { force: true }); continue; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15);
+    }
+  }
+  try { return fn(); } finally { fs.rmSync(lock, { force: true }); }
+}
+
 /** Open a timeline entry {step, who, start, end:null}. Also emits a start event carrying `who`
  *  (who "user" marks a user stop, so the page shows it as the user's turn, not as work in progress). */
 export function start(project, step, who = 'claude') {
   const dir = projectDir(project);
   const f = path.join(dir, 'timeline.json');
-  const tl = readJson(f, []);
-  tl.push({ step, who, start: new Date().toISOString(), end: null });
-  writeJson(f, tl);
+  withLock(f, () => {
+    const tl = readJson(f, []);
+    tl.push({ step, who, start: new Date().toISOString(), end: null });
+    writeJson(f, tl);
+  });
   emit(project, step, 'start', '', { who });
 }
 
@@ -53,15 +70,17 @@ export function start(project, step, who = 'claude') {
 export function end(project, step) {
   const dir = projectDir(project);
   const f = path.join(dir, 'timeline.json');
-  const tl = readJson(f, []);
   let who;
-  for (let i = tl.length - 1; i >= 0; i--) {
-    if (tl[i].step === step && !tl[i].end) {
-      tl[i].end = new Date().toISOString();
-      who = tl[i].who;
-      break;
+  withLock(f, () => {
+    const tl = readJson(f, []);
+    for (let i = tl.length - 1; i >= 0; i--) {
+      if (tl[i].step === step && !tl[i].end) {
+        tl[i].end = new Date().toISOString();
+        who = tl[i].who;
+        break;
+      }
     }
-  }
-  writeJson(f, tl);
+    writeJson(f, tl);
+  });
   emit(project, step, 'done', '', { who });
 }

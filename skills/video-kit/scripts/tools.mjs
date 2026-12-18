@@ -3,10 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { studioHome, kitDir, ensureDir, toolsFile } from './lib/paths.mjs';
 import { readJson, writeJson, parseArgs, cli } from './lib/json.mjs';
 import { ffmpegInfo, ffprobePath, resetCache } from './lib/ffmpeg.mjs';
+import { isMain } from './lib/paths.mjs';
 import { settingsFile, firstRun, readSettings, setSettings, getSetting } from './lib/settings.mjs';
 
 const HELP = `usage: tools.mjs check | install [--need captions,footage,refs] [--yes] | which <ffmpeg|ffprobe|whisper|yt-dlp>
@@ -18,7 +20,11 @@ const HELP = `usage: tools.mjs check | install [--need captions,footage,refs] [-
            set merges; dotted keys nest (asked.install=2026-12-18); true/false/numbers are typed`;
 const say = (m) => console.log(m);
 const isWin = process.platform === 'win32';
-const npm = isWin ? 'npm.cmd' : 'npm';
+
+/** How to start npm or npx. Windows needs a shell (Node refuses to spawn .cmd files directly since 18.20.2 / 20.12.2). */
+export function npmSpawn(bin, args, platform = process.platform) {
+  return platform === 'win32' ? { file: `${bin}.cmd`, args, options: { shell: true } } : { file: bin, args, options: {} };
+}
 
 function which(name) {
   const r = spawnSync(isWin ? 'where' : 'which', [name], { encoding: 'utf8' });
@@ -69,8 +75,9 @@ function download(url, dest) {
   });
 }
 function npmRun(args, cwd) {
-  const r = spawnSync(npm, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  if (r.status !== 0) throw new Error(`npm ${args[0]} failed: ${String(r.stderr).trim().split('\n').slice(-2).join(' ')}`);
+  const c = npmSpawn('npm', args);
+  const r = spawnSync(c.file, c.args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...c.options });
+  if (r.status !== 0) throw new Error(`npm ${args[0]} failed: ${(String(r.stderr).trim() || String(r.stdout).trim() || r.error?.message || 'no output').split('\n').slice(-2).join(' ')}`);
 }
 
 async function install(a) {
@@ -79,11 +86,17 @@ async function install(a) {
   // engine
   const engineDir = ensureDir(path.join(home, 'engine', 'remotion'));
   const kitPkg = path.join(kitDir(), 'remotion', 'package.json');
-  if (fs.existsSync(path.join(engineDir, 'node_modules', 'remotion'))) say('engine: already installed');
+  const pkgHash = fs.existsSync(kitPkg) ? crypto.createHash('sha1').update(fs.readFileSync(kitPkg)).digest('hex') : null;
+  const stamp = path.join(engineDir, '.kit-package-hash');
+  const installed = fs.existsSync(path.join(engineDir, 'node_modules', 'remotion'));
+  const upToDate = installed && (!pkgHash || (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8').trim() === pkgHash));
+  if (upToDate) say('engine: already installed');
   else if (fs.existsSync(kitPkg)) {
+    if (installed) say('engine: the kit changed its packages, updating');
     fs.copyFileSync(kitPkg, path.join(engineDir, 'package.json'));
     say('engine: npm install (a few minutes the first time)...');
     npmRun(['install', '--no-audit', '--no-fund'], engineDir);
+    fs.writeFileSync(stamp, pkgHash);
     say('engine: installed');
   } else say('engine: skipped (skills/video-kit/remotion/package.json not there yet)');
   // ffmpeg
@@ -109,7 +122,8 @@ async function install(a) {
   // Chrome for Remotion
   if (fs.existsSync(path.join(engineDir, 'node_modules', '.bin'))) {
     say('browser: npx remotion browser ensure');
-    const r = spawnSync(isWin ? 'npx.cmd' : 'npx', ['remotion', 'browser', 'ensure'], { cwd: engineDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const c = npmSpawn('npx', ['remotion', 'browser', 'ensure']);
+    const r = spawnSync(c.file, c.args, { cwd: engineDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...c.options });
     say(r.status === 0 ? 'browser: ready' : 'browser: could not ensure, Remotion will try again at render time');
   }
   // extras
@@ -135,7 +149,7 @@ async function install(a) {
   console.log(`ok install: ffmpeg ${ff.source}, tools.json written`);
 }
 
-cli(async (argv) => {
+if (isMain(import.meta.url)) cli(async (argv) => {
   const a = parseArgs(argv, { bool: ['yes'] });
   const cmd = a._[0];
   if (cmd === 'check') {
@@ -145,6 +159,8 @@ cli(async (argv) => {
     say(`engine:  ${t.engine.remotion || 'not installed'}`);
     say(`whisper: ${t.whisper ? `${t.whisper.path} models: ${t.whisper.models.join(', ') || 'none'}` : 'not installed'}`);
     say(`yt-dlp:  ${t.ytdlp || 'not installed'}`);
+    const major = Number(process.versions.node.split('.')[0]);
+    say(`node:    ${process.version}${major < 22 ? ' (HyperFrames needs Node 22 or newer; Remotion is fine. Upgrade at https://nodejs.org if you need HyperFrames)' : ''}`);
     const first = firstRun();
     say(`settings: ${first ? 'missing (first run)' : `engine ${readSettings().engine || 'remotion'}`}`);
     console.log(`ok check: ffmpeg ${t.ffmpeg ? 'yes' : 'no'}, engine ${t.engine.remotion ? 'yes' : 'no'}, first run ${first ? 'yes' : 'no'}`);
