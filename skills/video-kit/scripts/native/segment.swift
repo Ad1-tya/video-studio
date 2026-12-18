@@ -7,6 +7,8 @@
 //
 // Frames are upright (the track's rotation is applied), so they line up with what ffmpeg decodes.
 // A frame where Vision finds nobody repeats the previous matte; the count is printed on stderr as "empty <n>".
+// Mattes are smoothed over time (weights 1-2-1 over three frames) except across a cut, found where the matte jumps,
+// so a take join never shows a ghost of the previous take.
 import Foundation
 import AVFoundation
 import Vision
@@ -68,7 +70,38 @@ let ctx = CIContext(options: [.workingColorSpace: NSNull()])
 var buf = [UInt8](repeating: 0, count: W * H)
 let gray = CGColorSpaceCreateDeviceGray()
 let stdout = FileHandle.standardOutput
-var empty = 0, frames = 0
+var empty = 0, frames = 0, cuts = 0
+
+// --- temporal smoothing with cut detection (one frame of delay) ---
+var prev: [UInt8]? = nil, cur: [UInt8]? = nil
+var cutBefore = false // a cut between prev and cur
+var outBuf = [UInt8](repeating: 0, count: W * H)
+
+/// True when two mattes differ so much it must be a cut (more than 3 % of pixels flip).
+func isCut(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+  var n = 0
+  a.withUnsafeBufferPointer { pa in b.withUnsafeBufferPointer { pb in
+    var i = 0
+    while i < pa.count { if abs(Int(pa[i]) - Int(pb[i])) > 128 { n += 1 }; i += 4 }
+  } }
+  return Double(n) / Double(a.count / 4) > 0.03
+}
+
+func emit(_ p: [UInt8]?, _ c: [UInt8], _ n: [UInt8]?) {
+  let pp = p ?? c, nn = n ?? c
+  outBuf.withUnsafeMutableBufferPointer { o in pp.withUnsafeBufferPointer { a in c.withUnsafeBufferPointer { b in nn.withUnsafeBufferPointer { d in
+    for i in 0..<o.count { o[i] = UInt8((Int(a[i]) + 2 * Int(b[i]) + Int(d[i]) + 2) >> 2) }
+  } } } }
+  stdout.write(Data(outBuf))
+}
+
+func push(_ m: [UInt8]) {
+  guard let c = cur else { cur = m; return }
+  let cutAfter = isCut(c, m)
+  if cutAfter { cuts += 1 }
+  emit(cutBefore ? nil : prev, c, cutAfter ? nil : m)
+  prev = c; cur = m; cutBefore = cutAfter
+}
 
 let personReq = VNGeneratePersonSegmentationRequest()
 personReq.qualityLevel = .accurate
@@ -105,7 +138,8 @@ while let sb = out.copyNextSampleBuffer() {
       empty += 1 // keep the previous matte rather than dropping the presenter for a frame
     }
   }
-  stdout.write(Data(buf))
+  push(buf)
 }
+if let c = cur { emit(cutBefore ? nil : prev, c, nil) }
 if reader.status == .failed { fail("reading failed: \(reader.error?.localizedDescription ?? "?")") }
-FileHandle.standardError.write("frames \(frames) empty \(empty)\n".data(using: .utf8)!)
+FileHandle.standardError.write("frames \(frames) empty \(empty) cuts \(cuts)\n".data(using: .utf8)!)

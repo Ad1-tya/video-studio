@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'node:fs';
+import http from 'node:http';
+import { spawnSync, spawn } from 'node:child_process';
+import { tmpDir, rm } from './helpers.mjs';
+
+const pick = path.resolve(import.meta.dirname, '..', 'music-pick.mjs');
+const fetchJs = path.resolve(import.meta.dirname, '..', 'music-fetch.mjs');
+const LIB = [
+  { id: 'a', title: 'Funky One', artist: 'X', url: 'http://x/a', duration_s: 60, moods: ['Energetic', 'Groovy'], genres: ['Funk'], content_id: false, content_id_checked: '2026-12-18', used_by: [], bpm: 114, end_hit_s: 58 },
+  { id: 'b', title: 'Calm Two', artist: 'Y', url: 'http://x/b', duration_s: 90, moods: ['Calm'], genres: ['Ambient'], content_id: false, used_by: [] },
+  { id: 'c', title: 'Funky Claimed', artist: 'Z', url: 'http://x/c', duration_s: 60, moods: ['Groovy'], genres: ['Funk'], content_id: true, used_by: [] },
+  { id: 'd', title: 'Groove Four', artist: 'W', url: 'http://x/d', duration_s: 75, moods: ['Groovy'], genres: ['Funk'], content_id: false, used_by: ['aster'] },
+];
+
+test('music-pick scores by mood, skips Content ID and used tracks, records use', () => {
+  const home = tmpDir('home'), proj = tmpDir('proj');
+  try {
+    const lib = path.join(home, 'lib.json');
+    fs.writeFileSync(lib, JSON.stringify(LIB));
+    const env = { ...process.env, VIDEO_STUDIO_HOME: home };
+    const go = (...x) => spawnSync('node', [pick, '--length', '30', '--mood', 'funky,groovy', '--library', lib, '--project', proj, ...x], { encoding: 'utf8', env });
+    const r = go('--brand', 'preamb');
+    assert.match(r.stdout, /^ok music-pick: "Funky One"/, r.stdout);
+    const t = JSON.parse(fs.readFileSync(path.join(proj, 'music', 'track.json'), 'utf8'));
+    assert.equal(t.id, 'a');
+    assert.ok(!t.alternatives.some((x) => x.id === 'c'), 'Content ID track must not appear');
+    assert.ok(t.alternatives.length >= 1 && t.alternatives.length <= 3);
+    const used = JSON.parse(fs.readFileSync(path.join(home, 'music', 'used.json'), 'utf8'));
+    assert.deepEqual(used.preamb, ['a']);
+    // second pick for the same brand skips a
+    assert.equal(JSON.parse((go('--brand', 'preamb'), fs.readFileSync(path.join(proj, 'music', 'track.json'), 'utf8'))).id, 'd');
+    // a brand that already used d in the library gets a different one
+    const r3 = go('--brand', 'aster', '--exclude', 'a');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(proj, 'music', 'track.json'), 'utf8')).id, 'b');
+    assert.match(r3.stdout, /^ok/);
+  } finally { rm(home); rm(proj); }
+});
+
+test('music-fetch downloads once, then uses the cache', async () => {
+  const home = tmpDir('homef'), proj = tmpDir('projf');
+  const body = Buffer.alloc(40000, 7);
+  let hits = 0;
+  const srv = http.createServer((q, s) => { hits++; s.writeHead(200, { 'content-type': 'audio/mpeg' }); s.end(body); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const lib = path.join(home, 'lib.json');
+    fs.writeFileSync(lib, JSON.stringify([{ id: 'q1', title: 'T', artist: 'A', url: 'http://x', download_url: `http://127.0.0.1:${srv.address().port}/t.mp3` }]));
+    const env = { ...process.env, VIDEO_STUDIO_HOME: home };
+    const go = () => new Promise((res) => { let o = ''; const p = spawn('node', [fetchJs, 'q1', '--project', proj, '--library', lib], { env }); p.stdout.on('data', (d) => (o += d)); p.on('close', () => res(o)); });
+    assert.match(await go(), /^ok music-fetch: q1 downloaded/);
+    assert.match(await go(), /^ok music-fetch: q1 cached/);
+    assert.equal(hits, 1);
+    assert.equal(fs.statSync(path.join(proj, 'music', 'q1.mp3')).size, 40000);
+  } finally { srv.close(); rm(home); rm(proj); }
+});

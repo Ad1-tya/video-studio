@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Cut a person out of a video onto alpha (VP9 WebM), with Apple Vision person segmentation. macOS only.
 // The Swift helper (native/segment.swift) is compiled once into ~/.video-studio/bin, keyed by its source hash.
-// The matte is smoothed over time (3-frame weighted mix), eroded a pixel and softened, as in the AsterConsult episodes.
+// The matte is smoothed over time (3-frame weighted mix, not across cuts), eroded a pixel and softened, as in the
+// AsterConsult episodes.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -70,7 +71,7 @@ async function main(argv) {
   const mode = a.mode || (macMajor() >= 14 ? 'instance' : 'person');
   if (!['instance', 'person'].includes(mode)) throw new Error('--mode is instance or person');
 
-  const ff = ffmpegWith({ encoders: ['libvpx-vp9'], filters: ['alphamerge', 'tmix', 'erosion', 'gblur', 'alphaextract', 'signalstats'] });
+  const ff = ffmpegWith({ encoders: ['libvpx-vp9'], filters: ['alphamerge', 'erosion', 'gblur', 'alphaextract', 'signalstats'] });
   const seg = segmentBin();
 
   const info = spawnSync(seg, ['info', input], { encoding: 'utf8' });
@@ -87,7 +88,7 @@ async function main(argv) {
   // One pass: Vision mattes stream in as raw gray frames and are merged as alpha onto the picture.
   const pts = `setpts=N/(${fps}*TB)`;
   const fc = [
-    `[1:v]${pts},tmix=frames=3:weights='1 2 1',erosion,gblur=sigma=${(1.2 * H / 1920).toFixed(2)},format=gray[m]`,
+    `[1:v]${pts},erosion,gblur=sigma=${(1.2 * H / 1920).toFixed(2)},format=gray[m]`,
     `[0:v]${pts},${a.despill ? 'despill=type=green:mix=0.5:expand=0.1,' : ''}format=yuva420p[f]`,
     `[f][m]alphamerge,format=yuva420p[o]`,
   ].join(';');
@@ -113,6 +114,7 @@ async function main(argv) {
     throw e;
   }
   const empty = Number((/empty (\d+)/.exec(sErr.join('')) || [])[1] || 0);
+  const cuts = Number((/cuts (\d+)/.exec(sErr.join('')) || [])[1] || 0);
 
   // Check every frame still has a person in it (a missing presenter is a major blunder).
   const st = spawnSync(ff, ['-hide_banner', '-loglevel', 'error', '-c:v', 'libvpx-vp9', '-i', tmp, '-vf',
@@ -121,7 +123,7 @@ async function main(argv) {
   const low = cov.filter((c) => c < 0.02).length;
   fs.renameSync(tmp, out);
   const mean = cov.length ? cov.reduce((x, y) => x + y, 0) / cov.length : 0;
-  console.log(`ok matte: ${shown(out)} ${W}x${H} ${dur.toFixed(2)}s ${cov.length} frames, ${mode}, coverage ${(mean * 100).toFixed(0)}%, low-coverage ${low}, vision-empty ${empty}`);
+  console.log(`ok matte: ${shown(out)} ${W}x${H} ${dur.toFixed(2)}s ${cov.length} frames, ${mode}, coverage ${(mean * 100).toFixed(0)}%, low-coverage ${low}, vision-empty ${empty}, cuts ${cuts}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) cli(main, HELP);
