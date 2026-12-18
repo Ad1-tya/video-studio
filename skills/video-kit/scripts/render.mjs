@@ -1,0 +1,259 @@
+#!/usr/bin/env node
+// Render a project's video.json with the kit's Remotion engine.
+//   node render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh]
+// Cached bundle (~/.video-studio/bundles), concurrency from a one-time benchmark (tools.json), scene segments cached by a
+// hash of what they show, concatenated, audio muxed last. Preview: 720p crf 26. Final: full size crf 17.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { kitDir, projectDir, studioHome, toolsFile, ensureDir } from './lib/paths.mjs';
+import { readJson, writeJson, parseArgs } from './lib/json.mjs';
+import { run as ffrun, probe } from './lib/ffmpeg.mjs';
+import { emit } from './lib/events.mjs';
+
+const args = parseArgs(process.argv.slice(2), { bool: ['fresh', 'no-bench'] });
+const fail = (msg) => {
+  console.log(`error: ${msg}`);
+  process.exit(1);
+};
+if (!args._[0]) fail('usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh]');
+
+const proj = projectDir(args._[0]);
+const quality = args.quality === 'final' ? 'final' : 'preview';
+const STEP = 'render';
+const T0 = Date.now();
+const say = (kind, msg, extra) => {
+  try {
+    emit(proj, STEP, kind, msg, extra);
+  } catch {}
+};
+
+const RATIOS = { '16x9': [1920, 1080], '9x16': [1080, 1920], '4x5': [1080, 1350], '1x1': [1080, 1080] };
+const ratioOf = (w, h) => Object.entries(RATIOS).find(([, [a, b]]) => Math.abs(a / b - w / h) < 0.02)?.[0] ?? `${w}x${h}`;
+
+try {
+  await main();
+} catch (e) {
+  say('error', String(e.message || e).split('\n')[0]);
+  fail(String(e.message || e).split('\n')[0]);
+}
+
+async function main() {
+  // ---------- inputs ----------
+  let video;
+  {
+    const want = args.ratio;
+    const alt = want ? path.join(proj, `video-${want}.json`) : null;
+    const file = alt && fs.existsSync(alt) ? alt : path.join(proj, 'video.json');
+    if (!fs.existsSync(file)) fail(`no video.json in ${proj}`);
+    video = readJson(file);
+    if (want && ratioOf(video.width, video.height) !== want) {
+      if (!RATIOS[want]) fail(`unknown ratio ${want}`);
+      [video.width, video.height] = RATIOS[want];
+    }
+  }
+  video.quality = quality;
+  const ratio = ratioOf(video.width, video.height);
+  const publicDir = ensureDir(path.join(proj, 'public'));
+  const outDir = ensureDir(path.join(proj, 'out'));
+
+  // ---------- engine ----------
+  const home = studioHome();
+  const engine = path.join(home, 'engine', 'remotion');
+  const nm = path.join(engine, 'node_modules');
+  if (!fs.existsSync(path.join(nm, '@remotion', 'renderer'))) fail('Remotion engine not installed. Run: node skills/video-kit/scripts/tools.mjs install');
+  const req = createRequire(path.join(engine, 'package.json'));
+  const imp = (m) => import(pathToFileURL(req.resolve(m)).href);
+  const { bundle } = await imp('@remotion/bundler');
+  const R = await imp('@remotion/renderer');
+
+  const kit = path.join(kitDir(), 'remotion');
+  const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
+  const hashDir = (dir, withContent = true) => {
+    const h = crypto.createHash('sha1');
+    const walk = (d) => {
+      if (!fs.existsSync(d)) return;
+      for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else {
+          h.update(path.relative(dir, p));
+          if (withContent) h.update(fs.readFileSync(p));
+          else {
+            const st = fs.statSync(p);
+            h.update(`${st.size}:${st.mtimeMs}`);
+          }
+        }
+      }
+    };
+    walk(dir);
+    return h.digest('hex');
+  };
+
+  // ---------- bundle (cached by kit source + the project's custom scenes) ----------
+  const customDir = path.join(proj, 'custom');
+  const hasCustom = fs.existsSync(path.join(customDir, 'index.ts')) || fs.existsSync(path.join(customDir, 'index.tsx'));
+  const kitHash = sha(hashDir(path.join(kit, 'src')) + fs.readFileSync(path.join(kit, 'package.json')));
+  const bundleKey = kitHash.slice(0, 12) + (hasCustom ? '-' + hashDir(customDir).slice(0, 8) : '');
+  const bundlesDir = ensureDir(path.join(home, 'bundles'));
+  const bundleDir = path.join(bundlesDir, bundleKey);
+  const emptyPublic = ensureDir(path.join(bundlesDir, '_empty-public'));
+  let bundled = 0;
+  if (!fs.existsSync(path.join(bundleDir, 'index.html'))) {
+    say('progress', 'Preparing the engine', { pct: 1 });
+    const tb = Date.now();
+    await bundle({
+      entryPoint: path.join(kit, 'src', 'index.ts'),
+      outDir: bundleDir,
+      publicDir: emptyPublic,
+      rootDir: kit,
+      enableCaching: true,
+      webpackOverride: (c) => ({
+        ...c,
+        resolve: {
+          ...c.resolve,
+          modules: [nm, ...(c.resolve?.modules ?? ['node_modules'])],
+          alias: { ...(c.resolve?.alias ?? {}), '@project': hasCustom ? customDir : path.join(kit, 'src', 'custom') },
+        },
+        resolveLoader: { ...(c.resolveLoader ?? {}), modules: [nm, ...(c.resolveLoader?.modules ?? ['node_modules'])] },
+      }),
+    });
+    bundled = (Date.now() - tb) / 1000;
+    // keep the five newest bundles
+    const old = fs.readdirSync(bundlesDir).filter((d) => !d.startsWith('_') && !d.startsWith('serve-')).map((d) => ({ d, t: fs.statSync(path.join(bundlesDir, d)).mtimeMs })).sort((a, b) => b.t - a.t).slice(5);
+    for (const { d } of old) fs.rmSync(path.join(bundlesDir, d), { recursive: true, force: true });
+  }
+  // A per-project view of the shared bundle: same files, with public/ pointing at the project's public folder.
+  const serveDir = path.join(bundlesDir, `serve-${sha(proj).slice(0, 10)}`);
+  fs.rmSync(serveDir, { recursive: true, force: true });
+  ensureDir(serveDir);
+  // Remotion's file server refuses symlinked files, so bundle files are hard-linked (copied if that fails);
+  // public/ can be a symlinked folder because only the last path part is checked.
+  const linkTree = (from, to) => {
+    for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+      if (e.name === 'public' && from === bundleDir) continue;
+      const a = path.join(from, e.name), b = path.join(to, e.name);
+      if (e.isDirectory()) linkTree(a, ensureDir(b));
+      else try { fs.linkSync(a, b); } catch { fs.copyFileSync(a, b); }
+    }
+  };
+  linkTree(bundleDir, serveDir);
+  fs.symlinkSync(publicDir, path.join(serveDir, 'public'));
+
+  // ---------- browser: Remotion's headless shell, Google Chrome if that fails ----------
+  const chromeApp = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  let browser;
+  let browserExecutable = null;
+  try {
+    browser = await R.openBrowser('chrome', { chromiumOptions: { gl: 'angle' }, logLevel: 'error' });
+  } catch (e) {
+    if (!fs.existsSync(chromeApp)) fail(`cannot start the headless browser: ${e.message}`);
+    browserExecutable = chromeApp;
+    browser = await R.openBrowser('chrome', { browserExecutable, chromiumOptions: { gl: 'angle' }, logLevel: 'error' });
+  }
+
+  const comp = await R.selectComposition({ serveUrl: serveDir, id: 'Video', inputProps: video, puppeteerInstance: browser, logLevel: 'error' });
+  const scale = quality === 'preview' ? Math.min(1, 720 / Math.min(video.width, video.height)) : 1;
+  const crf = quality === 'preview' ? 26 : 17;
+  const base = { composition: comp, serveUrl: serveDir, codec: 'h264', inputProps: video, muted: true, puppeteerInstance: browser, logLevel: 'error', imageFormat: 'jpeg', browserExecutable };
+
+  // ---------- concurrency: benchmark once, remember in tools.json ----------
+  let concurrency = readJson(toolsFile(), {}).remotion?.concurrency;
+  if (!concurrency && !args['no-bench']) {
+    say('progress', 'Measuring this computer once', { pct: 2 });
+    const cpus = os.cpus().length;
+    const tries = [...new Set([2, 4, 6, 8, Math.min(12, cpus)].filter((c) => c <= Math.max(2, cpus)))];
+    const frames = [0, Math.min(comp.durationInFrames - 1, 59)];
+    let best = null;
+    for (const c of tries) {
+      const t = Date.now();
+      const tmp = path.join(os.tmpdir(), `vs-bench-${process.pid}-${c}.mp4`);
+      await R.renderMedia({ ...base, outputLocation: tmp, concurrency: c, frameRange: frames, scale: Math.min(1, 720 / Math.min(video.width, video.height)) });
+      const s = (Date.now() - t) / 1000;
+      fs.rmSync(tmp, { force: true });
+      if (!best || s < best.s * 0.95) best = { c, s };
+    }
+    concurrency = best.c;
+    const cur = readJson(toolsFile(), {});
+    cur.remotion = { ...(cur.remotion ?? {}), concurrency, benchmarked: new Date().toISOString(), bench_s: Number(best.s.toFixed(2)), cpus };
+    writeJson(toolsFile(), cur);
+  }
+  concurrency = concurrency || Math.max(2, Math.floor(os.cpus().length / 2));
+
+  // ---------- segments: one per scene, cached by what its frames show ----------
+  const scenes = [...video.scenes].sort((a, b) => a.from - b.from);
+  const overlap = (t) => (!t || !t.dur ? 0 : ['cut', 'match-cut', 'object'].includes(t.type) ? 0 : t.dur);
+  const publicHash = hashDir(publicDir, false);
+  const common = sha(JSON.stringify({ bundleKey, brand: video.brand, w: video.width, h: video.height, fps: video.fps, template: video.template, beats: video.beats ?? null, quality, publicHash }));
+  const segs = [];
+  for (let i = 0; i < scenes.length; i++) {
+    const a = i === 0 ? 0 : scenes[i].from;
+    const b = (i < scenes.length - 1 ? scenes[i + 1].from : video.duration) - 1;
+    if (b < a) continue;
+    const prev = scenes[i - 1];
+    // what can be seen in these frames: this scene, and the previous one under its entry transition
+    const key = sha(common + JSON.stringify(scenes[i]) + (prev && overlap(scenes[i].in) ? JSON.stringify(prev) : '') + `${a}-${b}`);
+    segs.push({ id: scenes[i].id, a, b, key });
+  }
+  const segDir = ensureDir(path.join(outDir, 'segments', `${quality}-${ratio}`));
+  const force = new Set(String(args.scenes ?? '').split(',').filter(Boolean).map(String));
+  const todo = segs.filter((s) => args.fresh || force.has(String(s.id)) || !fs.existsSync(path.join(segDir, `${s.key}.mp4`)));
+  const totalFrames = todo.reduce((n, s) => n + s.b - s.a + 1, 0) || 1;
+  let doneFrames = 0;
+  let lastPct = -1;
+  say('start', `Rendering the ${quality === 'final' ? 'final video' : 'preview'}`);
+  for (const s of todo) {
+    const out = path.join(segDir, `${s.key}.mp4`);
+    const tmp = out.replace(/\.mp4$/, '.part.mp4');
+    await R.renderMedia({
+      ...base, crf, outputLocation: tmp, concurrency, frameRange: [s.a, s.b], scale,
+      jpegQuality: quality === 'preview' ? 80 : 95, x264Preset: quality === 'preview' ? 'veryfast' : 'medium', pixelFormat: 'yuv420p',
+      onProgress: ({ renderedFrames }) => {
+        const pct = Math.round(3 + 92 * ((doneFrames + renderedFrames) / totalFrames));
+        if (pct >= lastPct + 5) {
+          lastPct = pct;
+          const el = (Date.now() - T0) / 1000;
+          say('progress', `Scene ${s.id}`, { pct, eta: Math.round((el / Math.max(1, pct)) * (100 - pct)) });
+        }
+      },
+    });
+    fs.renameSync(tmp, out);
+    doneFrames += s.b - s.a + 1;
+  }
+  await browser.close({ silent: true }).catch(() => {});
+
+  // prune segments this render no longer uses
+  const keep = new Set(segs.map((s) => `${s.key}.mp4`));
+  for (const f of fs.readdirSync(segDir)) if (!keep.has(f)) fs.rmSync(path.join(segDir, f), { force: true });
+
+  // ---------- concat + audio ----------
+  say('progress', 'Joining scenes', { pct: 96 });
+  const listFile = path.join(segDir, 'list.txt');
+  fs.writeFileSync(listFile, segs.map((s) => `file '${path.join(segDir, s.key + '.mp4').replace(/'/g, "'\\''")}'`).join('\n') + '\n');
+  const joined = path.join(segDir, 'joined.mp4');
+  ffrun(['-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', joined]);
+  const prefix = quality === 'final' ? `final-${ratio}-v` : 'preview-v';
+  const n = Math.max(0, ...fs.readdirSync(outDir).map((f) => (f.startsWith(prefix) && f.endsWith('.mp4') ? parseInt(f.slice(prefix.length), 10) || 0 : 0))) + 1;
+  const outFile = path.join(outDir, `${prefix}${n}.mp4`);
+  const audio = video.audio?.src ? path.join(publicDir, video.audio.src.replace(/^public\//, '')) : null;
+  const durS = video.duration / video.fps;
+  let note = '';
+  if (audio && fs.existsSync(audio)) {
+    ffrun(['-i', joined, '-i', audio, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', quality === 'final' ? '256k' : '160k', '-t', String(durS), '-movflags', '+faststart', outFile]);
+  } else {
+    note = audio ? ', audio file missing' : ', no audio';
+    ffrun(['-i', joined, '-c', 'copy', '-movflags', '+faststart', outFile]);
+  }
+  fs.rmSync(joined, { force: true });
+  fs.rmSync(listFile, { force: true });
+  fs.rmSync(serveDir, { recursive: true, force: true });
+
+  const secs = (Date.now() - T0) / 1000;
+  const info = probe(outFile);
+  fs.appendFileSync(path.join(outDir, 'renders.jsonl'), JSON.stringify({ t: new Date().toISOString(), file: path.basename(outFile), quality, ratio, secs: Number(secs.toFixed(1)), bundle_s: bundled, segments: segs.length, rendered: todo.length, concurrency, size: `${info.width}x${info.height}`, duration: info.duration }) + '\n');
+  say('done', `${quality === 'final' ? 'Final video' : 'Preview'} ready`, { pct: 100 });
+  console.log(`ok render: ${path.relative(process.cwd(), outFile) || outFile} (${info.duration.toFixed(1)} s, ${info.width}x${info.height}, ${secs.toFixed(0)} s, ${todo.length}/${segs.length} scenes rendered${note})`);
+}
