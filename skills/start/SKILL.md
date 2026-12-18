@@ -21,7 +21,7 @@ Paths:
 ## 0. Before anything
 
 1. **Check the tools:** run `node KIT/scripts/tools.mjs check` and say nothing if all is well. If anything is missing (or this is the first run), ask **once**, with a button question:
-   - "To make videos I need to install a few free tools (about 400 MB, no password) and download a music track for each video. OK?"
+   - "To make videos I need to install a few free tools (about 850 MB, no password) and download a music track for each video. OK?"
    - On yes, start `node KIT/scripts/tools.mjs install` **in the background** and carry on. Don't wait for it.
    - First run only: ask in one line whether they make videos for a company of 4 or more people without a Remotion licence. Yes means the HyperFrames engine. Save the answer to `~/.video-studio/settings.json`.
 2. **Open the studio:** start `node UI serve --project P --no-open` in the background. It prints the URL and writes `~/.video-studio/studio-port`.

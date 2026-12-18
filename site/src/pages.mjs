@@ -52,7 +52,7 @@ Then you watch a preview, leave notes on the timeline, and press **Make the fina
 
 ## First run
 
-It asks once: "To make videos I need to install a few free tools (about 400 MB, no password)". On yes it installs them in the background and carries on with your brief. No Homebrew, no Python. Extras, like speech transcription or downloading reference videos, are only offered when a video needs them.
+It asks once: "To make videos I need to install a few free tools (about 850 MB, no password)". On yes it installs them in the background and carries on with your brief. No Homebrew, no Python. Extras, like speech transcription or downloading reference videos, are only offered when a video needs them.
 
 Rather stay in the terminal? Say so, or start with \`/start --chat\`, and it asks the same questions in chat.
 `,
@@ -270,7 +270,7 @@ HTML and GSAP. It reads the same shot list and renders the six templates with a 
 
 ## What gets installed
 
-The first time you make a video, the studio installs the engine, ffmpeg and a headless Chrome into \`~/.video-studio\`, about 400 MB. It runs in the background while you fill in the brief. It uses a system ffmpeg if you already have a full one. Nothing else on your machine changes.
+The first time you make a video, the studio installs the engine, ffmpeg and a headless Chrome into \`~/.video-studio\`, about 850 MB. It runs in the background while you fill in the brief. It uses a system ffmpeg if you already have a full one. Nothing else on your machine changes.
 
 ## Faster renders
 
@@ -377,7 +377,7 @@ Open Claude Code in any folder and type:
 
 ## First run
 
-\`/start\` asks once: "To make videos I need to install a few free tools (about 400 MB, no password)". Say yes and it installs the video engine, ffmpeg and a headless Chrome into \`~/.video-studio\` in the background, while you fill in the brief. Nothing else on your machine changes.
+\`/start\` asks once: "To make videos I need to install a few free tools (about 850 MB, no password)". Say yes and it installs the video engine, ffmpeg and a headless Chrome into \`~/.video-studio\` in the background, while you fill in the brief. Nothing else on your machine changes.
 
 Extras, such as speech transcription or downloading reference videos, are offered only when a video needs them.
 

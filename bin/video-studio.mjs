@@ -28,7 +28,7 @@ async function full(folder) {
   const dir = resolve(folder || (await ask(`Folder name ${dim("(video-studio)")}: `, "video-studio")));
   if (existsSync(join(dir, "skills", "start", "SKILL.md"))) console.log(`\n${dir} already has the studio. Updating it.`), run("git", ["-C", dir, "pull", "--ff-only"]);
   else if (!run("git", ["clone", `https://github.com/${REPO}.git`, dir])) process.exit(1);
-  console.log(`\n${bold("Installing the tools")} ${dim("(about 400 MB, no password)")}`);
+  console.log(`\n${bold("Installing the tools")} ${dim("(about 850 MB, no password)")}`);
   const ok = run("bash", [join(dir, "scripts", "setup.sh")], { cwd: dir });
   console.log(`\n${bold(ok ? "Your studio is ready." : "The studio is there, but some tools didn't install.")}`);
   if (!ok) console.log(`Run ${bold(`./scripts/setup.sh`)} in it again, or let /start install them.`);
@@ -38,7 +38,7 @@ async function full(folder) {
 async function skills() {
   console.log(`\n${bold("Adding the skills")}`);
   if (!run("npx", ["--yes", "skills@latest", "add", REPO])) process.exit(1);
-  console.log(`\nOpen Claude Code and type ${bold("/start")}. It asks once before installing the tools it needs (about 400 MB, no password).\n`);
+  console.log(`\nOpen Claude Code and type ${bold("/start")}. It asks once before installing the tools it needs (about 850 MB, no password).\n`);
 }
 
 if (args.includes("--full")) await full(args.find((a) => !a.startsWith("-")));

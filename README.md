@@ -20,7 +20,7 @@ Then open Claude Code and type:
 
 Or skip the command and say what you want: "make a launch video for my app".
 
-**First run.** `/start` asks once: "To make videos I need to install a few free tools (about 400 MB, no password)". On
+**First run.** `/start` asks once: "To make videos I need to install a few free tools (about 850 MB, no password)". On
 yes it installs them in the background (the video engine, ffmpeg and a headless Chrome, into `~/.video-studio`) and
 carries on with your brief while it works. Nothing else on your machine changes. Extras such as speech
 transcription or downloading reference videos are only offered when a video needs them.
