@@ -191,7 +191,8 @@ export function outLook(spec: TransitionSpec, p: number, w: number, h: number, e
       return { transform: horiz ? `translateX(${sgn * e * w}px)` : `translateY(${sgn * e * h}px)` };
     }
     case "soft-push":
-      return { transform: `translateX(${sgn * e * 0.12 * w}px)`, filter: `blur(${e * 10}px)` };
+      // the old scene stays in place (only blurs), so no strip of the background behind both ever shows as a seam
+      return { filter: `blur(${e * 10}px)` };
     case "zoom-through": {
       const [ax, ay] = pr.at ?? [0.5, 0.5];
       const q = ease(prog(p, 0, 0.5));

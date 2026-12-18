@@ -21,8 +21,8 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { SceneProps } from "../types";
 import { mix, prog, useMotion } from "../lib/motion";
 import { useLayout } from "../lib/layout";
-import { src } from "../lib/assets";
-import { useBrand, withAlpha } from "../lib/brand";
+import { src, useSvg } from "../lib/assets";
+import { contrast, useBrand, withAlpha } from "../lib/brand";
 import type { BrandApi } from "../lib/brand";
 import { Words } from "../pieces/type";
 import { Device, deviceHeight, ScrollPage } from "../pieces/screens";
@@ -117,9 +117,9 @@ export const CardsPick: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
   const n = Math.max(1, cards.length);
   const vertical = L.vertical;
   const headPx = L.type(p.textSize ?? "headline");
-  const gap = 28 * u, pad = 36 * u;
+  const gap = 32 * u, pad = 48 * u;
   const cw = vertical ? L.w - 2 * L.safe.x : (L.w - 2 * L.safe.x - gap * (n - 1)) / n;
-  const namePx = 40 * u, linePx = 28 * u;
+  const namePx = 56 * u, linePx = 36 * u;
   const hasLine = cards.some((c) => c.text ?? c.logline);
   const cardH = pad * 2 + namePx * 1.25 + (hasLine ? 14 * u + linePx * 1.4 * 2 : 0) + (p.pickLabel ? 22 * u * 2.6 : 0);
   const gridH = vertical ? n * cardH + (n - 1) * gap : cardH;
@@ -213,29 +213,42 @@ export const EndCardStack: React.FC<SceneProps & { forceWordmark?: boolean }> = 
   const wm = logoFile ? null : wordmarkOf(b, typeof p.wordmark === "string" ? p.wordmark : undefined, p.wordmarkFont);
   const title: string | undefined = p.title;
   const subtitle: string | undefined = p.subtitle ?? p.url;
-  const wmPx = (p.wordmarkSize ?? (title ? 64 : 150)) * u;
-  const logoH = (p.logoHeight ?? (title ? 90 : 160)) * u;
+  // readable at phone size: a lockup is never smaller than this
+  const wmPx = (p.wordmarkSize ?? (title ? 96 : 170)) * u;
+  const logoH = (p.logoHeight ?? (title ? 130 : 200)) * u;
   const aspect = p.aspect ?? 0.26;
   const topH = logoFile ? logoH : wm?.text ? wmPx * 1.2 : 0;
   const titlePx = L.type(p.titleSize ?? "display");
-  const subPx = (typeof p.subtitleSize === "number" ? p.subtitleSize : typeof p.urlSize === "number" ? p.urlSize : 44) * u;
+  const sizeOf = (v: unknown) => (typeof v === "number" ? v * u : typeof v === "string" ? L.type(v) : null);
+  const subPx = Math.max(sizeOf(p.subtitleSize) ?? sizeOf(p.urlSize) ?? 64 * u, 48 * u);
   const g1 = title && topH ? (wm ? 22 : 40) * u : 0, g2 = subtitle ? 30 * u : 0;
   const total = topH + g1 + (title ? titlePx * 1.12 : 0) + g2 + (subtitle ? subPx * 1.12 : 0);
   const y0 = p.y != null ? L.sy(p.y) : L.cy - total / 2;
-  const me = m.enter(f, at, "hero");
-  const W = logoFile ? logoH / aspect : 0;
+  // the lockup is visible from its first frame (rising the last part of the way), so no empty brand-colour frames
+  const me = f < at ? 0 : 0.45 + 0.55 * m.enter(f, at, "slow");
+  const logoSvg = useSvg(logoFile);
+  // the logo keeps its own colour when that reads on this background; otherwise it takes the text colour
+  const ownFill = logoSvg ? /fill="(#[0-9a-fA-F]{3,6})"/.exec(logoSvg.inner)?.[1] : undefined;
+  const logoColor = p.logoColor ? b.color(p.logoColor) : ownFill && contrast(ownFill, bg) >= 2.2 ? null : color;
+  const titleWeight = wm ? wm.weight : undefined;
+  const aspectReal = p.aspect ?? (logoSvg ? logoSvg.viewBox[3] / logoSvg.viewBox[2] : aspect);
+  const W = logoFile ? logoH / aspectReal : 0;
   return (
     <AbsoluteFill style={{ background: bg }}>
       {logoFile ? (
         <div style={{ position: "absolute", left: L.cx - W / 2, top: y0, width: W, height: logoH, overflow: "hidden" }}>
-          <div style={{ position: "absolute", width: W, height: logoH, background: color, WebkitMaskImage: `url(${src(logoFile)})`, WebkitMaskSize: "contain", WebkitMaskRepeat: "no-repeat", WebkitMaskPosition: "center", transform: `translateY(${(1 - me) * 105}%)` }} />
+          {logoColor ? (
+            <div style={{ position: "absolute", width: W, height: logoH, background: logoColor, WebkitMaskImage: `url(${src(logoFile)})`, WebkitMaskSize: "contain", WebkitMaskRepeat: "no-repeat", WebkitMaskPosition: "center", transform: `translateY(${(1 - me) * 105}%)` }} />
+          ) : (
+            <img src={src(logoFile)} style={{ position: "absolute", width: W, height: logoH, objectFit: "contain", transform: `translateY(${(1 - me) * 105}%)` }} />
+          )}
         </div>
       ) : wm?.text ? (
         <div style={{ position: "absolute", left: 0, width: L.w, top: y0, height: topH + 0.15 * wmPx, overflow: "hidden", textAlign: "center" }}>
           <div style={{ fontFamily: wm.family, fontWeight: wm.weight, fontStyle: wm.style, fontSize: wmPx, lineHeight: 1.2, color, whiteSpace: "nowrap", transform: `translateY(${(1 - me) * 115}%)` }}>{wm.text}</div>
         </div>
       ) : null}
-      {title ? <Words text={title} at={at + (topH ? m.dur("micro") : 0)} reveal="mask-up" size={p.titleSize} defaultSize="display" color={color} align="center" style={{ left: 0, width: L.w, top: y0 + topH + g1 }} /> : null}
+      {title ? <Words text={title} at={at + (topH ? m.dur("micro") : 0)} reveal="mask-up" weight={p.titleWeight ?? titleWeight} size={p.titleSize} defaultSize="display" color={color} align="center" style={{ left: 0, width: L.w, top: y0 + topH + g1 }} /> : null}
       {subtitle ? <Words text={subtitle} at={p.subtitleAt ?? p.urlAt ?? at + m.dur("base")} size={subPx / u} reveal="mask-up" stagger_ms={0} color={color} align="center" style={{ left: 0, width: L.w, top: y0 + topH + g1 + (title ? titlePx * 1.12 : 0) + g2, opacity: 0.85 }} /> : null}
     </AbsoluteFill>
   );

@@ -163,7 +163,7 @@ fields above. Times are seconds in `shots.json`, frames in `video.json`.
 | cards-pick | a line, then N cards rise one after another, then one is picked (outline, the others dim) | text, textSize, cards [{name, text, picked}], cardsAt, pickAt, pickLabel (only if the real UI shows one), surface, accent |
 | typed-prompt | a field with text typed into it and a caret that blinks while idle | text, label, at, wordTimes, speed_cps (or type.speed_cps), size, field (false = no box), surface |
 | flip | a phone or card lands, the background changes behind it, the screen turns over | text, text2, bg, bg2, media, media2, flipAt, change (transition id), frame, frame2 |
-| cards | product moments as floating UI cards | text, cards [{media,crop,w,h,x,y,at,r}] |
+| cards | product moments as floating UI cards: a screenshot crop (`media`), or a drawn card with no screenshot (`title`, `value`, `text`, `accent`) | text, cards [{media, crop, title, value, valueSize, text, accent, w (default 640), h (default 520), x, y, at, r}] |
 | number | one figure counts to its value (tabular figures, no padded zeros), a line under it | value, from, prefix, suffix, decimals, text, accent, scale, at |
 | team | people pop up one per beat, then a line above them | people, times, text, text2, text2At, openTop |
 | logo-build | the name forms, brand shapes swap above it on the beat | closeAt, closeDur, swap {items,times,x,y,size} |
@@ -172,6 +172,8 @@ fields above. Times are seconds in `shots.json`, frames in `video.json`.
 | quote | testimonial: the words, then who said them | text, name, role, img |
 | step | explainer: a numbered step with a line and a screen | n, text, media, device |
 | presenter, face-window, full-page | talking head | owned by the talking-head template |
+
+**Sizes:** named type sizes never go below video floors (px at 1080: display 120, headline 76, title 64, body 40, caption 32), whatever the brand's web type scale says; an explicit `fill` on a statement is honoured up to 30 % of the frame height. The stacked end card's lockup is at least 130 px (with a title) or 200 px tall, the address at least 48 px (default 64; `subtitleSize`/`urlSize` take px or a type-scale name), and a logo keeps its own colour when it reads on the background (`logoColor` forces one).
 
 **Wordmark:** when there is no logo file, the end card sets `brand.json` `wordmark` (`{ text, font, weight, style }`) in its
 own font (load the font file into `public/fonts` and list it in `fonts`); without one, the brand name in the display font.
@@ -197,6 +199,13 @@ scenes change under them. Define them once at the top of `shots.json`, then give
   `{ id, to: "screen-fill" }` grows it until its screen fills the frame by the end of the shot.
 - Not drawn before its first key or after its last. Typical uses: the object that survives a sweep; a match cut
   (the background changes under the same object); pile-to-device; screen-fill into the product.
+
+**Named on a shot:** `"carry": "match-cut" | "screen-fill" | "pile-sweep" | "drop-flip" | "team-pop" | "tagline-closeup"`
+(the string form in ARCHITECTURE.md) is turned into concrete settings by `shots-to-video`: match-cut gives a match-cut
+entry and, between device shots, the same device place (`enter: match`); screen-fill makes a carry of the previous
+shot's device that grows until its screen fills the frame, then cuts; pile-sweep enters with a straight wipe carried by
+the brand's hand (or first) shape; drop-flip cuts and lands the device 0.3 s in; team-pop draws over; tagline-closeup
+uses the brand's transition. An `in` the shot sets itself always wins.
 
 **Moves (stock scenes)**
 

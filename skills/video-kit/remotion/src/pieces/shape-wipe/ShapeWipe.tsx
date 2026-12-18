@@ -10,7 +10,7 @@
  *              front of the wipe (a presenter that does not move) go in `front`.
  */
 import React from "react";
-import { Img, useCurrentFrame } from "remotion";
+import { Img, Sequence, useCurrentFrame } from "remotion";
 import { useBrand } from "../../lib/brand";
 import { mix, prog, useMotion } from "../../lib/motion";
 import { useLayout } from "../../lib/layout";
@@ -72,7 +72,12 @@ export const WipeIn: React.FC<{ dur?: number; shape?: string; color?: string; fr
   const f = useCurrentFrame();
   const m = useMotion();
   const d = dur ?? Math.round(m.ms(620));
-  if (f >= d) return <>{children}</>;
+  // Content must arrive with the wipe, not after it: the scene takes over a few frames before the band fully closes
+  // (it is the same colour, so the switch can't be seen) and runs `lead` frames ahead, so the first frame after the
+  // wipe already shows its content moving in. No flat brand-colour frames.
+  const lead = Math.round(m.ms(150));
+  const handover = Math.max(0, d - 3);
+  if (f >= handover) return <Sequence from={-lead} layout="none">{children}</Sequence>;
   const e = prog(f, 0, d, m.ease([0.45, 0, 0.7, 1]));
   return (
     <>

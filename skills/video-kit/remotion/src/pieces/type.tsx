@@ -275,7 +275,9 @@ export function fitPx(text: string, family: string, weight: number, trackingEm: 
 }
 
 /** One short line sized to fill the frame width inside the safe area (or at the shot's type.size, if given). */
-export const BigStatement: React.FC<WordsProps & { fill?: number; y?: number }> = ({ fill = 0.84, y, ...p }) => {
+export const BigStatement: React.FC<WordsProps & { fill?: number; y?: number }> = ({ fill: fillProp, y, ...p }) => {
+  const fillGiven = fillProp != null;
+  const fill = fillProp ?? 0.84;
   const L = useLayout();
   const b = useBrand();
   const ts = useTypeSpec();
@@ -285,7 +287,9 @@ export const BigStatement: React.FC<WordsProps & { fill?: number; y?: number }> 
   const given = p.size ?? ts.size;
   const weight = p.weight ?? ts.weight ?? L.weight("display");
   const trackingEm = parseFloat(L.tracking("display")) || -0.02;
-  const fit = Math.min(L.type("display") * 1.6, fitPx(longest, b.family("display"), weight, trackingEm, (L.w - 2 * L.safe.x) * fill));
+  // an explicit `fill` is honoured up to 30 % of the frame height; the default fit is capped a little lower
+  const cap = fillGiven ? L.h * 0.3 : Math.max(L.type("display") * 1.6, L.h * 0.14);
+  const fit = Math.min(cap, fitPx(longest, b.family("display"), weight, trackingEm, (L.w - 2 * L.safe.x) * fill));
   const px = given != null ? L.type(given as any) : fit;
   const h = px * (p.lineHeight ?? 1.12) * lines.length;
   return <Words {...p} weight={weight} size={px / L.unit} align="center" style={{ left: 0, width: L.w, top: y ?? (L.h - h) / 2, ...p.style }} />;

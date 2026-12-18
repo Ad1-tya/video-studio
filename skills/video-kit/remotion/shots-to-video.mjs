@@ -106,6 +106,52 @@ let customSrc = '';
 for (const f of ['custom/index.tsx', 'custom/index.ts']) if (exists(f)) customSrc += fs.readFileSync(path.join(dir, f), 'utf8');
 const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback']);
 
+// ---------- object-led transitions named on a shot: carry: "match-cut" | "screen-fill" | "pile-sweep" | "drop-flip" |
+// "team-pop" | "tagline-closeup" (ARCHITECTURE.md). Each becomes concrete settings here, so lint and build agree.
+const MOVES = new Set(['match-cut', 'screen-fill', 'pile-sweep', 'drop-flip', 'team-pop', 'tagline-closeup']);
+const DEVICE_SCENES = new Set(['device', 'ui-screens', 'screen-fill', 'step']);
+const autoCarry = [];
+const shapeNames = (brand.motion_tokens?.shapes ?? []).map((x) => String(x).split('/').pop().replace(/\.svg$/i, ''));
+list.forEach((s, i) => {
+  const mv = typeof s.carry === 'string' ? s.carry : s.carry && !Array.isArray(s.carry) && s.carry.move ? s.carry.move : null;
+  if (!mv || !MOVES.has(mv)) return;
+  const prev = list[i - 1];
+  s.props = { ...(s.props ?? {}) };
+  if (mv === 'match-cut') {
+    s.in ??= { type: 'match-cut', ms: 300 };
+    if (DEVICE_SCENES.has(s.scene) && prev && DEVICE_SCENES.has(prev.scene)) {
+      s.props.enter ??= 'match';
+      for (const k of ['device', 'x', 'y', 'top', 'size']) if (s.props[k] == null && prev.props?.[k] != null) s.props[k] = prev.props[k];
+    }
+  } else if (mv === 'screen-fill') {
+    const pp = prev?.props ?? {};
+    const media = prev?.media ?? pp.media;
+    if (prev && DEVICE_SCENES.has(prev.scene) && media) {
+      const kind = pp.device ?? (prev.scene === 'ui-screens' ? 'browser' : 'laptop');
+      const size = pp.size ?? (kind === 'phone' ? 420 : 1280);
+      const x = pp.x ?? 960, y = pp.top != null ? pp.top + size * 0.32 : pp.y ?? 648;
+      const id = `screen-fill-${s.id}`;
+      autoCarry.push({ id, kind: 'device', device: kind, size, color: pp.frame, fill: pp.fill, media, mediaWidth: pp.mediaWidth,
+        keys: [{ t: F(Math.max(prev.start_s, prev.end_s - 0.6)), x, y, scale: 1 }, { t: F(prev.end_s), fill: true, ease: 'move' }, { t: F(s.start_s + 0.15), fill: true }] });
+      s.in ??= { type: 'cut' };
+    } else {
+      warn(`shot ${s.id}: carry "screen-fill" needs a device shot with media before it; using zoom-through`);
+      s.in ??= { type: 'zoom-through', ms: 600 };
+    }
+  } else if (mv === 'pile-sweep') {
+    const hand = shapeNames.find((n) => /hand/i.test(n)) ?? shapeNames[0];
+    s.in ??= { type: 'wipe-linear', ms: 900, props: { dir: 'left', ...(hand ? { carrier: { shape: hand, color: 'accent', size: 1.09 } } : {}) } };
+  } else if (mv === 'drop-flip') {
+    s.in ??= { type: 'cut' };
+    if (s.props.landAt == null) s.props.landAt = 0.3;
+  } else if (mv === 'team-pop') {
+    s.in ??= { type: 'over', ms: 333 };
+  } else if (mv === 'tagline-closeup') {
+    s.in ??= { type: brand.motion_tokens?.transition ?? 'cut', ms: 333 };
+  }
+  delete s.carry;
+});
+
 const scenes = list.map((s, i) => {
   const from = Math.round(s.start_s * fps);
   const next = list[i + 1];
@@ -150,6 +196,7 @@ const scenes = list.map((s, i) => {
 //              (`at` is seconds from the shot's start; x, y on the 1920x1080 reference)
 const carryDefs = new Map();
 for (const d of shots.carry ?? []) carryDefs.set(d.id, { ...d, keys: [] });
+for (const d of autoCarry) carryDefs.set(d.id, d);
 const KEY_FIELDS = ['x', 'y', 'scale', 'rotate', 'opacity', 'ease', 'fill', 'media', 'rock', 'color'];
 for (const s of list) {
   if (s.carry == null) continue;

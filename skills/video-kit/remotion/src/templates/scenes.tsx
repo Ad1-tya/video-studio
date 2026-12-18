@@ -48,7 +48,7 @@ export const Pile: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter }) =
 
         <ShapeMotif mode="pile" start={p.start ?? enter} until={p.until ?? dur} seed={p.seed ?? 3} exclude={p.exclude} pool={p.pool} avoid={p.avoid} keepClear={p.keepClear ?? !!p.text} items={p.items} times={p.times} />
         {/* the line stays on top of the pile so it is always readable */}
-        <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal ?? b.tokens.type_reveal} size={p.size ?? "display"}
+        <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal ?? b.tokens.type_reveal} size={p.size} defaultSize="display"
           color={p.color ?? b.on(bg)} align="center" style={{ left: 0, width: L.w, top: p.y != null ? L.sy(p.y) : L.cy - (L.type(p.size ?? "display") * 1.12 * lines) / 2 }} />
       </PushIn>
     </AbsoluteFill>
@@ -66,7 +66,7 @@ export const Statement: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
   // beside an object, or placed by `textBox`: a positioned line; otherwise one line sized to fill the frame
   const textNode = o || p.textBox
     ? <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size} defaultSize="display" color={color} exitAt={p.exitAt} style={textBox(L, L.vertical ? "top" : "left", p.textBox)} align={p.textBox?.align ?? (L.vertical ? "center" : "left")} />
-    : <BigStatement text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size} color={color} exitAt={p.exitAt} fill={p.fill ?? 0.8} y={p.y != null ? L.sy(p.y) : undefined} />;
+    : <BigStatement text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal} size={p.size} color={color} exitAt={p.exitAt} fill={p.fill} y={p.y != null ? L.sy(p.y) : undefined} />;
   let obj: React.ReactNode = null;
   if (o) {
     const S = L.unit * (o.size ?? 900);
@@ -164,10 +164,10 @@ export const FlipScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
   );
   return (
     <AbsoluteFill style={{ background: bg1 }}>
-      <Words text={p.text} at={landF + 0.02 * fps} reveal={p.reveal} size={p.textSize ?? "display"} color={p.color ?? b.on(bg1)} align={L.vertical ? "center" : "left"} style={tb} lineHeight={1.12} />
+      <Words text={p.text} at={landF + 0.02 * fps} reveal={p.reveal} size={p.textSize} defaultSize="display" color={p.color ?? b.on(bg1)} align={L.vertical ? "center" : "left"} style={tb} lineHeight={1.12} />
       {sheetP > 0 && (
         <AbsoluteFill style={{ background: bg2, ...sheet.style }}>
-          <Words text={p.text2} at={flipAt + 0.08 * fps} reveal={p.reveal} size={p.textSize ?? "display"} color={p.color2 ?? b.on(bg2)} align={L.vertical ? "center" : "left"} style={tb} lineHeight={1.12} />
+          <Words text={p.text2} at={flipAt + 0.08 * fps} reveal={p.reveal} size={p.textSize} defaultSize="display" color={p.color2 ?? b.on(bg2)} align={L.vertical ? "center" : "left"} style={tb} lineHeight={1.12} />
         </AbsoluteFill>
       )}
       <div style={{ position: "absolute", left: x, top: yBase - 90 * L.unit * rise, perspective: 3200 }}>
@@ -188,15 +188,24 @@ export const CardsScene: React.FC<SceneProps> = ({ brand: b, props: p, enter }) 
   const cards: any[] = p.cards ?? [];
   return (
     <AbsoluteFill style={{ background: bg }}>
-      {p.text ? <Words text={p.text} at={p.textAt ?? enter} reveal={p.reveal} size={p.textSize ?? "headline"} color={p.color ?? b.on(bg)} align="center" style={textBox(L, p.textPos ?? "top", p.textBox)} /> : null}
+      {p.text ? <Words text={p.text} at={p.textAt ?? enter} reveal={p.reveal} size={p.textSize} defaultSize="headline" color={p.color ?? b.on(bg)} align="center" style={textBox(L, p.textPos ?? "top", p.textBox)} /> : null}
       {cards.map((c, i) => {
         const at = c.at ?? enter + m.stagger(i, 160) + m.dur("micro");
         const e = m.enter(f, at, "slow");
-        const w = c.w * L.unit, h = c.h * L.unit;
+        const w = (c.w ?? 640) * L.unit, h = (c.h ?? 520) * L.unit;
         const fl = Math.sin((f / m.fps) * 0.8 + i * 1.7) * 6 * L.unit;
         return (
           <UICard key={i} media={c.media} width={w} height={h} crop={c.crop ? [c.crop[0] * L.unit, c.crop[1] * L.unit, c.crop[2] * L.unit] : undefined}
-            style={{ left: L.sx(c.x) - w / 2, top: L.sy(c.y) - h / 2 + (1 - e) * m.distance * 2 * L.unit + fl, opacity: prog(f, at, at + m.dur("micro")), transform: `scale(${mix(0.96, 1, e)}) rotate(${c.r ?? 0}deg)` }} />
+            style={{ left: L.sx(c.x) - w / 2, top: L.sy(c.y) - h / 2 + (1 - e) * m.distance * 2 * L.unit + fl, opacity: prog(f, at, at + m.dur("micro")), transform: `scale(${mix(0.96, 1, e)}) rotate(${c.r ?? 0}deg)` }}>
+            {!c.media && (c.title || c.value || c.text) ? (
+              // a drawn UI card (no screenshot needed): label, a big value, a line
+              <div style={{ position: "absolute", inset: 0, padding: 40 * L.unit, display: "flex", flexDirection: "column", justifyContent: "center", gap: 14 * L.unit, fontFamily: b.family("body"), color: b.on(b.color(c.surface ?? "surface", "#ffffff")) }}>
+                {c.title ? <div style={{ fontSize: 34 * L.unit, opacity: 0.65 }}>{c.title}</div> : null}
+                {c.value ? <div style={{ fontFamily: b.family("display"), fontSize: (c.valueSize ?? 96) * L.unit, fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1, color: c.accent ? b.accent() : undefined, fontVariantNumeric: "tabular-nums" }}>{c.value}</div> : null}
+                {c.text ? <div style={{ fontSize: 36 * L.unit, lineHeight: 1.3 }}>{c.text}</div> : null}
+              </div>
+            ) : null}
+          </UICard>
         );
       })}
     </AbsoluteFill>
@@ -214,7 +223,7 @@ export const NumberScene: React.FC<SceneProps> = ({ brand: b, props: p, enter })
     <AbsoluteFill style={{ background: bg }}>
       <NumberRoll value={p.value} from={p.from} decimals={p.decimals} prefix={p.prefix} suffix={p.suffix} at={p.at ?? Math.min(enter, m.dur("micro"))} mode={p.mode ?? "roll"} size={size / L.unit} color={p.accent ? b.color(p.accent) : color} align="center"
         style={{ left: 0, width: L.w, top: L.cy - size * 0.75 }} />
-      {p.text ? <Words text={p.text} at={enter + m.dur("base")} reveal={p.reveal ?? "mask-up"} size={p.textSize ?? "headline"} color={color} align="center" style={{ left: 0, width: L.w, top: L.cy + size * 0.42 }} /> : null}
+      {p.text ? <Words text={p.text} at={enter + m.dur("base")} reveal={p.reveal ?? "mask-up"} size={p.textSize} defaultSize="headline" color={color} align="center" style={{ left: 0, width: L.w, top: L.cy + size * 0.42 }} /> : null}
     </AbsoluteFill>
   );
 };
@@ -235,8 +244,8 @@ export const TeamScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
   return (
     <AbsoluteFill>
       {f > full - 1 && <AbsoluteFill style={{ background: back }} />}
-      <Words text={p.text} at={p.textAt ?? full + 0.5 * fps} reveal={p.reveal} size={p.textSize ?? "display"} color={tc} align="center" exitAt={p.text2At != null ? p.text2At - 0.2 * fps : undefined} style={{ left: 0, width: L.w, top: L.sy(p.textY ?? 122) }} />
-      {p.text2 ? <Words text={p.text2} at={p.text2At} reveal={p.reveal} size={p.text2Size ?? "headline"} color={tc} align="center" style={{ left: 0, width: L.w, top: L.sy(p.text2Y ?? 78) }} /> : null}
+      <Words text={p.text} at={p.textAt ?? full + 0.5 * fps} reveal={p.reveal} size={p.textSize} defaultSize="display" color={tc} align="center" exitAt={p.text2At != null ? p.text2At - 0.2 * fps : undefined} style={{ left: 0, width: L.w, top: L.sy(p.textY ?? 122) }} />
+      {p.text2 ? <Words text={p.text2} at={p.text2At} reveal={p.reveal} size={p.text2Size} defaultSize="headline" color={tc} align="center" style={{ left: 0, width: L.w, top: L.sy(p.text2Y ?? 78) }} /> : null}
       <TeamGrid people={people} times={times} openAt={openAt} openTop={p.openTop ?? 0.37} hopAt={p.text2At} />
     </AbsoluteFill>
   );
@@ -286,7 +295,7 @@ export const QuoteScene: React.FC<SceneProps> = ({ brand: b, props: p, enter }) 
   const e = m.enter(f, nameAt, "base");
   return (
     <AbsoluteFill style={{ background: bg }}>
-      <Words text={p.text} at={enter} reveal={p.reveal ?? "mask-up"} size={p.textSize ?? "headline"} color={color} align="center" lineHeight={1.2} style={{ left: 0, width: L.w, top }} />
+      <Words text={p.text} at={enter} reveal={p.reveal ?? "mask-up"} size={p.textSize} defaultSize="headline" color={color} align="center" lineHeight={1.2} style={{ left: 0, width: L.w, top }} />
       <div style={{ position: "absolute", left: 0, width: L.w, top: top + size * 1.2 * lines + 50 * L.unit, display: "flex", justifyContent: "center", alignItems: "center", gap: 20 * L.unit, opacity: e, transform: `translateY(${(1 - e) * m.distance * L.unit * 0.5}px)` }}>
         {p.img ? <Img src={src(p.img)} style={{ width: 72 * L.unit, height: 72 * L.unit, borderRadius: 99, objectFit: "cover" }} /> : null}
         <div style={{ fontFamily: b.family("body"), fontSize: L.type("caption"), color, lineHeight: 1.25 }}>
@@ -314,7 +323,7 @@ export const StepScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter
       <div style={{ position: "absolute", left: tx, width: tw, top: L.vertical ? L.safe.y : L.h * 0.3, textAlign: hasMedia && !L.vertical ? "left" : "center", fontFamily: b.family("display"), fontSize: L.type("title"), color: b.accent(), opacity: e, transform: `translateY(${(1 - e) * 20 * L.unit}px)`, fontVariantNumeric: "tabular-nums" }}>
         {String(p.n ?? 1).padStart(2, "0")}
       </div>
-      <Words text={p.text} at={enter + m.dur("micro")} reveal={p.reveal} size={p.textSize ?? "headline"} color={color} align={hasMedia && !L.vertical ? "left" : "center"} style={{ left: tx, width: hasMedia && !L.vertical ? undefined : L.w, top: (L.vertical ? L.safe.y : L.h * 0.3) + L.type("title") * 1.4 }} />
+      <Words text={p.text} at={enter + m.dur("micro")} reveal={p.reveal} size={p.textSize} defaultSize="headline" color={color} align={hasMedia && !L.vertical ? "left" : "center"} style={{ left: tx, width: hasMedia && !L.vertical ? undefined : L.w, top: (L.vertical ? L.safe.y : L.h * 0.3) + L.type("title") * 1.4 }} />
       {hasMedia ? (
         <div style={{ position: "absolute", left: L.vertical ? L.cx : L.w * 0.715, top: L.vertical ? L.h * 0.64 : L.cy, transform: `translateY(${(1 - m.enter(f, enter + m.dur("micro"), "slow")) * L.h * 0.4}px) scale(${1 + 0.03 * prog(f, 0, dur)})` }}>
           <Device kind={p.device ?? "browser"} size={(p.size ?? (L.vertical ? 900 : 820)) * L.unit} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : undefined} color={p.frame} fill={p.fill} url={p.url} />

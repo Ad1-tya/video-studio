@@ -21,6 +21,9 @@ const SAFE: Record<Ratio, { x: number; y: number }> = {
 
 // Fallback sizes at 1080 px on the short side, used when the brand has no type_scale entry.
 const TYPE: Record<string, number> = { display: 150, headline: 104, title: 80, body: 44, caption: 34, small: 26, name: 56 };
+// Floors for video: brand type scales usually come from a website (an H1 of 68 px), which reads tiny in a film watched
+// on a phone. A named size never goes below these (px at 1080): headline >= 7 % of the short side, display >= 11 %.
+const FLOOR: Record<string, number> = { display: 120, "display xl": 140, headline: 76, h1: 76, title: 64, body: 40, lead: 40, caption: 32, small: 26, name: 48, label: 26 };
 
 export function useLayout() {
   const { width: w, height: h } = useVideoConfig();
@@ -32,8 +35,9 @@ export function useLayout() {
   /** Font size in px for a type-scale name ("display", "headline", ...) or a number at 1080p. */
   const type = (name: string | number) => {
     if (typeof name === "number") return name * unit;
-    const s = b.scale(name)?.size ?? TYPE[name.toLowerCase()] ?? TYPE.headline;
-    return s * unit * (vertical && name.toLowerCase() === "display" ? 0.8 : 1);
+    const key = name.toLowerCase();
+    const s = Math.max(b.scale(name)?.size ?? TYPE[key] ?? TYPE.headline, FLOOR[key] ?? 0);
+    return s * unit * (vertical && key === "display" ? 0.8 : 1);
   };
   const weight = (name: string) => b.scale(name)?.weight ?? 500;
   const tracking = (name: string) => {
