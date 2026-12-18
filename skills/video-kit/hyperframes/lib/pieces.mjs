@@ -140,6 +140,14 @@ export function shape(c, { name, color, size, style = {}, grain, paper, id }) {
   return el('img', { id, src: shapeUri(svg, b.color(color ?? 'fg'), { paper: paper ?? b.paper, grain }), style: { position: 'absolute', width: size, height: (size * h) / w, ...style } });
 }
 
+/** [width, height] a shape takes at `size` width. */
+export function shapeBox(c, name, size) {
+  const svg = c.svg(c.b.shape(name));
+  if (!svg) return [size, size];
+  const [, , w, h] = svg.viewBox;
+  return [size, (size * h) / w];
+}
+
 /** Beat bob: a lean that flips side on each beat, as tweens on `sel` from local frame `from`. */
 export function beatBob(c, sel, amp, from = 0) {
   const { beat, m, tl } = c;
@@ -238,17 +246,19 @@ export function shapeMotif(c, p) {
     const list = p.items ?? b.shapes.map((s, i) => ({ shape: s.name, color: cols[i % Math.max(1, cols.length)] }));
     const ts = p.times ?? (beat.has ? beat.between(s0, p.until ?? c.sc.dur).slice(0, list.length) : list.map((_, i) => s0 + i * m.dur('slow')));
     const S = p.size ?? 300 * L.unit;
-    const out = c.id('sw');
-    if (p.exitAt != null) tl.ft('#' + out, { y: 0, rotation: 0 }, { y: -560 * L.unit, rotation: 20 }, p.exitAt, 0.28 * fps, 'exit');
-    return el('div', { id: out, style: { position: 'absolute', left: 0, top: 0 } }, list.map((it, i) => {
+    const ex = c.id('sw');
+    return list.map((it, i) => {
       const a = ts[i], z = ts[i + 1] ?? 1e9;
       if (a == null) return '';
-      const id = c.id('sh');
-      tl.window('#' + id, a - 0.08 * fps, z, c.sc.span);
+      const id = c.id('sh'), w = c.id('sx');
+      tl.window('#' + w, a - 0.08 * fps, z, c.sc.span);
       const turn = i % 2 ? 1 : -1;
       tl.ft('#' + id, { y: -90 * L.unit, scale: 1.14, rotation: turn * 10 }, { y: 0, scale: 1, rotation: turn * 2 }, a - 0.08 * fps, 0.22 * fps, 'drop');
-      return shape(c, { id, name: it.shape, color: it.color, size: S, style: { left: (p.x ?? L.cx) - S / 2, top: p.y ?? L.h * 0.15 } });
-    }));
+      if (p.exitAt != null) tl.ft('#' + w, { y: 0, rotation: 0 }, { y: -560 * L.unit, rotation: 20 }, p.exitAt, 0.28 * fps, 'exit');
+      const [bw, bh] = shapeBox(c, it.shape, S);
+      return el('div', { id: w, class: ex, style: { position: 'absolute', left: (p.x ?? L.cx) - S / 2, top: p.y ?? L.h * 0.15, width: bw, height: bh } },
+        shape(c, { id, name: it.shape, color: it.color, size: S, style: { left: 0, top: 0 } }));
+    }).join('');
   }
   const end = p.until ?? c.sc.dur;
   const ts = p.times ?? (beat.has ? buildTimes(s0, end, beat.period, beat.beats) : Array.from({ length: 24 }, (_, i) => s0 + i * m.dur('micro')));
@@ -441,7 +451,8 @@ export function endCard(c, p) {
     if (s.enter === 'drop') tl.ft('#' + o, { y: -80 * L.unit, rotation: 12, scale: 1.14 }, { y: 0, rotation: 2, scale: 1 }, a - 0.02 * fps, 0.34 * fps, 'drop');
     else tl.ft('#' + o, { y: S * 0.75 }, { y: 0 }, a - 0.02 * fps, 0.72 * fps, 'enter');
     if (s.drift) tl.ft('#' + dr, { x: 0, y: 0 }, { x: -14 * L.unit, y: -10 * L.unit }, a, c.sc.dur - a, 'none');
-    html += el('div', { id: dr, style: { position: 'absolute', left: L.sx(s.x), top: L.sy(s.y) } }, el('div', { id: o }, shape(c, { name: s.shape, color: s.color, size: S, style: { left: 0, top: 0 } })));
+    const [bw, bh] = shapeBox(c, s.shape, S);
+    html += el('div', { id: dr, style: { position: 'absolute', left: L.sx(s.x), top: L.sy(s.y), width: bw, height: bh } }, el('div', { id: o, style: { position: 'absolute', inset: 0 } }, shape(c, { name: s.shape, color: s.color, size: S, style: { left: 0, top: 0 } })));
   }
   return html;
 }

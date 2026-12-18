@@ -96,7 +96,9 @@ async function main() {
   // ---------- render (silent) ----------
   const silent = path.join(work, 'silent.mp4');
   const hfArgs = ['--yes', `hyperframes@${HF_VERSION}`, 'render', work, '-o', silent, '--fps', String(fps), '--quality', quality === 'final' ? 'standard' : 'draft', '--crf', quality === 'final' ? '17' : '26'];
-  const env = { ...process.env, HYPERFRAMES_NO_TELEMETRY: '1', DO_NOT_TRACK: '1' };
+  // extracted video frames go into the work folder (deleted afterwards), not HyperFrames' shared temp cache, which
+  // grows by gigabytes with a cut-out presenter and is never cleaned
+  const env = { ...process.env, HYPERFRAMES_NO_TELEMETRY: '1', DO_NOT_TRACK: '1', HYPERFRAMES_EXTRACT_CACHE_DIR: path.join(work, 'extract') };
   try {
     env.PATH = `${path.dirname(ffmpegPath())}${path.delimiter}${env.PATH}`; // HyperFrames needs ffmpeg on PATH
   } catch {}
@@ -127,6 +129,7 @@ async function main() {
   const renderS = (Date.now() - tr) / 1000;
   if (code !== 0 || !fs.existsSync(silent)) {
     const tail = log.join('').split('\n').filter((l) => /✗|error|Error|Fix:/.test(l)).slice(-3).join(' | ') || `npx hyperframes exited ${code}`;
+    if (!args.keep) fs.rmSync(work, { recursive: true, force: true });
     fail(`HyperFrames render failed: ${tail.slice(0, 300)}`);
   }
 
@@ -141,10 +144,12 @@ async function main() {
     fs.copyFileSync(silent, name);
   }
   const info = probe(name);
+  const du = (d) => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? du(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size; } catch {} return n; };
+  const extractMb = Math.round(du(path.join(work, 'extract')) / 1e6);
   const total = (Date.now() - T0) / 1000;
   writeJson(path.join(outDir, 'hf-render.json'), {
     t: new Date().toISOString(), engine: 'hyperframes', version: HF_VERSION, file: path.basename(name), quality, ratio, size: `${info.width}x${info.height}`,
-    duration: +info.duration.toFixed(2), secs: +total.toFixed(1), render_s: +renderS.toFixed(1), bytes: fs.statSync(name).size, warnings: built.warnings,
+    duration: +info.duration.toFixed(2), secs: +total.toFixed(1), render_s: +renderS.toFixed(1), bytes: fs.statSync(name).size, temp_extract_mb: extractMb, warnings: built.warnings,
   });
   if (!args.keep) fs.rmSync(work, { recursive: true, force: true });
   say('done', `HyperFrames ${quality} ready`, { pct: 100 });

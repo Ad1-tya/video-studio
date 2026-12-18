@@ -261,9 +261,9 @@ export function chips(c, list, out) {
   return el('div', { id: wrap, style: { position: 'absolute', inset: 0 } }, list.map((ch, i) => {
     const [o, bb, a] = [c.id('cp'), c.id('cb'), c.id('ca')];
     tl.window('#' + o, ch.at);
-    tl.ft('#' + a, { opacity: 0, y: m.distance * U.u, scale: 0.85 }, { opacity: 1, y: 0, scale: 1 }, ch.at, m.dur('slow'), 'enter');
+    tl.ft('#' + a, { opacity: 0, y: m.distance * U.u, scale: 0.85, rotation: ch.rot ?? 0 }, { opacity: 1, y: 0, scale: 1, rotation: ch.rot ?? 0 }, ch.at, m.dur('slow'), 'enter');
     bob(c, '#' + bb, 8 * U.u, (2 * Math.PI) / 1.6, i * 0.31, ch.at);
-    return el('div', { id: o, style: { position: 'absolute', left: ch.x * U.u, top: ch.y * U.u } }, el('div', { id: bb }, el('div', { id: a, style: { transform: `rotate(${ch.rot ?? 0}deg)` } },
+    return el('div', { id: o, style: { position: 'absolute', left: ch.x * U.u, top: ch.y * U.u } }, el('div', { id: bb }, el('div', { id: a },
       el('div', { style: { display: 'flex', alignItems: 'center', gap: 20 * U.u, background: U.card, borderRadius: U.radius * 0.8, padding: `${26 * U.u}px ${36 * U.u}px`, boxShadow: U.shadow, border: `${1.5 * U.u}px solid ${U.border}`, fontFamily: U.body, fontSize: 44 * U.u, fontWeight: 600, color: b.fg(), whiteSpace: 'nowrap' } },
         el('div', { style: { width: 18 * U.u, height: 18 * U.u, borderRadius: 4 * U.u, background: b.accent() } }), lab(c, ch.label)))));
   }));
