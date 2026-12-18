@@ -24,7 +24,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { findBin } from "./serve.mjs";
+import { findBin, guard, safeFile } from "./serve.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -228,7 +228,8 @@ function sendFile(req, res, file) {
   const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
   if (range) {
     const start = range[1] ? Number(range[1]) : 0;
-    const end = range[2] ? Number(range[2]) : stat.size - 1;
+    const end = range[2] ? Math.min(Number(range[2]), stat.size - 1) : stat.size - 1;
+    if (!(start <= end) || start >= stat.size) { res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }); return res.end(); }
     res.writeHead(206, { "Cache-Control": "no-store", "Content-Type": type, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Accept-Ranges": "bytes", "Content-Length": end - start + 1 });
     fs.createReadStream(file, { start, end }).pipe(res);
   } else {
@@ -261,12 +262,13 @@ dataPromise.catch((e) => { console.error(String(e.message || e)); process.exit(1
 
 const server = http.createServer(async (req, res) => {
   try {
+    if (!guard(req, res, server.address().port)) return;
     const url = new URL(req.url, "http://x");
     if (url.pathname === "/") { res.writeHead(200, { "Cache-Control": "no-store", "Content-Type": TYPES[".html"] }); return res.end(html()); }
     if (url.pathname === "/data") { res.writeHead(200, { "Content-Type": TYPES[".json"] }); return res.end(JSON.stringify({ mode: MODE, ...(await dataPromise) })); }
     if (url.pathname.startsWith("/ui/")) {
       const f = path.join(HERE, path.basename(url.pathname));
-      if (exists(f)) return sendFile(req, res, f);
+      if (exists(f) && !f.endsWith(".mjs")) return sendFile(req, res, f);
     }
     if (url.pathname.startsWith("/thumbs/") && thumbDir) {
       const f = path.join(thumbDir, path.basename(url.pathname));
@@ -274,10 +276,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/file") {
       // Only files inside the studio folder (videos, logos, fonts, pattern images).
-      const f = path.resolve(ROOT, url.searchParams.get("p") || "");
-      const real = exists(f) ? fs.realpathSync(f) : f;
-      const inside = (p) => p === ROOT || p.startsWith(ROOT + path.sep);
-      if ((inside(f) || inside(real)) && exists(f) && fs.statSync(f).isFile()) return sendFile(req, res, f);
+      const f = safeFile(path.resolve(ROOT, url.searchParams.get("p") || ""), [ROOT]);
+      if (f) return sendFile(req, res, f);
       res.writeHead(404); return res.end("not found");
     }
     if (url.pathname === "/api/upload" && req.method === "POST" && MODE === "brand") {

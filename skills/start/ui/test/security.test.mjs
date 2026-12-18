@@ -1,0 +1,66 @@
+// The studio page server refuses other hosts (DNS rebinding), other origins, and paths outside what it serves.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const STUDIO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "studio.mjs");
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-sec-"));
+const P = path.join(root, "Projects", "demo");
+let proc, port;
+
+const req = (p, { method = "GET", headers = {}, body } = {}) => new Promise((res, rej) => {
+  const r = http.request({ host: "127.0.0.1", port, path: p, method, headers: { Host: `127.0.0.1:${port}`, ...headers } }, (x) => {
+    let d = ""; x.on("data", (c) => (d += c)); x.on("end", () => res({ code: x.statusCode, body: d }));
+  });
+  r.on("error", rej);
+  if (body) r.write(body);
+  r.end();
+});
+
+before(async () => {
+  fs.mkdirSync(path.join(P, "out"), { recursive: true });
+  fs.writeFileSync(path.join(root, "secret.txt"), "top secret");
+  fs.writeFileSync(path.join(P, "out", "ok.txt"), "fine");
+  fs.writeFileSync(path.join(P, ".env"), "KEY=1");
+  fs.symlinkSync(path.join(root, "secret.txt"), path.join(P, "out", "link.txt"));
+  proc = spawn(process.execPath, [STUDIO, "serve", "--root", root, "--project", "Projects/demo", "--no-open", "--port", "4890"]);
+  port = await new Promise((res) => proc.stdout.on("data", (d) => { const m = String(d).match(/:(\d+)\//); if (m) res(Number(m[1])); }));
+});
+after(() => proc.kill());
+
+test("own host works", async () => {
+  assert.equal((await req("/api/ping")).code, 200);
+  assert.equal((await req("/file?p=Projects/demo/out/ok.txt")).body, "fine");
+  assert.equal((await req("/api/ping", { headers: { Host: `localhost:${port}` } })).code, 200);
+});
+
+test("wrong Host: 403 (DNS rebinding)", async () => {
+  assert.equal((await req("/file?p=Projects/demo/out/ok.txt", { headers: { Host: `evil.example:${port}` } })).code, 403);
+  assert.equal((await req("/", { headers: { Host: "evil.example" } })).code, 403);
+});
+
+test("wrong Origin on a POST or the stream: 403", async () => {
+  const r = await req("/api/answer/script", { method: "POST", headers: { Origin: "http://evil.example", "Content-Type": "application/json" }, body: "{}" });
+  assert.equal(r.code, 403);
+  assert.ok(!fs.existsSync(path.join(P, "answers", "script.json")));
+  assert.equal((await req("/api/stream", { headers: { Origin: "http://evil.example" } })).code, 403);
+  // No Origin (the Notification hook's curl) is fine.
+  assert.equal((await req("/api/notify", { method: "POST", body: "{}" })).code, 200);
+});
+
+test("traversal, files outside the project, dotfiles and symlink escapes: refused", async () => {
+  for (const p of ["../../etc/passwd", "secret.txt", "Projects/demo/../../secret.txt", "/etc/passwd", "Projects/demo/.env", "Projects/demo/.studio.json", "Projects/demo/out/link.txt"]) {
+    const r = await req(`/file?p=${encodeURIComponent(p)}`);
+    assert.ok([403, 404].includes(r.code), `${p} -> ${r.code}`);
+  }
+  for (const p of ["../../secret.txt", "../secret.txt", ".env"]) assert.equal((await req(`/asset?p=${encodeURIComponent(p)}`)).code, 404);
+});
+
+test("unsatisfiable range: 416", async () => {
+  assert.equal((await req("/file?p=Projects/demo/out/ok.txt", { headers: { Range: "bytes=999-" } })).code, 416);
+});

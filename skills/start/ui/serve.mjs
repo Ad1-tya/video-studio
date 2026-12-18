@@ -29,6 +29,44 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PAGES = ["brief", "brand", "script", "feedback", "final"];
 
+const studioHome = () => process.env.VIDEO_STUDIO_HOME || path.join(os.homedir(), ".video-studio");
+
+/* ------------------------------------------------------------ security */
+
+/**
+ * Every request: Host must be this server (127.0.0.1:<port> or localhost:<port>), which stops DNS rebinding.
+ * POSTs and the event stream: an Origin, when sent, must be this same host. Returns true when the request may go on.
+ */
+export function guard(req, res, port) {
+  const okHosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+  const host = String(req.headers.host || "").toLowerCase();
+  let ok = okHosts.includes(host);
+  const origin = req.headers.origin;
+  if (ok && origin && (req.method !== "GET" || req.url.startsWith("/api/"))) {
+    try { ok = okHosts.includes(new URL(origin).host.toLowerCase()) && new URL(origin).host.toLowerCase() === host; } catch { ok = false; }
+  }
+  if (!ok) { res.writeHead(403, { "Content-Type": "text/plain" }); res.end("forbidden"); }
+  return ok;
+}
+
+/**
+ * A file the page may read: it and its real path (after symlinks) inside one of `bases`, no dot-named folder or file
+ * on the way (.studio.json, .env, .git, .ssh), and a regular file. Returns the path, or null.
+ */
+export function safeFile(f, bases) {
+  const inside = (p, base) => p === base || p.startsWith(base + path.sep);
+  let real;
+  try { real = fs.realpathSync(f); } catch { return null; }
+  const realBases = bases.filter(Boolean).map((b) => { try { return fs.realpathSync(b); } catch { return path.resolve(b); } });
+  const hit = (p, list) => list.find((b) => inside(p, b));
+  const base = hit(path.resolve(f), bases.filter(Boolean).map((b) => path.resolve(b))) || hit(real, realBases);
+  const realBase = hit(real, realBases);
+  if (!base || !realBase) return null;
+  if (path.relative(realBase, real).split(path.sep).some((s) => s.startsWith("."))) return null;
+  if (path.relative(base, path.resolve(f)).split(path.sep).some((s) => s.startsWith(".") && s !== "")) return null;
+  try { return fs.statSync(real).isFile() ? path.resolve(f) : null; } catch { return null; }
+}
+
 const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
 const mtime = (p) => { try { return fs.statSync(p).mtimeMs; } catch { return 0; } };
 const stamp = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "").replace("T", "-");
@@ -42,12 +80,17 @@ const fmt = (t) => {
 
 /** $FFPROBE_PATH, a sibling of $FFMPEG_PATH, the full Homebrew build, then PATH. null when none is found. */
 export function findBin(name) {
+  const exe = process.platform === "win32" ? ".exe" : "";
   const env = process.env[`${name.toUpperCase()}_PATH`];
   const cands = [];
+  const home = studioHome();
   if (env) cands.push(env);
   if (process.env.FFMPEG_PATH) cands.push(path.join(path.dirname(process.env.FFMPEG_PATH), name));
   cands.push(`/opt/homebrew/opt/ffmpeg-full/bin/${name}`, `/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`);
-  for (const d of (process.env.PATH || "").split(path.delimiter)) if (d) cands.push(path.join(d, name));
+  for (const d of (process.env.PATH || "").split(path.delimiter)) if (d) cands.push(path.join(d, name + exe));
+  // What `tools.mjs install` puts in ~/.video-studio for people without a system ffmpeg.
+  if (name === "ffmpeg") cands.push(path.join(home, "ffmpeg", "node_modules", "ffmpeg-static", `ffmpeg${exe}`));
+  if (name === "ffprobe") cands.push(path.join(home, "ffmpeg", "node_modules", "ffprobe-static", "bin", process.platform, process.arch, `ffprobe${exe}`));
   return cands.find((c) => { try { fs.accessSync(c, fs.constants.X_OK); return fs.statSync(c).isFile(); } catch { return false; } }) || null;
 }
 const run = (cmd, args) => new Promise((res) => execFile(cmd, args, { maxBuffer: 1 << 24 }, (e, out) => res(e ? null : out)));
@@ -154,7 +197,7 @@ function makeSnapshotter(projectDir, root) {
     }).filter(Boolean).sort((a, b) => b.mtime - a.mtime);
   };
   const timings = () => {
-    const g = (() => { try { return JSON.parse(fs.readFileSync(path.join(os.homedir(), ".video-studio", "timings.json"), "utf8")); } catch { return null; } })();
+    const g = (() => { try { return JSON.parse(fs.readFileSync(path.join(studioHome(), "timings.json"), "utf8")); } catch { return null; } })();
     return { global: g, project: readJson("timeline.json") };
   };
   const watched = ["brief.json", "brand.json", "directions.json", "script.json", "music/track.json", "music/alternatives.json", "music/candidates.json", "state.json", "credits.txt", "music/credits.txt", "timeline.json", "video.json", "shots.json"];
@@ -243,6 +286,7 @@ export function sendFile(req, res, file, { download = false } = {}) {
   if (range && stat.size) {
     const start = range[1] ? Number(range[1]) : Math.max(0, stat.size - Number(range[2] || 0));
     const end = range[1] && range[2] ? Math.min(Number(range[2]), stat.size - 1) : stat.size - 1;
+    if (!(start <= end) || start >= stat.size) { res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }); return res.end(); }
     res.writeHead(206, { ...head, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Content-Length": end - start + 1 });
     fs.createReadStream(file, { start, end }).pipe(res);
   } else {
@@ -376,12 +420,12 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
   const beat = setInterval(() => { for (const c of clients) c.write(": ping\n\n"); }, 15000);
 
   // Files the page may read: anything in the studio folder or the project, plus the exact music files track.json names.
+  // Files the page may read: the project, the brand folders, Output/ and Assets/ (never the whole root, which can be
+  // the home folder), plus the exact music files track.json names.
   const allowed = (f) => {
-    const inside = (p, base) => p === base || p.startsWith(base + path.sep);
-    const real = (() => { try { return fs.realpathSync(f); } catch { return f; } })();
-    if ([root, PROJECT].some((b) => inside(f, b) || inside(real, b))) return true;
+    if (safeFile(f, [PROJECT, path.join(root, "brands"), path.join(root, "Brand"), path.join(root, "Output"), path.join(root, "Assets")])) return true;
     const named = [snap.track, ...(snap.alternatives || [])].filter(Boolean).flatMap((t) => [t.file, t.preview, t.audio]).filter(Boolean).map((p) => path.resolve(PROJECT, p));
-    return named.includes(f);
+    return named.includes(path.resolve(f)) && fs.existsSync(f) && fs.statSync(f).isFile();
   };
   // Brand files: relative to the project, its public/ folder, then brands/<slug>/ and Brand/.
   const brandBases = () => {
@@ -395,8 +439,7 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
     try {
       const url = new URL(req.url, "http://x");
       const p = url.pathname;
-      // Writes only from this page (or from tools with no Origin, like the Notification hook's curl).
-      if (req.method === "POST" && req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) { res.writeHead(403); return res.end("forbidden"); }
+      if (!guard(req, res, server.address().port)) return;
       if (p === "/") { res.writeHead(200, { "Cache-Control": "no-store", "Content-Type": TYPES[".html"] }); return res.end(pageHtml("serve", "Studio")); }
       if (p === "/api/ping") return json(res, { ok: true, project: snap.project });
       if (p === "/api/project") return json(res, snap);
@@ -417,9 +460,9 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
       if (p === "/file" || p === "/asset") {
         const q = url.searchParams.get("p") || "";
         let f = null;
-        if (p === "/asset" && !path.isAbsolute(q)) f = brandBases().map((b) => path.resolve(b, q)).find((c) => exists(c) && fs.statSync(c).isFile());
+        if (p === "/asset") f = path.isAbsolute(q) ? null : brandBases().map((b) => safeFile(path.resolve(b, q), [b])).find(Boolean);
         else f = path.resolve(root, q);
-        if (f && allowed(f) && exists(f) && fs.statSync(f).isFile()) return sendFile(req, res, f, { download: url.searchParams.has("download") });
+        if (f && (p === "/asset" || allowed(f))) return sendFile(req, res, f, { download: url.searchParams.has("download") });
         res.writeHead(404); return res.end("not found");
       }
       if (p === "/api/probe") {
@@ -441,6 +484,8 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
         let b = {};
         try { b = JSON.parse((await body(req)) || "{}"); } catch {}
         // {clear:true} lowers the banner. Anything else is a Claude Code Notification hook payload (or any JSON).
+        // Idle notifications while a page waits for the user: the answer belongs on the page, so no banner.
+        if (/idle/i.test(b.notification_type || b.type || "") && snap.pending?.length) return json(res, { ok: true, ignored: "idle while a page waits" });
         if (b.clear) appendEvent(PROJECT, { step: snap.state?.step || "", kind: "clear", who: "chat", msg: "" });
         else appendEvent(PROJECT, { step: snap.state?.step || "", kind: "notification", who: "chat", msg: b.message || b.msg || b.title || "Claude needs your answer in chat.", type: b.notification_type || b.type || undefined });
         readEvents();
