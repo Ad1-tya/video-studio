@@ -22,9 +22,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 78,
+    "end_hit_s": 117.55,
+    "notes": "",
+    "bars": 41
   },
   {
     "id": "295004",
@@ -49,9 +50,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 78,
+    "end_hit_s": 51.91,
+    "notes": "",
+    "bars": 20
   },
   {
     "id": "310789",
@@ -74,9 +76,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 100,
+    "end_hit_s": 102.02,
+    "notes": "",
+    "bars": 50
   },
   {
     "id": "382675",
@@ -100,9 +103,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 100,
+    "end_hit_s": 153.47,
+    "notes": "",
+    "bars": 67
   },
   {
     "id": "440717",
@@ -124,9 +128,10 @@
     "used_by": [
       "preamb"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 114,
+    "end_hit_s": 69.28,
+    "notes": "",
+    "bars": 36
   },
   {
     "id": "471408",
@@ -147,9 +152,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 114,
+    "end_hit_s": 115.95,
+    "notes": "",
+    "bars": 64
   },
   {
     "id": "485767",
@@ -172,9 +178,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 80,
+    "end_hit_s": 61.52,
+    "notes": "",
+    "bars": 24
   },
   {
     "id": "503900",
@@ -196,9 +203,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 72,
+    "end_hit_s": 120.01,
+    "notes": "",
+    "bars": 39
   },
   {
     "id": "507219",
@@ -220,9 +228,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 117,
+    "end_hit_s": 108.21,
+    "notes": "",
+    "bars": 59
   },
   {
     "id": "520385",
@@ -247,9 +256,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 76.7,
+    "end_hit_s": 63.67,
+    "notes": "",
+    "bars": 24
   },
   {
     "id": "523181",
@@ -274,9 +284,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 73.4,
+    "end_hit_s": 59.75,
+    "notes": "",
+    "bars": 21
   },
   {
     "id": "525025",
@@ -300,9 +311,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 80,
+    "end_hit_s": 69.76,
+    "notes": "",
+    "bars": 25
   },
   {
     "id": "527077",
@@ -327,9 +339,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 76.7,
+    "end_hit_s": 82.45,
+    "notes": "",
+    "bars": 29
   },
   {
     "id": "551839",
@@ -356,9 +369,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 110,
+    "end_hit_s": 102.02,
+    "notes": "",
+    "bars": 51
   },
   {
     "id": "570537",
@@ -382,9 +396,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 73.3,
+    "end_hit_s": 101.07,
+    "notes": "",
+    "bars": 34
   },
   {
     "id": "593400",
@@ -404,9 +419,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 100,
+    "end_hit_s": 105.62,
+    "notes": "",
+    "bars": 51
   },
   {
     "id": "595450",
@@ -429,9 +445,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 124,
+    "end_hit_s": 115.01,
+    "notes": "",
+    "bars": 65
   },
   {
     "id": "599186",
@@ -455,9 +472,10 @@
       "ep1-counsellors",
       "eps-2-12"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 74.7,
+    "end_hit_s": 64.58,
+    "notes": "",
+    "bars": 22
   },
   {
     "id": "599187",
@@ -480,9 +498,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 74.7,
+    "end_hit_s": 58.41,
+    "notes": "",
+    "bars": 21
   },
   {
     "id": "620664",
@@ -505,9 +524,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 115,
+    "end_hit_s": 99.54,
+    "notes": "",
+    "bars": 50
   },
   {
     "id": "627690",
@@ -530,9 +550,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 122,
+    "end_hit_s": 87.19,
+    "notes": "",
+    "bars": 50
   },
   {
     "id": "635677",
@@ -554,9 +575,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 76.7,
+    "end_hit_s": 81.21,
+    "notes": "",
+    "bars": 29
   },
   {
     "id": "641488",
@@ -579,9 +601,10 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 100,
+    "end_hit_s": 108.32,
+    "notes": "",
+    "bars": 50
   },
   {
     "id": "641560",
@@ -605,8 +628,9 @@
     "used_by": [
       "asterconsult"
     ],
-    "bpm": null,
-    "end_hit_s": null,
-    "notes": ""
+    "bpm": 78,
+    "end_hit_s": 127.97,
+    "notes": "",
+    "bars": 48
   }
 ]
