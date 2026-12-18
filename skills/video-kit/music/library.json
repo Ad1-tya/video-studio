@@ -632,5 +632,440 @@
     "end_hit_s": 127.97,
     "notes": "",
     "bars": 48
+  },
+  {
+    "id": "508963",
+    "title": "Piano - Piano Music",
+    "artist": "PaulYudin",
+    "url": "https://pixabay.com/music/solo-piano-piano-piano-music-508963/",
+    "duration_s": 131,
+    "moods": [
+      "Calm",
+      "Relaxing",
+      "Emotional",
+      "Soft",
+      "Gentle"
+    ],
+    "genres": [
+      "Piano",
+      "Ambient"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 124,
+    "end_hit_s": 126.06,
+    "notes": "",
+    "bars": 68
+  },
+  {
+    "id": "469136",
+    "title": "Ambient Outro Music - Calm Cinematic Ending",
+    "artist": "OpenMindAudio",
+    "url": "https://pixabay.com/music/ambient-ambient-outro-music-calm-cinematic-ending-469136/",
+    "duration_s": 128,
+    "moods": [
+      "Calm",
+      "Relaxing",
+      "Atmospheric",
+      "Emotional",
+      "Cinematic"
+    ],
+    "genres": [
+      "Ambient",
+      "Cinematic",
+      "Outro"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 105,
+    "end_hit_s": 119.81,
+    "notes": "",
+    "bars": 56
+  },
+  {
+    "id": "554832",
+    "title": "Ambient Piano Ambient Technology",
+    "artist": "AudioDollar",
+    "url": "https://pixabay.com/music/ambient-ambient-piano-ambient-technology-554832/",
+    "duration_s": 124,
+    "moods": [
+      "Calm",
+      "Calming",
+      "Beautiful",
+      "Minimal"
+    ],
+    "genres": [
+      "Piano",
+      "Ambient"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 80,
+    "end_hit_s": 116.02,
+    "notes": "",
+    "bars": 41
+  },
+  {
+    "id": "614895",
+    "title": "Inspiring Piano Cinematic Trailer",
+    "artist": "Kulakovka",
+    "url": "https://pixabay.com/music/epic-classical-inspiring-piano-cinematic-trailer-614895/",
+    "duration_s": 118,
+    "moods": [
+      "Inspiring",
+      "Uplifting",
+      "Epic",
+      "Cinematic"
+    ],
+    "genres": [
+      "Piano",
+      "Cinematic Trailer",
+      "Orchestral"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 180,
+    "end_hit_s": 113.07,
+    "notes": "",
+    "bars": 89
+  },
+  {
+    "id": "640312",
+    "title": "Inspirational Epic",
+    "artist": "AtlasAudio",
+    "url": "https://pixabay.com/music/orchestral-inspirational-epic-640312/",
+    "duration_s": 126,
+    "moods": [
+      "Inspiring",
+      "Uplifting",
+      "Epic",
+      "Powerful",
+      "Heroic"
+    ],
+    "genres": [
+      "Orchestral",
+      "Cinematic"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 140,
+    "end_hit_s": 119.62,
+    "notes": "",
+    "bars": 73
+  },
+  {
+    "id": "459893",
+    "title": "Cinematic Outro (Afterglow Exit)",
+    "artist": "OpenMindAudio",
+    "url": "https://pixabay.com/music/introoutro-cinematic-outro-afterglow-exit-459893/",
+    "duration_s": 145,
+    "moods": [
+      "Emotional",
+      "Inspiring",
+      "Cinematic"
+    ],
+    "genres": [
+      "Cinematic",
+      "Outro",
+      "Orchestral"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 108,
+    "end_hit_s": 134.53,
+    "notes": "",
+    "bars": 66
+  },
+  {
+    "id": "573883",
+    "title": "Lofi Chill Vlog Beats",
+    "artist": "alex-morgan",
+    "url": "https://pixabay.com/music/lofi-lofi-chill-vlog-beats-573883/",
+    "duration_s": 145,
+    "moods": [
+      "Chill",
+      "Relaxing",
+      "Mellow",
+      "Smooth"
+    ],
+    "genres": [
+      "Lo-Fi",
+      "Beats"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 150,
+    "end_hit_s": 134.0,
+    "notes": "",
+    "bars": 91
+  },
+  {
+    "id": "587404",
+    "title": "Lofi Beat Homework Focus Concentration",
+    "artist": "alex-morgan",
+    "url": "https://pixabay.com/music/beats-lofi-beat-homework-focus-concentration-587404/",
+    "duration_s": 147,
+    "moods": [
+      "Chill",
+      "Focus",
+      "Relaxing",
+      "Mellow"
+    ],
+    "genres": [
+      "Lo-Fi",
+      "Beats"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 172,
+    "end_hit_s": 137.5,
+    "notes": "",
+    "bars": 105
+  },
+  {
+    "id": "576576",
+    "title": "Lofi Study",
+    "artist": "The_Mountain",
+    "url": "https://pixabay.com/music/old-school-hip-hop-lofi-study-576576/",
+    "duration_s": 126,
+    "moods": [
+      "Chill",
+      "Relaxing",
+      "Mellow"
+    ],
+    "genres": [
+      "Lo-Fi",
+      "Study"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 176,
+    "end_hit_s": 119.42,
+    "notes": "",
+    "bars": 93
+  },
+  {
+    "id": "576594",
+    "title": "Upbeat Corporate",
+    "artist": "The_Mountain",
+    "url": "https://pixabay.com/music/corporate-upbeat-corporate-576594/",
+    "duration_s": 103,
+    "moods": [
+      "Upbeat",
+      "Positive",
+      "Energetic",
+      "Uplifting",
+      "Motivational"
+    ],
+    "genres": [
+      "Corporate",
+      "Upbeat"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 80,
+    "end_hit_s": 90.77,
+    "notes": "",
+    "bars": 34
+  },
+  {
+    "id": "635584",
+    "title": "Corporate",
+    "artist": "AtlasAudio",
+    "url": "https://pixabay.com/music/corporate-corporate-635584/",
+    "duration_s": 110,
+    "moods": [
+      "Positive",
+      "Inspiring",
+      "Uplifting",
+      "Motivational"
+    ],
+    "genres": [
+      "Corporate"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 88,
+    "end_hit_s": 101.47,
+    "notes": "",
+    "bars": 41
+  },
+  {
+    "id": "487021",
+    "title": "Positive",
+    "artist": "The_Mountain",
+    "url": "https://pixabay.com/music/upbeat-positive-487021/",
+    "duration_s": 76,
+    "moods": [
+      "Positive",
+      "Happy",
+      "Upbeat"
+    ],
+    "genres": [
+      "Upbeat",
+      "Corporate"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 75,
+    "end_hit_s": 65.91,
+    "notes": "",
+    "bars": 24
+  },
+  {
+    "id": "499581",
+    "title": "Technology - Tech Technology 90 Second",
+    "artist": "BombinSound",
+    "url": "https://pixabay.com/music/electronic-technology-tech-technology-90-second-499581/",
+    "duration_s": 90,
+    "moods": [
+      "Modern",
+      "Digital",
+      "Upbeat",
+      "Inspiring"
+    ],
+    "genres": [
+      "Electronic",
+      "Tech Corporate"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 77,
+    "end_hit_s": 80.89,
+    "notes": "",
+    "bars": 29
+  },
+  {
+    "id": "636759",
+    "title": "Technology",
+    "artist": "AtlasAudio",
+    "url": "https://pixabay.com/music/beats-technology-636759/",
+    "duration_s": 99,
+    "moods": [
+      "Modern",
+      "Digital",
+      "Futuristic",
+      "Innovative"
+    ],
+    "genres": [
+      "Electronic",
+      "Tech Corporate"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 140,
+    "end_hit_s": 89.37,
+    "notes": "",
+    "bars": 58
+  },
+  {
+    "id": "514734",
+    "title": "Technology Background Technology Corporate",
+    "artist": "AudioDollar",
+    "url": "https://pixabay.com/music/corporate-technology-background-technology-corporate-514734/",
+    "duration_s": 118,
+    "moods": [
+      "Modern",
+      "Digital",
+      "Corporate",
+      "Clean"
+    ],
+    "genres": [
+      "Electronic",
+      "Tech Corporate"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 80,
+    "end_hit_s": 112.03,
+    "notes": "",
+    "bars": 40
+  },
+  {
+    "id": "636462",
+    "title": "Acoustic Guitar",
+    "artist": "tape-echo",
+    "url": "https://pixabay.com/music/ambient-acoustic-guitar-636462/",
+    "duration_s": 145,
+    "moods": [
+      "Warm",
+      "Relaxing",
+      "Calm",
+      "Peaceful",
+      "Soft"
+    ],
+    "genres": [
+      "Acoustic",
+      "Guitar"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 89,
+    "end_hit_s": 139.44,
+    "notes": "",
+    "bars": 54
+  },
+  {
+    "id": "500586",
+    "title": "Summer",
+    "artist": "prettyjohn1",
+    "url": "https://pixabay.com/music/alternative-hip-hop-summer-500586/",
+    "duration_s": 107,
+    "moods": [
+      "Warm",
+      "Happy",
+      "Summer",
+      "Uplifting"
+    ],
+    "genres": [
+      "Acoustic",
+      "Pop"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 95,
+    "end_hit_s": 99.81,
+    "notes": "",
+    "bars": 43
+  },
+  {
+    "id": "619516",
+    "title": "Indie Acoustic",
+    "artist": "JonasBlakewood",
+    "url": "https://pixabay.com/music/folk-indie-acoustic-619516/",
+    "duration_s": 83,
+    "moods": [
+      "Warm",
+      "Soft",
+      "Friendly"
+    ],
+    "genres": [
+      "Acoustic",
+      "Indie Folk"
+    ],
+    "content_id_checked": "2026-12-18",
+    "content_id": false,
+    "used_by": [],
+    "bpm": 120,
+    "end_hit_s": 72.98,
+    "notes": "",
+    "bars": 41
   }
 ]
