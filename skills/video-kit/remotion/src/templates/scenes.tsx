@@ -11,12 +11,12 @@ import { mix, prog, useBeat, useMotion } from "../lib/motion";
 import { useLayout } from "../lib/layout";
 import { BigStatement, NumberRoll, Words } from "../pieces/type";
 import { DropSettle, Shape, ShapeMotif } from "../pieces/objects";
-import { Device, PushIn, UICard, deviceHeight } from "../pieces/screens";
+import { Device, PushIn, ScrollPage, UICard, deviceHeight } from "../pieces/screens";
 import { TeamGrid } from "../pieces/people";
 import { EndCard, LogoBuild } from "../pieces/endings";
 import { inLook, transitionEase } from "../pieces/transitions";
 import { Img } from "remotion";
-import { EndCardStack, moreScenes, useStacked } from "./scenes-ui";
+import { EndCardStack, moreScenes, ScreenHighlight, useStacked } from "./scenes-ui";
 import { src } from "../lib/assets";
 
 const Bg: React.FC<{ color: string }> = ({ color }) => <AbsoluteFill style={{ background: color }} />;
@@ -45,9 +45,11 @@ export const Pile: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter }) =
   return (
     <AbsoluteFill style={{ background: bg }}>
       <PushIn to={p.push ?? 1.02}>
+
+        <ShapeMotif mode="pile" start={p.start ?? enter} until={p.until ?? dur} seed={p.seed ?? 3} exclude={p.exclude} pool={p.pool} avoid={p.avoid} keepClear={p.keepClear ?? !!p.text} items={p.items} times={p.times} />
+        {/* the line stays on top of the pile so it is always readable */}
         <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter} reveal={p.reveal ?? b.tokens.type_reveal} size={p.size ?? "display"}
           color={p.color ?? b.on(bg)} align="center" style={{ left: 0, width: L.w, top: p.y != null ? L.sy(p.y) : L.cy - (L.type(p.size ?? "display") * 1.12 * lines) / 2 }} />
-        <ShapeMotif mode="pile" start={p.start ?? enter} until={p.until ?? dur} seed={p.seed ?? 3} exclude={p.exclude} pool={p.pool} avoid={p.avoid} items={p.items} times={p.times} />
       </PushIn>
     </AbsoluteFill>
   );
@@ -119,7 +121,13 @@ export const DeviceScene: React.FC<SceneProps> = ({ brand: b, props: p, dur, ent
     <AbsoluteFill style={{ background: bg }}>
       {p.text ? <Words text={p.text} times={p.wordTimes} at={p.textAt ?? enter + (mode === "match" ? 0.26 * fps : 0)} reveal={p.reveal} size={p.textSize} defaultSize="headline" color={p.color ?? b.on(bg)} align={textPos === "left" ? "left" : "center"} style={textBox(L, textPos, p.textY != null ? { y: p.textY, ...p.textBox } : p.textBox)} /> : null}
       <div style={{ position: "absolute", left: x, top: y + L.h * fall + rise, transform: `rotate(${7 * fall}deg) scale(${push * kick * scale})`, transformOrigin: origin, opacity: mode === "fade" ? e : 1 }}>
-        <Device kind={kind} size={S} color={p.frame ?? p.color2 ?? undefined} solid={p.solid} fill={p.fill ?? (kind === "browser" ? "surface" : "#ffffff")} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : undefined} mediaOffset={off} scroll={scroll} url={p.url} />
+        <Device kind={kind} size={S} color={p.frame ?? p.color2 ?? undefined} solid={p.solid} fill={p.fill ?? (kind === "browser" ? "surface" : "#ffffff")} media={p.media} mediaWidth={p.mediaWidth ? p.mediaWidth * L.unit : undefined} mediaOffset={off} scroll={scroll} url={p.url}
+          screen={p.highlight && p.media ? (
+            <>
+              <ScrollPage src={p.media} width={(p.mediaWidth ?? (kind === "phone" ? p.size ?? 420 : (p.size ?? 1280) * (kind === "laptop" ? 0.8 : 1))) * L.unit} from={scroll?.from ?? 0} to={scroll?.to ?? 0} at={scroll?.at} dur={scroll?.dur} offset={off} />
+              <ScreenHighlight rect={p.highlight} at={p.highlightAt ?? enter + m.dur("hero")} />
+            </>
+          ) : undefined} />
       </div>
     </AbsoluteFill>
   );

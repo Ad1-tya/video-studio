@@ -58,16 +58,53 @@ function conv(o) {
 const SIZES = { '16x9': [1920, 1080], '9x16': [1080, 1920], '4x5': [1080, 1350], '1x1': [1080, 1080] };
 const ratio = shots.ratio ?? '16x9';
 const [W, H] = SIZES[ratio] ?? SIZES['16x9'];
-const list = [...(shots.shots ?? [])].sort((a, b) => a.start_s - b.start_s);
-if (!list.length) fail('shots.json has no shots');
-const lastEnd = list[list.length - 1].end_s;
-const lengthS = Number(opt('length') ?? shots.length_s ?? lastEnd ?? 30);
+const raw = shots.shots ?? [];
+if (!raw.length) fail('shots.json has no shots');
+// the music grid (seconds), for shots timed in beats
+const beatsS = exists('beats.json') ? (read('beats.json').beats ?? []) : opt('grid') ? (() => { const [o, p] = opt('grid').split(',').map(Number); const b = []; for (let t = o; t < 600; t += p) b.push(t); return b; })() : [];
+const snap = (t) => (beatsS.length ? beatsS.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a), beatsS[0]) : t);
+
+// ---------- timing: each shot needs a start (start_s, s, or right after the previous shot) and a length
+// (end_s, dur_s, dur_ms, dur, or beats = a count of beats on beats.json); the last shot may run to the video's length.
+const allTimed = raw.every((s) => s.start_s != null || s.s != null);
+const ordered = allTimed ? [...raw].sort((a, b) => (a.start_s ?? a.s) - (b.start_s ?? b.s)) : raw;
+const lengthArg = opt('length') ?? shots.length_s;
+let cursor = 0;
+const timed = ordered.map((s, i) => {
+  let start = s.start_s ?? s.s ?? cursor;
+  let len = null;
+  if (s.end_s != null) len = s.end_s - start;
+  else if (s.dur_s != null) len = s.dur_s;
+  else if (s.dur_ms != null) len = s.dur_ms / 1000;
+  else if (typeof s.dur === 'number') len = s.dur;
+  else if (ordered[i + 1] && (ordered[i + 1].start_s != null || ordered[i + 1].s != null)) len = (ordered[i + 1].start_s ?? ordered[i + 1].s) - start;
+  else if (s.beats != null) {
+    if (!beatsS.length) fail(`shot ${s.id ?? i + 1} is timed in beats but there is no beats.json (or --grid)`);
+    if (s.start_s == null && s.s == null && i > 0) start = snap(start);
+    let k = beatsS.findIndex((b) => b >= start - 0.02);
+    if (k < 0) k = beatsS.length - 1;
+    const endIdx = k + Math.round(s.beats);
+    const period = beatsS.length > 1 ? (beatsS[beatsS.length - 1] - beatsS[0]) / (beatsS.length - 1) : 0.5;
+    const end = endIdx < beatsS.length ? beatsS[endIdx] : beatsS[beatsS.length - 1] + (endIdx - beatsS.length + 1) * period;
+    len = end - start;
+  }
+  const next = ordered[i + 1];
+  if (len == null && next && (next.start_s != null || next.s != null)) len = (next.start_s ?? next.s) - start;
+  if (len == null && i === ordered.length - 1 && lengthArg != null) len = Number(lengthArg) - start;
+  if (len == null || !Number.isFinite(len) || len <= 0 || !Number.isFinite(start))
+    fail(`shot ${s.id ?? i + 1} has no usable timing: give start_s and end_s, or dur_s / dur_ms, or beats (counted on beats.json)`);
+  cursor = start + len;
+  return { ...s, start_s: start, end_s: start + len };
+});
+const list = timed;
+const lengthS = Number(lengthArg ?? list[list.length - 1].end_s);
 const total = Math.round(lengthS * fps);
 
+const IN_TYPES = new Set(['cut', 'color-flip', 'wipe-linear', 'wipe-radial', 'wipe-iris', 'iris', 'wipe-shape', 'wipe-torn', 'push', 'soft-push', 'match-cut', 'object', 'zoom-through', 'morph', 'mask-reveal', 'light-streak', 'whip', 'flip', 'glitch', 'over', 'wipe', 'torn']);
 const KIT_SCENES = new Set(['pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'quote', 'step', 'ui-screens', 'cards-pick', 'typed-prompt', 'wordmark', 'presenter', 'face-window', 'full-page']);
 let customSrc = '';
 for (const f of ['custom/index.tsx', 'custom/index.ts']) if (exists(f)) customSrc += fs.readFileSync(path.join(dir, f), 'utf8');
-const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx']);
+const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx']);
 
 const scenes = list.map((s, i) => {
   const from = Math.round(s.start_s * fps);
@@ -90,6 +127,7 @@ const scenes = list.map((s, i) => {
     if (t.reveal && props.reveal == null) props.reveal = t.reveal; // the HyperFrames fallback reads props.reveal
   }
   if (s.in) {
+    if (!IN_TYPES.has(s.in.type)) warn(`shot ${s.id}: unknown transition "${s.in.type}" (drawn as a cut)`);
     const ms = s.in.ms ?? s.in.dur_ms ?? (s.in.dur_s != null ? s.in.dur_s * 1000 : 0);
     sc.in = { type: s.in.type, dur: Math.round((ms / 1000) * fps) };
     if (s.in.ease) sc.in.ease = s.in.ease;
@@ -119,8 +157,11 @@ if (exists('beats.json')) {
 let sfx;
 if (exists('sfx.json')) {
   try {
-    const raw = read('sfx.json');
-    sfx = (Array.isArray(raw) ? raw : raw.sfx ?? []).map(({ t_s, ...e }) => ({ ...e, t: F(t_s ?? e.t ?? 0) }));
+    const rawSfx = read('sfx.json');
+    const list_ = Array.isArray(rawSfx) ? rawSfx : rawSfx.sfx ?? [];
+    // sfx.json uses t_s (seconds); a bare t is taken as frames, as in video.json
+    sfx = list_.map(({ t_s, ...e }) => ({ ...e, t: t_s != null ? F(t_s) : Number(e.t ?? 0) }));
+    if (list_.some((e) => e.t_s == null)) warn('sfx.json entries without t_s were read as frames (use t_s, seconds)');
   } catch {
     warn('sfx.json unreadable, skipped');
   }

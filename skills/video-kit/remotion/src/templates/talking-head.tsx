@@ -243,9 +243,11 @@ const InfoCard: React.FC<{ c?: CardT; b: BrandApi; vis?: number }> = ({ c, b, vi
           </div>
         ) : null}
         {c.items.map((it, i) => {
-          const on = f >= it.at ? m.enter(f, it.at, "base") : 0;
+          // a row appears when it is spoken, never as an empty row waiting for the talk
+          if (f < it.at) return null;
+          const on = m.enter(f, it.at, "base");
           return (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 26 * ui.u, padding: `${26 * ui.u}px ${30 * ui.u}px`, marginTop: 14 * ui.u, borderRadius: ui.radius * 0.7, background: withAlpha(b.accent(), 0.07 * on), border: `${1.5 * ui.u}px solid ${on > 0.5 ? withAlpha(b.accent(), 0.18) : ui.border}`, transform: `scale(${0.97 + 0.03 * on})` }}>
+            <div key={i} style={{ opacity: Math.min(1, on * 1.5), display: "flex", alignItems: "center", gap: 26 * ui.u, padding: `${26 * ui.u}px ${30 * ui.u}px`, marginTop: 14 * ui.u, borderRadius: ui.radius * 0.7, background: withAlpha(b.accent(), 0.07 * on), border: `${1.5 * ui.u}px solid ${on > 0.5 ? withAlpha(b.accent(), 0.18) : ui.border}`, transform: `scale(${0.97 + 0.03 * on})` }}>
               <Check b={b} on={on} size={54 * ui.u} />
               <div style={{ fontSize: 44 * ui.u, fontWeight: 600, color: on > 0.5 ? b.fg() : withAlpha(b.fg(), 0.5) }}>{applyRules(it.label, r)}</div>
             </div>

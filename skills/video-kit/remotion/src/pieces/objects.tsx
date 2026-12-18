@@ -83,7 +83,7 @@ export function buildTimes(start: number, until: number, period: number, beats: 
   return out;
 }
 
-function autoItems(n: number, b: ReturnType<typeof useBrand>, w: number, h: number, avoid: number[], seed: number, exclude: string[], pool?: string[]): Item[] {
+function autoItems(n: number, b: ReturnType<typeof useBrand>, w: number, h: number, avoid: number[], seed: number, exclude: string[], pool?: string[], keepClear = false): Item[] {
   const r = seeded(seed);
   const names = pool?.length ? pool : b.shapes.map((s) => s.name).filter((s) => !exclude.includes(s));
   const cols = b.shapeColors();
@@ -99,7 +99,8 @@ function autoItems(n: number, b: ReturnType<typeof useBrand>, w: number, h: numb
       cells.push({ x, y, inside });
     }
   // outside cells first (in random order), then the ones over the text
-  const order = [...cells.filter((c) => !c.inside).sort(() => r() - 0.5), ...cells.filter((c) => c.inside).sort(() => r() - 0.5)];
+  const outside = cells.filter((c) => !c.inside).sort(() => r() - 0.5);
+  const order = keepClear ? outside : [...outside, ...cells.filter((c) => c.inside).sort(() => r() - 0.5)];
   const out: Item[] = [];
   for (let k = 0; k < n; k++) {
     const c = order[k % order.length];
@@ -127,11 +128,13 @@ export const ShapeMotif: React.FC<{
   exclude?: string[];
   /** shape names to draw from; repeat a name to make it more frequent */
   pool?: string[];
+  /** never drop shapes inside `avoid` (keeps a headline readable) */
+  keepClear?: boolean;
   x?: number; y?: number; size?: number;
   exitAt?: number;
   /** a sweeping edge (px from the left) that clears shapes as it passes, for a carrier wipe */
   clearX?: number;
-}> = ({ mode = "pile", items, times, start, until, avoid = [0.15, 0.3, 0.7, 0.4], seed = 3, exclude = [], pool, x, y, size, exitAt, clearX }) => {
+}> = ({ mode = "pile", items, times, start, until, avoid = [0.15, 0.3, 0.7, 0.4], seed = 3, exclude = [], pool, keepClear, x, y, size, exitAt, clearX }) => {
   const f = useCurrentFrame();
   const b = useBrand();
   const m = useMotion();
@@ -175,7 +178,7 @@ export const ShapeMotif: React.FC<{
   // pile
   const end = until ?? sc.dur;
   const ts = times ?? (beat.has ? buildTimes(s0, end, beat.period, beat.beats) : Array.from({ length: 24 }, (_, i) => s0 + i * m.dur("micro")));
-  const list = (items as Item[]) ?? autoItems(ts.length, b, L.w, L.h, avoid, seed, exclude, pool);
+  const list = (items as Item[]) ?? autoItems(ts.length, b, L.w, L.h, avoid, seed, exclude, pool, keepClear);
   return (
     <>
       {list.map((it, i) => {

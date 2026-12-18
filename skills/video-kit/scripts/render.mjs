@@ -135,8 +135,8 @@ async function main() {
   };
 
   // ---------- bundle (cached by kit source + the project's custom scenes) ----------
-  const customDir = path.join(proj, 'custom');
-  const hasCustom = fs.existsSync(path.join(customDir, 'index.ts')) || fs.existsSync(path.join(customDir, 'index.tsx'));
+  const customDir = proj ? path.join(proj, 'custom') : null;
+  const hasCustom = !!customDir && (fs.existsSync(path.join(customDir, 'index.ts')) || fs.existsSync(path.join(customDir, 'index.tsx')));
   const kitHash = sha(hashDir(path.join(kit, 'src')) + fs.readFileSync(path.join(kit, 'package.json')));
   const bundleKey = kitHash.slice(0, 12) + (hasCustom ? '-' + hashDir(customDir).slice(0, 8) : '');
   const bundlesDir = ensureDir(path.join(home, 'bundles'));
@@ -168,7 +168,13 @@ async function main() {
     for (const { d } of old) fs.rmSync(path.join(bundlesDir, d), { recursive: true, force: true });
   }
   // A per-project view of the shared bundle: same files, with public/ pointing at the project's public folder.
-  const serveDir = path.join(bundlesDir, `serve-${sha(proj ?? `warm-${process.pid}`).slice(0, 10)}`);
+  // clear serve folders left by runs that crashed (older than a day)
+  for (const d of fs.readdirSync(bundlesDir)) {
+    if (!d.startsWith('serve-')) continue;
+    try { if (Date.now() - fs.statSync(path.join(bundlesDir, d)).mtimeMs > 864e5) fs.rmSync(path.join(bundlesDir, d), { recursive: true, force: true }); } catch {}
+  }
+  // one folder per run (project, mode and process), so parallel renders of one project don't delete each other's
+  const serveDir = path.join(bundlesDir, `serve-${sha(proj ?? 'warm').slice(0, 10)}-${MODE}-${process.pid}`);
   fs.rmSync(serveDir, { recursive: true, force: true });
   ensureDir(serveDir);
   // Remotion's file server refuses symlinked files, so bundle files are hard-linked (copied if that fails);
@@ -182,7 +188,12 @@ async function main() {
     }
   };
   linkTree(bundleDir, serveDir);
-  fs.symlinkSync(publicDir, path.join(serveDir, 'public'));
+  // a directory junction on Windows (no admin rights needed); a copy if links are not allowed at all
+  try {
+    fs.symlinkSync(publicDir, path.join(serveDir, 'public'), process.platform === 'win32' ? 'junction' : 'dir');
+  } catch {
+    fs.cpSync(publicDir, path.join(serveDir, 'public'), { recursive: true });
+  }
 
   // ---------- browser: Remotion's headless shell, Google Chrome if that fails ----------
   const chromeApp = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -276,7 +287,7 @@ async function main() {
   const scenes = [...video.scenes].sort((a, b) => a.from - b.from);
   const overlap = (t) => (!t || !t.dur ? 0 : ['cut', 'match-cut', 'object'].includes(t.type) ? 0 : t.dur);
   const publicHash = hashDir(publicDir, false);
-  const common = sha(JSON.stringify({ bundleKey, brand: video.brand, w: video.width, h: video.height, fps: video.fps, template: video.template, beats: video.beats ?? null, quality, publicHash }));
+  const common = sha(JSON.stringify({ bundleKey, brand: video.brand, w: video.width, h: video.height, fps: video.fps, template: video.template, beats: video.beats ?? null, text: video.text ?? null, quality, publicHash }));
   const segs = [];
   for (let i = 0; i < scenes.length; i++) {
     const a = i === 0 ? 0 : scenes[i].from;
@@ -284,7 +295,7 @@ async function main() {
     if (b < a) continue;
     const prev = scenes[i - 1];
     // what can be seen in these frames: this scene, and the previous one under its entry transition
-    const key = sha(common + JSON.stringify(scenes[i]) + (prev && overlap(scenes[i].in) ? JSON.stringify(prev) : '') + `${a}-${b}`);
+    const key = sha(common + JSON.stringify(scenes[i]) + (prev && overlap(scenes[i].in) ? JSON.stringify(prev) : '') + JSON.stringify(scenes[i + 1]?.in ?? null) + `${a}-${b}`);
     segs.push({ id: scenes[i].id, a, b, key });
   }
   // --frames a-b: render just that range to out/test-a-b.mp4 (no cache, no audio), for timing and spot checks

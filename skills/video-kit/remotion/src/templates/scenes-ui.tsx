@@ -63,6 +63,20 @@ const ScreenStack: React.FC<{ screens: Screen[]; w: number; enter: number; dur: 
   );
 };
 
+/** An accent outline around one area of a screen (x, y, w, h as 0..1 of the screen); the rest dims a little. */
+export const ScreenHighlight: React.FC<{ rect: [number, number, number, number]; at: number }> = ({ rect, at }) => {
+  const f = useCurrentFrame();
+  const m = useMotion();
+  const b = useBrand();
+  const L = useLayout();
+  const h = prog(f, at, at + m.dur("base"), m.ease("enter"));
+  if (h <= 0) return null;
+  return (
+    <div style={{ position: "absolute", left: `${rect[0] * 100}%`, top: `${rect[1] * 100}%`, width: `${rect[2] * 100}%`, height: `${rect[3] * 100}%`,
+      borderRadius: b.radius * L.unit, boxShadow: `0 0 0 ${3 * L.unit}px ${withAlpha(b.accent(), h)}, 0 0 0 9999px ${withAlpha(b.fg(), 0.16 * h)}`, transform: `scale(${mix(1.04, 1, h)})` }} />
+  );
+};
+
 export const UiScreens: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter }) => {
   const L = useLayout();
   const f = useCurrentFrame();

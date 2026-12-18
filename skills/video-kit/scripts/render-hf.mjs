@@ -96,27 +96,17 @@ async function main() {
       video.height = Math.round((video.height * k) / 2) * 2;
     }
   }
-  // --scenes: only those scenes, moved to start at 0
-  let offset = 0;
-  if (args.scenes && MODE === 'render') {
-    const want = new Set(String(args.scenes).split(',').map((s) => s.trim()));
-    const all = [...video.scenes].sort((a, b) => a.from - b.from);
-    const keep = all.filter((s) => want.has(String(s.id)));
-    if (!keep.length) fail(`no scenes ${args.scenes} in video.json`);
-    offset = keep[0].from;
-    const last = keep[keep.length - 1];
-    video.scenes = keep.map((s) => ({ ...s, from: s.from - offset }));
-    video.duration = last.from + last.dur - offset;
-    if (video.beats) for (const k of ['beats', 'bars', 'hits']) video.beats[k] = (video.beats[k] ?? []).map((f) => f - offset).filter((f) => f >= 0);
-    for (const s of video.scenes) if (s.props?.captions?.words) s.props.captions = { ...s.props.captions, words: s.props.captions.words.map((w) => ({ ...w, start: w.start - offset / fps, end: w.end - offset / fps })), until_s: s.props.captions.until_s != null ? s.props.captions.until_s - offset / fps : undefined };
-  }
+  // --scenes: render.mjs re-renders just those scenes and joins them with its cached others. HyperFrames keeps no scene
+  // cache, so it renders the whole video again: the preview is always the full film, never a fragment.
+  const offset = 0;
+  if (args.scenes && MODE === 'render') console.log(`note: HyperFrames has no scene cache; rendering the whole video for scenes ${args.scenes}`);
   const publicDir = ensureDir(path.join(proj, 'public'));
   const outDir = ensureDir(path.join(proj, 'out'));
 
   // ---------- build the HyperFrames project in a temp folder (never inside the project) ----------
   say('progress', 'Building the HyperFrames scenes', { pct: 1 });
   const { buildHf } = await import(pathToFileURL(path.join(kitDir(), 'hyperframes', 'build.mjs')).href);
-  const work = path.join(os.tmpdir(), `vk-hf-${crypto.createHash('sha1').update(proj).digest('hex').slice(0, 10)}`);
+  const work = path.join(os.tmpdir(), `vk-hf-${crypto.createHash('sha1').update(proj).digest('hex').slice(0, 10)}-${MODE}-${process.pid}`);
   fs.rmSync(work, { recursive: true, force: true });
   ensureDir(work);
   const built = buildHf(video, { publicDir, dir: work });
@@ -164,7 +154,7 @@ async function main() {
   let lastPct = -1;
   const log = [];
   const code = await new Promise((resolve) => {
-    const child = spawn(npx, hfArgs, { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(npx, hfArgs, { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
     const onData = (buf) => {
       const s = buf.toString();
       log.push(s);
@@ -228,7 +218,7 @@ async function main() {
 function runNpx(cmd, argv, { env, cwd }) {
   return new Promise((resolve) => {
     let out = '';
-    const child = spawn(cmd, argv, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(cmd, argv, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
     child.stdout.on('data', (b) => (out = (out + b).slice(-20000)));
     child.stderr.on('data', (b) => (out = (out + b).slice(-20000)));
     child.on('error', (e) => resolve({ code: -1, out: String(e.message) }));
