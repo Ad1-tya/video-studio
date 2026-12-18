@@ -7,7 +7,7 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 **Priority:** the user's taste file (`TASTE`, absolute path in your prompt) > the brief > `brand.json` motion_tokens > handbook and template defaults. HARD rules in the taste file are never broken.
 
 **Inputs:**
-- the brief's type, length and mood
+- the brief's type, length and mood, and the taste file's music rules: a HARD genre (e.g. funk) is a must, never a preference
 - `SKILLS/video-kit/music/library.json` (its entry format)
 
 **Method:**

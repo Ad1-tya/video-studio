@@ -93,3 +93,23 @@ test('music-pick ranks a track that matches a mood above one that matches none',
     assert.match(r.stdout, /\(y\).*fits yes/, r.stdout);
   } finally { rm(home); rm(proj); }
 });
+
+test('music-pick --genre is a hard filter, and errors when nothing in the library fits it', () => {
+  const home = tmpDir('homegenre'), proj = tmpDir('projgenre');
+  try {
+    const lib = path.join(home, 'lib.json');
+    fs.writeFileSync(lib, JSON.stringify(LIB));
+    const env = { ...process.env, VIDEO_STUDIO_HOME: home };
+    const go = (...x) => spawnSync('node', [pick, '--length', '30', '--library', lib, '--project', proj, '--reuse', ...x], { encoding: 'utf8', env });
+    // calm moods would pick the ambient track, but the taste file says funk
+    const r = go('--mood', 'calm', '--genre', 'funk');
+    assert.match(r.stdout, /^ok music-pick/, r.stdout);
+    const t = JSON.parse(fs.readFileSync(path.join(proj, 'music', 'track.json'), 'utf8'));
+    assert.notEqual(t.id, 'b');
+    assert.ok(t.alternatives.every((x) => x.id !== 'b'), 'no off-genre alternatives');
+    assert.deepEqual(t.genre, ['funk']);
+    const none = go('--mood', 'calm', '--genre', 'opera');
+    assert.equal(none.status, 1);
+    assert.match(none.stdout, /^error: no library track in genre opera/);
+  } finally { rm(home); rm(proj); }
+});

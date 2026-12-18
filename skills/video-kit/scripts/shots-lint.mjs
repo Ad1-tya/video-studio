@@ -9,7 +9,9 @@ import { isMain, studioHome } from './lib/paths.mjs';
 
 const HELP = `usage: shots-lint.mjs <project | shots.json> [--out shots-lint.json] [--brand slug] [--history file]
   prints "ok shots-lint: ..." or "error: shots-lint: N problems: ..." (exit 1); details in <project>/shots-lint.json
-  rules: >50% of shots without motion (camera, carry or choreographed move) or sharing one camera move; one reveal everywhere only as a note; shot lengths near-uniform (stddev < 25% of mean);
+  rules (also: carries without a kind, more than 2 custom scenes, hero/device under 45% of the frame, headline type under 6%
+  and statement text under 8% of the frame height):
+  >50% of shots without motion (camera, carry or choreographed move) or sharing one camera move; one reveal everywhere only as a note; shot lengths near-uniform (stddev < 25% of mean);
   a launch of 15 s or more with fewer than 2 carries or object-led transitions; no shot with "signature": true;
   the same layout more than twice in a row; the end card holding more than 2.5 s after its last element lands;
   no shot with "hero": true (the treatment's one bespoke hero moment).
@@ -19,7 +21,7 @@ const HELP = `usage: shots-lint.mjs <project | shots.json> [--out shots-lint.jso
   The brand is --brand, else shots.json "brand", else <project>/brand.json slug.`;
 
 export const CARRY_TYPES = ['match-cut', 'object', 'zoom-through', 'morph', 'screen-fill', 'pile-sweep', 'drop-flip', 'team-pop', 'tagline-closeup'];
-const TIME_PROPS = ['at', 'textAt', 'titleAt', 'urlAt', 'logoAt', 'closeAt', 'text2At'];
+const TIME_PROPS = ['at', 'textAt', 'titleAt', 'urlAt', 'subtitleAt', 'logoAt', 'closeAt', 'text2At', 'wordmarkAt'];
 
 export const lenOf = (s, bpm) => {
   if (s.end_s != null && s.start_s != null) return s.end_s - s.start_s;
@@ -27,14 +29,47 @@ export const lenOf = (s, bpm) => {
   if (s.beats && bpm) return (s.beats * 60) / bpm;
   return s.beats ?? null; // beats as the unit when nothing else is known (fine for comparing shots)
 };
-const isCarry = (s) => !!(s.carry || s.in?.carry || CARRY_TYPES.includes(s.in?.type));
+// A carry only counts when the build can draw it: an object carry needs a definition with a `kind` (top-level `carry`
+// list or inline); a transition carry is an object-led `in.type`. A bare string like "match-cut" is not a carry.
+let carryKinds = new Map();
+const carryOk = (e) => {
+  if (e == null) return false;
+  if (typeof e === 'string') return !!carryKinds.get(e);
+  if (Array.isArray(e)) return e.some(carryOk);
+  return !!(e.kind || carryKinds.get(e.id));
+};
+const isCarry = (s) => carryOk(s.carry) || carryOk(s.in?.carry) || CARRY_TYPES.includes(s.in?.type);
+const badCarry = (s) => s.carry != null && !carryOk(s.carry);
 const layoutOf = (s) => s.layout ?? [s.scene, s.props?.textPos ?? s.props?.layout ?? '', s.props?.device ?? ''].join(':');
 const isEnd = (s) => /end|logo/.test(String(s.scene));
+
+const RATIO_W = { '16x9': 1920, '9x16': 607.5, '4x5': 864, '1x1': 1080 }; // frame width in px at 1080 frame height
+/** Scale checks from the props the scenes accept (sizes are px at a 1080-high frame; only numbers are checked). */
+export function sizeProblems(shots, ratio = '16x9') {
+  const out = [];
+  const W = RATIO_W[ratio] ?? 1920;
+  const short = Math.min(W, 1080);
+  const num = (v) => (typeof v === 'number' ? v : null);
+  for (const s of shots) {
+    const p = s.props ?? {};
+    const sz = num(p.size), dev = s.scene === 'device' || s.scene === 'ui-screens' || p.device;
+    if (((s.hero && s.scene !== 'statement') || dev) && sz != null && sz < 0.45 * (dev ? W : short)) out.push(`shot ${s.id}: the ${s.hero ? 'hero subject' : 'device'} is ${sz} px, under 45% of the frame (${Math.round(0.45 * (dev ? W : short))} px): make it bigger`);
+    const head = num(p.textSize) ?? num(p.titleSize) ?? num(s.type?.size);
+    if (head != null && head < 0.06 * 1080) out.push(`shot ${s.id}: headline type ${head} px is under 6% of the frame height (65 px)`);
+    if (s.scene === 'statement') {
+      if (sz != null && sz < 0.08 * 1080) out.push(`shot ${s.id}: statement text ${sz} px is under 8% of the frame height (86 px)`);
+      if (num(p.fill) != null && p.fill < 0.5) out.push(`shot ${s.id}: statement fill ${p.fill} leaves the line small; use 0.6 or more, or a size of 86 px or more`);
+    }
+  }
+  return out;
+}
 
 /** lint(shots) -> { problems: [string], stats } */
 export function lint(doc) {
   const shots = doc.shots ?? [];
   const problems = [];
+  carryKinds = new Map((doc.carry ?? []).map((d) => [d.id, d.kind]));
+  for (const s of shots) for (const e of [s.carry].flat()) if (e && typeof e === 'object' && e.id && e.kind) carryKinds.set(e.id, e.kind);
   const n = shots.length;
   if (!n) return { problems: ['no shots'], stats: {} };
   const share = (key) => {
@@ -75,6 +110,11 @@ export function lint(doc) {
     run = layoutOf(shots[i]) === layoutOf(shots[i - 1]) ? run + 1 : 1;
     if (run === 3) problems.push(`shots ${shots[i - 2].id}, ${shots[i - 1].id} and ${shots[i].id} repeat the same layout (${layoutOf(shots[i])}): change the composition`);
   }
+  for (const s of shots.filter(badCarry)) problems.push(`shot ${s.id}: carry ${JSON.stringify(s.carry)} has no kind, so the build skips it: define it in the top-level "carry" list with a kind (shape, device, word, image), or use an object-led "in" transition`);
+  const custom = shots.filter((s) => s.fallback);
+  stats.custom = custom.length;
+  if (custom.length > 2) problems.push(`${custom.length} shots need custom scenes (${custom.map((s) => s.id).join(', ')}): the first preview would be mostly fallbacks; keep custom to the hero (and at most one more), build the rest from stock pieces`);
+  problems.push(...sizeProblems(shots, doc.ratio));
   const end = [...shots].reverse().find(isEnd);
   if (end) {
     const d = lenOf(end, doc.bpm);

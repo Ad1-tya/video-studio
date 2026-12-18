@@ -40,7 +40,9 @@ export async function cli(main, help, argv = process.argv.slice(2)) {
   try {
     await main(argv);
   } catch (e) {
-    console.log(`error: ${String(e.message || e).split('\n')[0]}`);
+    // exit 1 for certain (so `script && next` never runs next), after stdout has drained (pipes are async on macOS)
     process.exitCode = 1;
+    await new Promise((res) => process.stdout.write(`error: ${String(e.message || e).split('\n')[0]}\n`, res));
+    process.exit(1);
   }
 }

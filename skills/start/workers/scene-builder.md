@@ -10,6 +10,8 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 - `P/shots.json`, `P/brand.json`, `P/beats.json`, `P/look.md`, `P/public/`, `TASTE`
 - the engine's template for this video type (`SKILLS/video-kit/remotion/src/templates/`) and `SKILLS/video-kit/pieces.md`
 
+**Never edit shared kit files** (anything under `SKILLS/`): your code goes only in `P/custom/`. If the kit needs a change (a missing prop, a script flag), describe it in your return; the director decides.
+
 **Write:**
 - `P/video.json` with **one command**: `node SKILLS/video-kit/remotion/shots-to-video.mjs P --length <s> --audio mix.wav` (see its `--help`). It turns `shots.json` into the exact format in `SKILLS/video-kit/ARCHITECTURE.md` → "video.json" (frames, beats, text rules). To change a shot, change `shots.json` and run it again. **Never hand-patch `video.json`** and never keep a second patch script: anything only a patch knows is lost on the next run. If the command can't express something, put it in `shots.json` props and say so in your return.
 - Time props in a shot's `props` are seconds from the shot's start; custom scenes must use the time key names the command converts (listed in its `--help`), or they arrive as frames by mistake.

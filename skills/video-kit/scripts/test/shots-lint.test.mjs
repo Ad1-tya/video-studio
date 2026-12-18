@@ -18,10 +18,10 @@ const SLIDESHOW = { template: 'launch', length_s: 20, shots: [
   shot(5, 13.2, 16.5, { scene: 'end-card', type: { reveal: 'mask-up' }, camera: { push: 1.04 }, props: { urlAt: 0.5 }, in: { type: 'over' } }),
 ] };
 
-const GOOD = { template: 'launch', length_s: 20, shots: [
+const GOOD = { template: 'launch', length_s: 20, carry: [{ id: 'laptop', kind: 'device' }], shots: [
   shot(1, 0, 1.2, { type: { reveal: 'stamp' } }),
   shot(2, 1.2, 5.5, { type: { reveal: 'mask-up' }, camera: { push: 1.04 }, signature: true, hero: true, in: { type: 'match-cut' } }),
-  shot(3, 5.5, 7, { scene: 'device', type: { reveal: 'line' }, in: { type: 'push' }, carry: 'screen-fill' }),
+  shot(3, 5.5, 7, { scene: 'device', type: { reveal: 'line' }, in: { type: 'push' }, carry: { id: 'laptop', to: 'screen-fill' } }),
   shot(4, 7, 13, { scene: 'pile', type: { reveal: 'stamp' }, camera: { drift: [10, 0] }, in: { type: 'wipe-torn' } }),
   shot(5, 13, 15, { scene: 'statement', type: { reveal: 'word-stagger' }, camera: { push: 1.08 }, in: { type: 'object' } }),
   shot(6, 15, 20, { scene: 'end-card', type: { reveal: 'mask-up' }, props: { urlAt: 3 }, in: { type: 'over' } }),
@@ -80,5 +80,40 @@ test('originality via the CLI reads history.jsonl, with shots given as a path', 
     const r = spawnSync(process.execPath, [script, d, '--history', path.join(d, 'history.jsonl')], { encoding: 'utf8' });
     assert.equal(r.status, 1);
     assert.match(r.stdout, /overlaps 100% with preamb/);
+  } finally { rm(d); }
+});
+
+test('shots-lint: a carry without a kind, too many custom scenes and small sizes fail', () => {
+  const doc = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
+  doc.shots[2] = { ...doc.shots[2], carry: 'match-cut' };
+  let text = lint(doc).problems.join('\n');
+  assert.match(text, /shot 3: carry "match-cut" has no kind/);
+  const custom = { ...GOOD, shots: GOOD.shots.map((s, i) => (i < 3 ? { ...s, fallback: 'statement' } : s)) };
+  assert.match(lint(custom).problems.join('\n'), /3 shots need custom scenes/);
+  const small = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
+  small.shots[2] = { ...small.shots[2], props: { device: 'laptop', size: 600, textSize: 40 } };
+  small.shots[4] = { ...small.shots[4], props: { size: 60 } };
+  small.shots[0] = { ...small.shots[0], props: { fill: 0.4 } };
+  text = lint(small).problems.join('\n');
+  assert.match(text, /shot 3: the device is 600 px/);
+  assert.match(text, /shot 3: headline type 40 px/);
+  assert.match(text, /shot 5: statement text 60 px/);
+  assert.match(text, /shot 1: statement fill 0.4/);
+  const big = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
+  big.shots[2] = { ...big.shots[2], props: { device: 'laptop', size: 1500, textSize: 72 } };
+  assert.deepEqual(lint(big).problems, []);
+  // the end-card hold reads subtitleAt too
+  const end = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
+  end.shots[5] = { ...end.shots[5], props: { subtitleAt: 1 } };
+  assert.match(lint(end).problems.join(), /end card holds 4\.0 s/);
+});
+
+test('shots-lint exits 1 on failure, so a chained build never runs', () => {
+  const d = tmpDir('lintexit');
+  try {
+    fs.writeFileSync(path.join(d, 'shots.json'), JSON.stringify(SLIDESHOW));
+    const r = spawnSync('/bin/sh', ['-c', `"${process.execPath}" "${script}" "${d}" --history "${d}/none" | cat; "${process.execPath}" "${script}" "${d}" --history "${d}/none" && echo BUILT`], { encoding: 'utf8' });
+    assert.doesNotMatch(r.stdout, /BUILT/);
+    assert.match(r.stdout, /^error: shots-lint/m);
   } finally { rm(d); }
 });

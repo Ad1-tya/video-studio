@@ -9,11 +9,15 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 **Inputs:**
 - `P/checks.json` and `P/out/contact.jpg`: look at the contact sheet
 - `P/shots.json`, `P/treatment.md`, `P/look.md`
-- the stills in `P/out/stills/` (`render.mjs P --stills` if there are none)
+- **full-resolution stills of every shot** in `P/out/stills/` (`node SKILLS/video-kit/scripts/render.mjs P --stills` if they are missing or older than the preview). Judge position, size and cropping from these, never from the contact sheet alone (its thumbnails mislead about placement)
 - `TASTE` (the user's taste file)
 - `SKILLS/start/reference/handbook/checklist.md`
 
 **`checks.json` errors and still warnings are must-fix.** Never dismiss one (a "black" or "empty" stretch on a dark brand background is usually text arriving late: the fix is to bring it in sooner). Only if you looked at the exact frames and they are fine, list the item under *Must fix* as "checked, fine" with the frame numbers and why.
+
+You always run, on every preview, in parallel with the user's feedback; the director never skips you to save time.
+
+**Scale and composition:** the hero subject or device fills at least 45% of the frame's width or height; headlines at least 6% of the frame height, statements at least 8%; nothing important hidden behind another element or cropped by the frame edge.
 
 **Uniqueness first:** could this be mistaken for another brand's video? Would it still work with another logo swapped in? If yes, it fails: name what is generic and what from this brand's world (product, `signature_motion`, shapes, imagery, voice) should replace it. Is the hero moment bespoke and does it land?
 
