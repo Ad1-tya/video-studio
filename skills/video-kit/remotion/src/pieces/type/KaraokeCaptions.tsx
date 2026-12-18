@@ -5,6 +5,7 @@
  *                         1470 of 1920 on 9:16, 0.85 h on wide), until_s (no captions after this), maxWords (6),
  *                         maxChars (30 at 9:16, 44 wide), box (role or css colour of the box; default fg at 92 %),
  *                         color (text), active (spoken word; default "highlight" role, else accent), size (px at 1080, 44)
+ *                  video.json text.noPeriods drops sentence periods (decimals and web addresses stay).
  *                  Lines break after punctuation, at pauses over 0.6 s, or when the line gets long. A line shows from
  *                  just before its first word until the next line starts (at most 0.6 s after its last word).
  *                                                                               Used in: talking head, explainer
@@ -14,6 +15,7 @@ import { useBrand, withAlpha } from "../../lib/brand";
 import { prog, useMotion, useScene } from "../../lib/motion";
 import { useLayout } from "../../lib/layout";
 import { useCurrentFrame } from "remotion";
+import { stripWordPeriod, useTextRules } from "./textRules";
 
 export type CapWord = { w: string; start: number; end: number };
 export type CapLine = { start: number; end: number; words: CapWord[] };
@@ -55,6 +57,7 @@ export const KaraokeCaptions: React.FC<{
   const L = useLayout();
   const f = useCurrentFrame();
   const sc = useScene();
+  const rules = useTextRules();
   const lines = React.useMemo(() => captionLines(words ?? [], maxWords ?? 6, maxChars ?? (L.vertical ? 30 : 44)), [words, maxWords, maxChars, L.vertical]);
   const t = (sc.from + f) / m.fps;
   if (!lines.length || (until_s != null && t >= until_s)) return null;
@@ -72,7 +75,7 @@ export const KaraokeCaptions: React.FC<{
       <div style={{ background: fill, color: text, fontFamily: b.family("captions"), fontWeight: b.scale("caption")?.weight ?? 600, fontSize: px, lineHeight: 1.25, padding: `${18 * L.unit}px ${34 * L.unit}px`, borderRadius: Math.min(b.radius, 10) * L.unit, maxWidth: L.w - 2 * L.safe.x * 0.75, textAlign: "center" }}>
         {line.words.map((w, j) => (
           <span key={j} style={{ color: t >= w.start ? hi : text }}>
-            {w.w}
+            {rules.noPeriods ? stripWordPeriod(w.w) : w.w}
             {j < line.words.length - 1 ? " " : ""}
           </span>
         ))}

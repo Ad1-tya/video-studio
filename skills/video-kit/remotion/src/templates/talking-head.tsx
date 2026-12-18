@@ -15,7 +15,8 @@
  *   end-card     the shared end card, optionally entered with the signature wipe.  props: as the shared end-card + wipe
  * Cards: file {kind:"file", title, subtitle, at, items [{label, at}], y} · note {kind:"note", title, at, text, typeAt,
  *        typeFrames, savedAt, savedLabel, y}
- * Positions are px at 1080 on the short side. Rules kept in code: overlays sit beside or above the presenter, never
+ * video.json text.noPeriods (from the taste file) drops sentence periods from all text here and in the captions.
+ * statement may be a list (several lines, each with its own at/exitAt). Positions are px at 1080 on the short side. Rules kept in code: overlays sit beside or above the presenter, never
  * over the face; things arrive with their words; no card waits empty for the talk; flat colours only.
  */
 import React from "react";
@@ -31,6 +32,7 @@ import { Presenter, Backdrop, FaceWindow, windowAmount } from "../pieces/people/
 import type { PresenterProps, WinRect } from "../pieces/people/index";
 import { KaraokeCaptions } from "../pieces/type/KaraokeCaptions";
 import { WipeIn } from "../pieces/shape-wipe/ShapeWipe";
+import { applyRules, useTextRules } from "../pieces/type/textRules";
 import { EndCardScene } from "./scenes";
 
 /* ---------- small UI kit, all from brand roles ---------- */
@@ -80,10 +82,17 @@ const Pop: React.FC<{ at: number; dy?: number; children: React.ReactNode }> = ({
 
 /* ---------- overlays ---------- */
 type Statement = { text: string; at?: number; y?: number; size?: string | number; color?: string; exitAt?: number };
-const StatementLine: React.FC<{ s?: Statement; bg: string; b: BrandApi; enter: number }> = ({ s, bg, b, enter }) => {
+const StatementLine: React.FC<{ s?: Statement | Statement[]; bg: string; b: BrandApi; enter: number }> = ({ s, bg, b, enter }) => {
   const L = useLayout();
-  if (!s?.text) return null;
-  return <Words text={s.text} at={s.at ?? enter} size={s.size ?? "display"} color={s.color ? b.color(s.color) : b.on(bg)} align="center" exitAt={s.exitAt} style={{ left: 0, width: L.w, top: (s.y ?? 300) * L.unit }} />;
+  const r = useTextRules();
+  const list = (Array.isArray(s) ? s : s ? [s] : []).filter((x) => x.text);
+  return (
+    <>
+      {list.map((x, i) => (
+        <Words key={i} text={applyRules(x.text, r)} at={x.at ?? enter} size={x.size ?? "display"} color={x.color ? b.color(x.color) : b.on(bg)} align="center" exitAt={x.exitAt} style={{ left: 0, width: L.w, top: (x.y ?? 300) * L.unit }} />
+      ))}
+    </>
+  );
 };
 
 type Chip = { label: string; at: number; x: number; y: number; rot?: number };
@@ -93,6 +102,7 @@ const Chips: React.FC<{ chips?: Chip[]; out?: number; b: BrandApi }> = ({ chips,
   const ui = useUi(b);
   if (!chips?.length) return null;
   const gone = out == null ? 0 : m.exit(f, out, "base");
+  const r = useTextRules();
   return (
     <>
       {chips.map((c, i) => {
@@ -103,7 +113,7 @@ const Chips: React.FC<{ chips?: Chip[]; out?: number; b: BrandApi }> = ({ chips,
           <div key={i} style={{ position: "absolute", left: c.x * ui.u, top: c.y * ui.u + bob, opacity: a * (1 - gone), transform: `translateY(${(1 - a) * m.distance * ui.u}px) rotate(${c.rot ?? 0}deg) scale(${0.85 + 0.15 * a})` }}>
             <div style={{ display: "flex", alignItems: "center", gap: 20 * ui.u, background: ui.card, borderRadius: ui.radius * 0.8, padding: `${26 * ui.u}px ${36 * ui.u}px`, boxShadow: ui.shadow, border: `${1.5 * ui.u}px solid ${ui.border}`, fontFamily: ui.body, fontSize: 44 * ui.u, fontWeight: 600, color: b.fg(), whiteSpace: "nowrap" }}>
               <div style={{ width: 18 * ui.u, height: 18 * ui.u, borderRadius: 4 * ui.u, background: b.accent() }} />
-              {c.label}
+              {applyRules(c.label, r)}
             </div>
           </div>
         );
@@ -121,6 +131,7 @@ const Stack: React.FC<{ s?: StackT; b: BrandApi; bg: string }> = ({ s, b, bg }) 
   if (!s?.items?.length) return null;
   const out = s.exitAt == null ? 0 : m.exit(f, s.exitAt, "micro");
   const ink = b.on(bg);
+  const r = useTextRules();
   return (
     <>
       {s.items.map((it, i) => {
@@ -132,7 +143,7 @@ const Stack: React.FC<{ s?: StackT; b: BrandApi; bg: string }> = ({ s, b, bg }) 
         return (
           <div key={i} style={{ position: "absolute", left: 0, width: L.w, top: ((s.y ?? 170) + i * 122) * ui.u + (it.success ? -6 * ui.u : 0), display: "flex", justifyContent: "center", alignItems: "center", gap: 22 * ui.u, fontFamily: ui.display, fontSize: size, lineHeight: 1, letterSpacing: "-0.035em", color: it.success ? b.accent() : withAlpha(ink, 1 - 0.55 * done), opacity: Math.min(on, 1 - out), transform: `translateY(${(1 - on) * m.distance * ui.u - out * 30 * ui.u}px)`, filter: on < 0.99 ? `blur(${(1 - on) * 8 * ui.u}px)` : undefined, whiteSpace: "nowrap" }}>
             {it.success ? <Check b={b} on={on} size={96 * ui.u} /> : null}
-            {it.label}
+            {applyRules(it.label, r)}
           </div>
         );
       })}
@@ -150,6 +161,7 @@ const Gather: React.FC<{ g?: GatherT; b: BrandApi }> = ({ g, b }) => {
   const k = prog(f, g.at, g.at + m.dur("slow"), m.ease("move"));
   const gy = (g.y ?? 300) * ui.u;
   const mark = b.shapes[0]?.src;
+  const r = useTextRules();
   return (
     <>
       {g.items.map((it, i) => {
@@ -159,7 +171,7 @@ const Gather: React.FC<{ g?: GatherT; b: BrandApi }> = ({ g, b }) => {
         const ty = mix(it.y * ui.u, gy, k);
         return (
           <div key={i} style={{ position: "absolute", left: tx, top: ty + Math.sin((f / m.fps) * 1.4 + i) * 8 * ui.u * (1 - k), opacity: on * (1 - k), transform: `scale(${(0.9 + 0.1 * on) * (1 - 0.3 * k)})` }}>
-            <div style={{ background: ui.card, border: `${1.5 * ui.u}px solid ${ui.border}`, boxShadow: ui.shadow, borderRadius: ui.radius * 0.6, padding: `${24 * ui.u}px ${36 * ui.u}px`, fontFamily: ui.body, fontSize: 44 * ui.u, fontWeight: 600, color: b.fg(), whiteSpace: "nowrap" }}>{it.label}</div>
+            <div style={{ background: ui.card, border: `${1.5 * ui.u}px solid ${ui.border}`, boxShadow: ui.shadow, borderRadius: ui.radius * 0.6, padding: `${24 * ui.u}px ${36 * ui.u}px`, fontFamily: ui.body, fontSize: 44 * ui.u, fontWeight: 600, color: b.fg(), whiteSpace: "nowrap" }}>{applyRules(it.label, r)}</div>
           </div>
         );
       })}
@@ -167,7 +179,7 @@ const Gather: React.FC<{ g?: GatherT; b: BrandApi }> = ({ g, b }) => {
         <div style={{ position: "absolute", top: gy, width: L.w, display: "flex", justifyContent: "center", opacity: k, transform: `scale(${0.85 + 0.15 * k})` }}>
           <div style={{ display: "flex", alignItems: "center", gap: 28 * ui.u, background: ui.card, borderRadius: ui.radius, padding: `${30 * ui.u}px ${52 * ui.u}px ${30 * ui.u}px ${40 * ui.u}px`, boxShadow: ui.shadow }}>
             {mark ? <Img src={src(mark)} style={{ width: 84 * ui.u, height: 84 * ui.u }} /> : null}
-            <div style={{ fontFamily: ui.display, fontSize: 86 * ui.u, letterSpacing: "-0.025em", color: b.fg(), whiteSpace: "nowrap" }}>{g.label}</div>
+            <div style={{ fontFamily: ui.display, fontSize: 86 * ui.u, letterSpacing: "-0.025em", color: b.fg(), whiteSpace: "nowrap" }}>{applyRules(g.label, r)}</div>
           </div>
         </div>
       ) : null}
@@ -183,6 +195,7 @@ const InfoCard: React.FC<{ c?: CardT; b: BrandApi; vis?: number }> = ({ c, b, vi
   const m = useMotion();
   const L = useLayout();
   const ui = useUi(b);
+  const r = useTextRules();
   if (!c) return null;
   const avatar = (size: number) => (
     <div style={{ width: size, height: size, borderRadius: size, background: ui.subtle, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -202,17 +215,17 @@ const InfoCard: React.FC<{ c?: CardT; b: BrandApi; vis?: number }> = ({ c, b, vi
         {c.title ? (
           <div style={{ display: "flex", alignItems: "center", gap: 24 * ui.u, marginBottom: 26 * ui.u }}>
             {avatar(80 * ui.u)}
-            <div style={{ fontFamily: ui.display, fontSize: 58 * ui.u, letterSpacing: "-0.02em" }}>{c.title}</div>
+            <div style={{ fontFamily: ui.display, fontSize: 58 * ui.u, letterSpacing: "-0.02em" }}>{applyRules(c.title, r)}</div>
           </div>
         ) : null}
         <div style={{ background: b.bg(), border: `${1.5 * ui.u}px solid ${ui.border}`, borderRadius: ui.radius * 0.7, padding: `${30 * ui.u}px ${34 * ui.u}px`, fontSize: 46 * ui.u, lineHeight: 1.35, minHeight: 200 * ui.u }}>
-          {c.text.slice(0, n)}
+          {applyRules(c.text, r).slice(0, Math.min(n, applyRules(c.text, r).length))}
           <span style={{ opacity: caret ? 1 : 0, color: b.accent() }}>|</span>
         </div>
         {c.savedLabel ? (
           <div style={{ display: "flex", alignItems: "center", gap: 18 * ui.u, marginTop: 28 * ui.u, opacity: saved, transform: `translateY(${(1 - saved) * 12 * ui.u}px)` }}>
             <Check b={b} on={saved} size={54 * ui.u} />
-            <div style={{ fontSize: 40 * ui.u, fontWeight: 600, color: b.accent() }}>{c.savedLabel}</div>
+            <div style={{ fontSize: 40 * ui.u, fontWeight: 600, color: b.accent() }}>{applyRules(c.savedLabel, r)}</div>
           </div>
         ) : null}
       </Card>
@@ -224,8 +237,8 @@ const InfoCard: React.FC<{ c?: CardT; b: BrandApi; vis?: number }> = ({ c, b, vi
           <div style={{ display: "flex", alignItems: "center", gap: 30 * ui.u, marginBottom: 30 * ui.u }}>
             {avatar(110 * ui.u)}
             <div>
-              <div style={{ fontFamily: ui.display, fontSize: 64 * ui.u, letterSpacing: "-0.02em" }}>{c.title}</div>
-              {c.subtitle ? <div style={{ fontSize: 34 * ui.u, color: withAlpha(b.fg(), 0.55), marginTop: 6 * ui.u }}>{c.subtitle}</div> : null}
+              <div style={{ fontFamily: ui.display, fontSize: 64 * ui.u, letterSpacing: "-0.02em" }}>{applyRules(c.title, r)}</div>
+              {c.subtitle ? <div style={{ fontSize: 34 * ui.u, color: withAlpha(b.fg(), 0.55), marginTop: 6 * ui.u }}>{applyRules(c.subtitle, r)}</div> : null}
             </div>
           </div>
         ) : null}
@@ -234,7 +247,7 @@ const InfoCard: React.FC<{ c?: CardT; b: BrandApi; vis?: number }> = ({ c, b, vi
           return (
             <div key={i} style={{ display: "flex", alignItems: "center", gap: 26 * ui.u, padding: `${26 * ui.u}px ${30 * ui.u}px`, marginTop: 14 * ui.u, borderRadius: ui.radius * 0.7, background: withAlpha(b.accent(), 0.07 * on), border: `${1.5 * ui.u}px solid ${on > 0.5 ? withAlpha(b.accent(), 0.18) : ui.border}`, transform: `scale(${0.97 + 0.03 * on})` }}>
               <Check b={b} on={on} size={54 * ui.u} />
-              <div style={{ fontSize: 44 * ui.u, fontWeight: 600, color: on > 0.5 ? b.fg() : withAlpha(b.fg(), 0.5) }}>{it.label}</div>
+              <div style={{ fontSize: 44 * ui.u, fontWeight: 600, color: on > 0.5 ? b.fg() : withAlpha(b.fg(), 0.5) }}>{applyRules(it.label, r)}</div>
             </div>
           );
         })}
@@ -256,6 +269,7 @@ const ListCard: React.FC<{ l?: ListT; b: BrandApi }> = ({ l, b }) => {
   const m = useMotion();
   const L = useLayout();
   const ui = useUi(b);
+  const r = useTextRules();
   if (!l?.rows?.length) return null;
   const first = l.at ?? Math.min(...l.rows.map((r) => r.at)) - 2;
   if (f < first) return null; // no empty card waiting for the talk
@@ -265,18 +279,18 @@ const ListCard: React.FC<{ l?: ListT; b: BrandApi }> = ({ l, b }) => {
     <div style={{ position: "absolute", left: 60 * ui.u, width: L.w - 120 * ui.u, top: (l.y ?? 500) * ui.u, opacity: cardIn, transform: `translateY(${(1 - cardIn) * 80 * ui.u}px) scale(${0.96 + 0.04 * cardIn})` }}>
       <Card b={b} style={{ padding: `${40 * ui.u}px ${44 * ui.u}px`, border: "none" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 * ui.u }}>
-          <div style={{ fontFamily: ui.display, fontSize: 64 * ui.u, letterSpacing: "-0.02em" }}>{l.title}</div>
-          {l.tag ? <div style={{ opacity: tag, transform: `scale(${0.7 + 0.3 * tag})`, background: b.accent(), color: b.on(b.accent()), fontSize: 38 * ui.u, fontWeight: 600, padding: `${14 * ui.u}px ${32 * ui.u}px`, borderRadius: b.radius * 1.3 * ui.u }}>{l.tag.label}</div> : null}
+          <div style={{ fontFamily: ui.display, fontSize: 64 * ui.u, letterSpacing: "-0.02em" }}>{applyRules(l.title ?? "", r)}</div>
+          {l.tag ? <div style={{ opacity: tag, transform: `scale(${0.7 + 0.3 * tag})`, background: b.accent(), color: b.on(b.accent()), fontSize: 38 * ui.u, fontWeight: 600, padding: `${14 * ui.u}px ${32 * ui.u}px`, borderRadius: b.radius * 1.3 * ui.u }}>{applyRules(l.tag.label, r)}</div> : null}
         </div>
-        {l.rows.map((r, i) => {
-          if (f < r.at) return null;
-          const k = prog(f, r.at, r.at + m.dur("base"), m.ease("enter"));
+        {l.rows.map((row, i) => {
+          if (f < row.at) return null;
+          const k = prog(f, row.at, row.at + m.dur("base"), m.ease("enter"));
           return (
             <div key={i} style={{ opacity: Math.min(1, k * 1.6), transform: `translateX(${(1 - k) * 120 * ui.u}px)`, filter: k < 0.98 ? `blur(${(1 - k) * 6 * ui.u}px)` : undefined }}>
               <div style={{ display: "flex", alignItems: "center", gap: 26 * ui.u, padding: `${22 * ui.u}px 0`, borderTop: `${1.5 * ui.u}px solid ${ui.border}` }}>
                 <div style={{ width: 72 * ui.u, height: 72 * ui.u, borderRadius: 72 * ui.u, background: ui.subtle, flexShrink: 0 }} />
-                <div style={{ fontSize: 42 * ui.u, fontWeight: 500, flex: 1 }}>{r.label}</div>
-                {r.pill ? <div style={{ background: ui.subtle, color: b.accent(), fontSize: 32 * ui.u, fontWeight: 600, padding: `${12 * ui.u}px ${24 * ui.u}px`, borderRadius: b.radius * 1.3 * ui.u }}>{r.pill}</div> : null}
+                <div style={{ fontSize: 42 * ui.u, fontWeight: 500, flex: 1 }}>{applyRules(row.label, r)}</div>
+                {row.pill ? <div style={{ background: ui.subtle, color: b.accent(), fontSize: 32 * ui.u, fontWeight: 600, padding: `${12 * ui.u}px ${24 * ui.u}px`, borderRadius: b.radius * 1.3 * ui.u }}>{applyRules(row.pill, r)}</div> : null}
               </div>
             </div>
           );
@@ -308,7 +322,7 @@ const withWipe = (p: Common, bg: string, body: React.ReactNode, front?: React.Re
 const ringColor = (b: BrandApi, bg: string) => (b.isDark(bg) ? b.on(bg) : "accent");
 const backdropKind = (b: BrandApi, p?: PresenterProps) => p?.backdrop ?? String((b.raw.motion_tokens as Record<string, unknown> | undefined)?.background_motion ?? "none");
 
-type PresenterSceneProps = Common & { statement?: Statement; chips?: Chip[]; chipsOut?: number; stack?: StackT; gather?: GatherT };
+type PresenterSceneProps = Common & { statement?: Statement | Statement[]; chips?: Chip[]; chipsOut?: number; stack?: StackT; gather?: GatherT };
 const PresenterScene: React.FC<SceneProps<PresenterSceneProps>> = ({ brand: b, props: p, enter }) => {
   const bg = b.color(p.bg ?? "bg");
   const pres = <Presenter {...(p.presenter ?? {})} backdrop="none" />;
@@ -345,7 +359,7 @@ const WindowScene: React.FC<SceneProps<WindowSceneProps>> = ({ brand: b, props: 
   return <>{withWipe(p, bg, body)}</>;
 };
 
-type FullPageProps = Common & { statement?: Statement; list?: ListT; card?: CardT };
+type FullPageProps = Common & { statement?: Statement | Statement[]; list?: ListT; card?: CardT };
 const FullPageScene: React.FC<SceneProps<FullPageProps>> = ({ brand: b, props: p, enter }) => {
   const bg = b.color(p.bg ?? "accent");
   const body = (
