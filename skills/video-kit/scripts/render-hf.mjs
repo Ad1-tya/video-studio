@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// Render a project's video.json with the HyperFrames fallback engine (same project folder as render.mjs).
+//   node render-hf.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--out file.mp4] [--keep]
+// Used when Remotion can't be (install or render failure, or a company of 4+ without a Remotion licence).
+// Builds an HTML/GSAP composition from video.json (skills/video-kit/hyperframes/build.mjs) in a temp folder, renders
+// it silent with `npx hyperframes render`, then muxes the project's audio (video.json audio.src) with ffmpeg.
+// Preview: 720p, crf 26. Final: full size, crf 17. Writes out/hf-<quality>.mp4 and out/hf-render.json (warnings, timings).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { kitDir, projectDir, ensureDir } from './lib/paths.mjs';
+import { readJson, writeJson, parseArgs } from './lib/json.mjs';
+import { run as ffrun, probe, ffmpegPath } from './lib/ffmpeg.mjs';
+import { emit } from './lib/events.mjs';
+
+export const HF_VERSION = process.env.VIDEO_STUDIO_HF_VERSION || '0.9.107';
+
+const args = parseArgs(process.argv.slice(2), { bool: ['fresh', 'keep'] });
+const fail = (msg) => {
+  console.log(`error: ${msg}`);
+  process.exit(1);
+};
+if (!args._[0]) fail('usage: render-hf.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--out file.mp4]');
+
+const proj = projectDir(args._[0]);
+const quality = args.quality === 'final' ? 'final' : 'preview';
+const STEP = 'render';
+const T0 = Date.now();
+const say = (kind, msg, extra) => {
+  try {
+    emit(proj, STEP, kind, msg, extra);
+  } catch {}
+};
+const RATIOS = { '16x9': [1920, 1080], '9x16': [1080, 1920], '4x5': [1080, 1350], '1x1': [1080, 1080] };
+const ratioOf = (w, h) => Object.entries(RATIOS).find(([, [a, b]]) => Math.abs(a / b - w / h) < 0.02)?.[0] ?? `${w}x${h}`;
+
+try {
+  await main();
+} catch (e) {
+  const msg = String(e.message || e).split('\n')[0];
+  say('error', msg);
+  fail(msg);
+}
+
+async function main() {
+  const [maj] = process.versions.node.split('.').map(Number);
+  if (maj < 22) fail(`HyperFrames needs Node 22 or newer (this is ${process.versions.node})`);
+
+  // ---------- inputs (same rules as render.mjs) ----------
+  const want = args.ratio;
+  const alt = want ? path.join(proj, `video-${want}.json`) : null;
+  const file = alt && fs.existsSync(alt) ? alt : path.join(proj, 'video.json');
+  if (!fs.existsSync(file)) fail(`no video.json in ${proj}`);
+  const video = readJson(file);
+  if (want && ratioOf(video.width, video.height) !== want) {
+    if (!RATIOS[want]) fail(`unknown ratio ${want}`);
+    [video.width, video.height] = RATIOS[want];
+  }
+  const ratio = ratioOf(video.width, video.height);
+  video.quality = quality;
+  const fps = video.fps ?? 30;
+  if (quality === 'preview') {
+    const k = 720 / Math.min(video.width, video.height);
+    if (k < 1) {
+      video.width = Math.round((video.width * k) / 2) * 2;
+      video.height = Math.round((video.height * k) / 2) * 2;
+    }
+  }
+  // --scenes: only those scenes, moved to start at 0
+  let offset = 0;
+  if (args.scenes) {
+    const want = new Set(String(args.scenes).split(',').map((s) => s.trim()));
+    const all = [...video.scenes].sort((a, b) => a.from - b.from);
+    const keep = all.filter((s) => want.has(String(s.id)));
+    if (!keep.length) fail(`no scenes ${args.scenes} in video.json`);
+    offset = keep[0].from;
+    const last = keep[keep.length - 1];
+    video.scenes = keep.map((s) => ({ ...s, from: s.from - offset }));
+    video.duration = last.from + last.dur - offset;
+    if (video.beats) for (const k of ['beats', 'bars', 'hits']) video.beats[k] = (video.beats[k] ?? []).map((f) => f - offset).filter((f) => f >= 0);
+    for (const s of video.scenes) if (s.props?.captions?.words) s.props.captions = { ...s.props.captions, words: s.props.captions.words.map((w) => ({ ...w, start: w.start - offset / fps, end: w.end - offset / fps })), until_s: s.props.captions.until_s != null ? s.props.captions.until_s - offset / fps : undefined };
+  }
+  const publicDir = ensureDir(path.join(proj, 'public'));
+  const outDir = ensureDir(path.join(proj, 'out'));
+
+  // ---------- build the HyperFrames project in a temp folder (never inside the project) ----------
+  say('progress', 'Building the HyperFrames scenes', { pct: 1 });
+  const { buildHf } = await import(path.join(kitDir(), 'hyperframes', 'build.mjs'));
+  const work = path.join(os.tmpdir(), `vk-hf-${crypto.createHash('sha1').update(proj).digest('hex').slice(0, 10)}`);
+  fs.rmSync(work, { recursive: true, force: true });
+  ensureDir(work);
+  const built = buildHf(video, { publicDir, dir: work });
+
+  // ---------- render (silent) ----------
+  const silent = path.join(work, 'silent.mp4');
+  const hfArgs = ['--yes', `hyperframes@${HF_VERSION}`, 'render', work, '-o', silent, '--fps', String(fps), '--quality', quality === 'final' ? 'standard' : 'draft', '--crf', quality === 'final' ? '17' : '26'];
+  const env = { ...process.env, HYPERFRAMES_NO_TELEMETRY: '1', DO_NOT_TRACK: '1' };
+  try {
+    env.PATH = `${path.dirname(ffmpegPath())}${path.delimiter}${env.PATH}`; // HyperFrames needs ffmpeg on PATH
+  } catch {}
+  const tr = Date.now();
+  let lastPct = -1;
+  const log = [];
+  const code = await new Promise((resolve) => {
+    const child = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', hfArgs, { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const onData = (buf) => {
+      const s = buf.toString();
+      log.push(s);
+      if (log.length > 400) log.splice(0, 200);
+      const ms = [...s.matchAll(/(\d{1,3})%/g)];
+      if (ms.length) {
+        const pct = Math.min(95, 3 + Math.round(Number(ms[ms.length - 1][1]) * 0.9));
+        if (pct >= lastPct + 5) {
+          lastPct = pct;
+          const el = (Date.now() - tr) / 1000;
+          say('progress', 'Rendering with HyperFrames', { pct, eta: pct > 8 ? Math.round((el / pct) * (100 - pct)) : undefined });
+        }
+      }
+    };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    child.on('error', () => resolve(-1));
+    child.on('close', resolve);
+  });
+  const renderS = (Date.now() - tr) / 1000;
+  if (code !== 0 || !fs.existsSync(silent)) {
+    const tail = log.join('').split('\n').filter((l) => /✗|error|Error|Fix:/.test(l)).slice(-3).join(' | ') || `npx hyperframes exited ${code}`;
+    fail(`HyperFrames render failed: ${tail.slice(0, 300)}`);
+  }
+
+  // ---------- audio last ----------
+  say('progress', 'Adding the sound', { pct: 97 });
+  const name = args.out ? path.resolve(args.out) : path.join(outDir, `hf-${quality}${args.scenes ? '-scenes' : ''}.mp4`);
+  const secs = (video.duration ?? 0) / fps;
+  const audio = video.audio?.src ? path.join(publicDir, String(video.audio.src).replace(/^public\//, '')) : null;
+  if (audio && fs.existsSync(audio)) {
+    ffrun(['-i', silent, '-ss', (offset / fps).toFixed(3), '-i', audio, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', secs.toFixed(3), '-movflags', '+faststart', name]);
+  } else {
+    fs.copyFileSync(silent, name);
+  }
+  const info = probe(name);
+  const total = (Date.now() - T0) / 1000;
+  writeJson(path.join(outDir, 'hf-render.json'), {
+    t: new Date().toISOString(), engine: 'hyperframes', version: HF_VERSION, file: path.basename(name), quality, ratio, size: `${info.width}x${info.height}`,
+    duration: +info.duration.toFixed(2), secs: +total.toFixed(1), render_s: +renderS.toFixed(1), bytes: fs.statSync(name).size, warnings: built.warnings,
+  });
+  if (!args.keep) fs.rmSync(work, { recursive: true, force: true });
+  say('done', `HyperFrames ${quality} ready`, { pct: 100 });
+  const w = built.warnings.length ? `, ${built.warnings.length} warning${built.warnings.length > 1 ? 's' : ''} in out/hf-render.json` : '';
+  console.log(`ok render-hf: ${path.relative(proj, name)} (${info.width}x${info.height}, ${info.duration.toFixed(1)} s, ${total.toFixed(0)} s${w})`);
+}
