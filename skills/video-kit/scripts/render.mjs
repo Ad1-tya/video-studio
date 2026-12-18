@@ -157,7 +157,7 @@ async function main() {
         resolve: {
           ...c.resolve,
           modules: [nm, ...(c.resolve?.modules ?? ['node_modules'])],
-          alias: { ...(c.resolve?.alias ?? {}), '@project': hasCustom ? customDir : path.join(kit, 'src', 'custom') },
+          alias: { ...(c.resolve?.alias ?? {}), '@project': hasCustom ? customDir : path.join(kit, 'src', 'custom'), '@kit': path.join(kit, 'src') },
         },
         resolveLoader: { ...(c.resolveLoader ?? {}), modules: [nm, ...(c.resolveLoader?.modules ?? ['node_modules'])] },
       }),
@@ -287,7 +287,12 @@ async function main() {
   const scenes = [...video.scenes].sort((a, b) => a.from - b.from);
   const overlap = (t) => (!t || !t.dur ? 0 : ['cut', 'match-cut', 'object'].includes(t.type) ? 0 : t.dur);
   const publicHash = hashDir(publicDir, false);
-  const common = sha(JSON.stringify({ bundleKey, brand: video.brand, w: video.width, h: video.height, fps: video.fps, template: video.template, beats: video.beats ?? null, text: video.text ?? null, carry: video.carry ?? null, quality, publicHash }));
+  // Custom scenes only invalidate the segments that draw them: a hero scene landing in P/custom (or changing)
+  // re-renders that shot, not the whole film. Until it lands the shot shows its stock fallback.
+  const customSrc = hasCustom ? ['index.ts', 'index.tsx'].map((f) => { try { return fs.readFileSync(path.join(customDir, f), 'utf8'); } catch { return ''; } }).join('') : '';
+  const customHash = hasCustom ? hashDir(customDir) : '';
+  const usesCustom = (sc) => !!sc && hasCustom && new RegExp(`["'\\s{,]${sc.scene.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\s*:`).test(customSrc);
+  const common = sha(JSON.stringify({ kitHash, brand: video.brand, w: video.width, h: video.height, fps: video.fps, template: video.template, beats: video.beats ?? null, text: video.text ?? null, carry: video.carry ?? null, quality, publicHash }));
   const segs = [];
   for (let i = 0; i < scenes.length; i++) {
     const a = i === 0 ? 0 : scenes[i].from;
@@ -295,7 +300,9 @@ async function main() {
     if (b < a) continue;
     const prev = scenes[i - 1];
     // what can be seen in these frames: this scene, and the previous one under its entry transition
-    const key = sha(common + JSON.stringify(scenes[i]) + (prev && overlap(scenes[i].in) ? JSON.stringify(prev) : '') + JSON.stringify(scenes[i + 1]?.in ?? null) + `${a}-${b}`);
+    const seen = [scenes[i], prev && overlap(scenes[i].in) ? prev : null];
+    const custom = seen.some(usesCustom) ? customHash : '';
+    const key = sha(common + custom + JSON.stringify(scenes[i]) + (seen[1] ? JSON.stringify(prev) : '') + JSON.stringify(scenes[i + 1]?.in ?? null) + `${a}-${b}`);
     segs.push({ id: scenes[i].id, a, b, key });
   }
   // --frames a-b: render just that range to out/test-a-b.mp4 (no cache, no audio), for timing and spot checks

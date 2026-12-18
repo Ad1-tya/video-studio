@@ -27,8 +27,10 @@ const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string
   const nextEase = tokEase(next?.in?.ease);
   let Comp = resolveScene(template, spec.scene);
   if (!Comp) {
-    warnOnce(`unknown scene "${spec.scene}", drawn as a statement`);
-    Comp = resolveScene(template, "statement");
+    // a custom scene that hasn't landed yet (or a typo): draw the shot's stock fallback meanwhile
+    const fb = spec.fallback ?? "statement";
+    warnOnce(`scene "${spec.scene}" not found yet, drawn as "${fb}"`);
+    Comp = resolveScene(template, fb) ?? resolveScene(template, "statement");
   }
   const enter = overlapOf(spec.in) || (spec.in?.type === "match-cut" ? spec.in.dur ?? 0 : 0);
 

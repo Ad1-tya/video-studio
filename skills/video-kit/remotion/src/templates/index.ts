@@ -60,12 +60,13 @@ function make(name: string, order: Template["order"], extra: Record<string, Scen
   return t;
 }
 
-const hasShapes = (b: BrandJson) => (b.motion_tokens?.shapes ?? []).length > 0;
-const ending = (i: number, n: number, b: BrandJson) => (i === n - 1 ? "end-card" : i === n - 2 && (b.logo_build || (b as any).wordmark) ? "tagline-closeup" : null);
+// Neutral scaffolds: they only say which kind of shot goes where. The opening move, the hero moment and the way the
+// name lands are the director's choice for this brand (moves in pieces.md, or one custom scene), never a default.
+const ending = (i: number, n: number, _b: BrandJson) => (i === n - 1 ? "end-card" : null);
 
 export const templates: Record<string, Template> = {
   // hook -> problem or claim -> product moments -> proof or people -> name -> end card
-  launch: make("launch", (i, n, b) => ending(i, n, b) ?? (i === 0 ? (hasShapes(b) ? "pile-sweep" : "statement") : i === 1 ? "statement" : i % 2 ? "statement" : "device")),
+  launch: make("launch", (i, n, b) => ending(i, n, b) ?? (i === 0 ? "statement" : i % 2 ? "statement" : "device")),
   // question -> one product moment -> result -> end card
   feature: make("feature", (i, n, b) => ending(i, n, b) ?? (i === 0 ? "statement" : i === n - 2 ? "number" : "device")),
   // steps as scenes, voiceover-led
@@ -73,7 +74,7 @@ export const templates: Record<string, Template> = {
   // quote reveal, person, one number, logo
   testimonial: make("testimonial", (i, n, b) => ending(i, n, b) ?? (i === 0 ? "quote" : i === 1 ? "team" : "number")),
   // music-led, 3-5 beats, vertical first
-  reel: make("reel", (i, n, b) => ending(i, n, b) ?? (i === 0 ? (hasShapes(b) ? "pile" : "statement") : i % 2 ? "device" : "statement")),
+  reel: make("reel", (i, n, b) => ending(i, n, b) ?? (i === 0 ? "statement" : i % 2 ? "device" : "statement")),
   "talking-head": { ...make("talking-head", (i, n) => (i === n - 1 ? "end-card" : "presenter"), talkingHead), defaultShots: (s, b) => talkingHeadShots(s, b) as unknown as Shots },
 };
 

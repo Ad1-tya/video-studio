@@ -6,6 +6,8 @@ import type { TransitionSpec } from "./pieces/transitions";
 export type SceneSpec = {
   id: number | string;
   scene: string;
+  /** stock scene drawn until a custom `scene` exists in P/custom */
+  fallback?: string;
   from: number;
   dur: number;
   props?: Record<string, any>;

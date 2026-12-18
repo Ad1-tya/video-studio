@@ -104,13 +104,13 @@ const IN_TYPES = new Set(['cut', 'color-flip', 'wipe-linear', 'wipe-radial', 'wi
 const KIT_SCENES = new Set(['pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'quote', 'step', 'ui-screens', 'cards-pick', 'typed-prompt', 'wordmark', 'pile-sweep', 'screen-fill', 'tagline-closeup', 'color-bridge', 'drop-flip', 'team-pop', 'presenter', 'face-window', 'full-page']);
 let customSrc = '';
 for (const f of ['custom/index.tsx', 'custom/index.ts']) if (exists(f)) customSrc += fs.readFileSync(path.join(dir, f), 'utf8');
-const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry']);
+const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback']);
 
 const scenes = list.map((s, i) => {
   const from = Math.round(s.start_s * fps);
   const next = list[i + 1];
   const to = next ? Math.round(next.start_s * fps) : total;
-  if (!KIT_SCENES.has(s.scene) && !customSrc.includes(s.scene)) warn(`shot ${s.id}: scene "${s.scene}" is not in the kit or P/custom (drawn as a statement)`);
+  if (!KIT_SCENES.has(s.scene) && !customSrc.includes(s.scene)) warn(`shot ${s.id}: scene "${s.scene}" is not in the kit or P/custom yet (drawn as ${s.fallback ?? 'a statement'} until it lands)`);
   const props = conv(s.props ?? {});
   for (const k of ['text', 'media', 'title', 'subtitle', 'logo']) if (s[k] != null && props[k] == null) props[k] = s[k];
   for (const k of Object.keys(s)) {
@@ -118,7 +118,7 @@ const scenes = list.map((s, i) => {
     warn(`shot ${s.id}: unknown field "${k}" copied into props`);
     Object.assign(props, conv({ [k]: s[k] }));
   }
-  const sc = { id: s.id, scene: s.scene, from, dur: to - from, props };
+  const sc = { id: s.id, scene: s.scene, ...(s.fallback ? { fallback: s.fallback } : {}), from, dur: to - from, props };
   if (s.type) {
     const t = conv(s.type);
     if (t.cps != null && t.speed_cps == null) t.speed_cps = t.cps;

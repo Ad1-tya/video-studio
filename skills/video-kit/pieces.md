@@ -215,15 +215,60 @@ half-beats, the biggest hit on the name). Equal-length shots with the same revea
 **End card:** the logo lands on the music hit and holds 2 s or less with a subtle move. Title and address use mask-up,
 never letters flying in. No tagline under the lockup unless brand.json says it is the brand's own line.
 
+
+## The hero moment: one custom scene per video
+
+Stock scenes and moves are vocabulary, not a recipe; templates' default shot lists are neutral scaffolds. What makes
+a film this brand's own is usually one bespoke moment, built as a custom scene in `P/custom/index.tsx`:
+
+- **Contract.** Export `scenes: Record<string, SceneComponent>`. Each scene gets `{ brand, props, dur, enter, spec }`
+  (frames local to the scene; `enter` = when its entry transition ends) and must render from `brand` plus its props.
+  Import the kit through `@kit/...`: `@kit/lib/brand` (`useBrand()`, colours by role, fonts, shapes, devices),
+  `@kit/lib/motion` (`useMotion()`: `ease()`, `dur()`, `enter()`, `stagger()`, `springIn()`; `useBeat()` for the
+  music grid), `@kit/lib/layout` (`useLayout()`: frame size, safe areas, type scale), `@kit/lib/text` (`useText()`
+  for the text rules), and any piece in `@kit/pieces/...` (Words, Device, Shape, ShapeMotif, ScreenHighlight…).
+  No hard-coded colours, fonts or timings: read them from the brand and motion tokens.
+- **Carry hooks.** A custom scene can hand an object to the continuity layer instead of drawing it itself: give the
+  shot `carry` keys (see above) so the object enters, survives the cut and lands in the next shot.
+- **Never blocks the preview.** In `shots.json` give the shot `"scene": "hero-<name>"` and `"fallback": "statement"`
+  (or any stock scene). Until `P/custom` has that scene, the shot renders as its fallback; when it lands, `render.mjs`
+  re-renders only that shot (and the one whose entry shows it underneath). Other shots keep their cached segments.
+
+```tsx
+// P/custom/index.tsx
+import React from "react";
+import { AbsoluteFill, useCurrentFrame } from "remotion";
+import type { SceneComponent, SceneProps } from "@kit/types";
+import { mix, prog, useMotion } from "@kit/lib/motion";
+import { useLayout } from "@kit/lib/layout";
+import { Words } from "@kit/pieces/type";
+
+const HeroLedger: React.FC<SceneProps> = ({ brand: b, props: p, dur, enter }) => {
+  const f = useCurrentFrame(), m = useMotion(), L = useLayout();
+  const bg = b.color(p.bg ?? "bg");
+  const fold = prog(f, dur * 0.45, dur * 0.45 + m.dur("slow"), m.ease("move")); // ledger lines fold into the number
+  return (
+    <AbsoluteFill style={{ background: bg }}>
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <div key={i} style={{ position: "absolute", left: L.w * 0.3, top: mix(L.h * 0.25 + i * 70 * L.unit, L.cy, fold),
+          width: L.w * 0.4 * m.enter(f, enter + m.stagger(i, 90), "base"), height: 6 * L.unit, background: i % 2 ? b.accent() : b.fg(), opacity: 1 - fold * 0.9 }} />
+      ))}
+      <Words text={p.text} at={Math.round(dur * 0.45 + m.dur("base"))} size="display" align="center" color={b.on(bg)} style={{ left: 0, width: L.w, top: L.cy - L.type("display") * 1.1 }} />
+    </AbsoluteFill>
+  );
+};
+export const scenes: Record<string, SceneComponent> = { "hero-ledger": HeroLedger };
+```
+
 ## Templates
 
 | Type | Default scene order (`defaultShots`) |
 |---|---|
-| launch | pile (if the brand has shapes) or statement → statement → device / statement … → logo-build (if `logo_build`) → end-card |
+| launch | statement → device / statement … → end-card (a neutral scaffold: the director picks the moves and the hero moment) |
 | feature | statement → device … → number → end-card |
 | explainer | statement → step … → end-card |
 | testimonial | quote → team → number … → end-card |
-| reel | pile or statement → device / statement … → end-card (vertical first) |
+| reel | statement → device / statement … → end-card (vertical first) |
 | talking-head | presenter … → end-card |
 
 A script beat's own `scene` always wins over the default order.

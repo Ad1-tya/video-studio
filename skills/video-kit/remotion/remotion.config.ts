@@ -13,7 +13,7 @@ Config.overrideWebpackConfig((c) => ({
   resolve: {
     ...c.resolve,
     modules: [modules, ...(c.resolve?.modules ?? ["node_modules"])],
-    alias: { ...(c.resolve?.alias as object), "@project": path.join(process.cwd(), process.env.VIDEO_PROJECT_CUSTOM || "src/custom") },
+    alias: { ...(c.resolve?.alias as object), "@project": path.join(process.cwd(), process.env.VIDEO_PROJECT_CUSTOM || "src/custom"), "@kit": path.join(process.cwd(), "src") },
   },
   resolveLoader: { ...c.resolveLoader, modules: [modules, ...(c.resolveLoader?.modules ?? ["node_modules"])] },
 }));

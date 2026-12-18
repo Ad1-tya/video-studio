@@ -11,7 +11,7 @@
     "noEmit": true,
     "baseUrl": ".",
     "typeRoots": ["../../../../.video-studio/engine/remotion/node_modules/@types"],
-    "paths": { "@project": ["src/custom"], "*": ["../../../../../.video-studio/engine/remotion/node_modules/*"] }
+    "paths": { "@project": ["src/custom"], "@kit/*": ["src/*"], "*": ["../../../../../.video-studio/engine/remotion/node_modules/*"] }
   },
   "include": ["src"]
 }
