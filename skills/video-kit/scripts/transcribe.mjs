@@ -11,8 +11,10 @@ import { cli, parseArgs, writeJson } from './lib/json.mjs';
 import { studioHome } from './lib/paths.mjs';
 import { ffmpegWith } from './native/ff.mjs';
 
-const HELP = `usage: node transcribe.mjs <audio or video> --out words.json [--lang en] [--model file.bin] [--cuts 6.07,10.99] [--no-split]
+const HELP = `usage: node transcribe.mjs <audio or video> --out words.json [--lang en] [--model file.bin] [--cuts 6.07,10.99] [--script script.json] [--no-split]
   --cuts: where takes were joined (seconds); parts are split there too
+  --script: write the script's own words (its spelling, all of them) with the heard timings; words whisper missed
+            are placed between their neighbours and marked heard:false. Each word also gets its beat id as line.
 Model: --model, else $WHISPER_MODEL (or $WHISPER_MODEL_MULTI for other languages), else ~/.video-studio/models/*.bin
 Prints: ok transcribe: <file> <n> words, <s>s, model <name>`;
 
@@ -68,6 +70,57 @@ function parts(ff, wav, total, joins = []) {
   return out;
 }
 
+const norm = (w) => w.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}']/gu, '');
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && lev(a, b) / Math.max(a.length, b.length) <= 0.25);
+
+/** Align script words to heard words (LCS, also joining two heard words: "Aster Consult" = "AsterConsult"). */
+export function alignScript(script, heard) {
+  const S = [];
+  for (const b of script.beats || []) for (const w of String(b.voice || '').split(/\s+/).filter(Boolean)) S.push({ w, n: norm(w), line: b.id, from: Number.isFinite(b.start) ? b.start : null });
+  const H = heard.map((h) => ({ ...h, n: norm(h.w) }));
+  const n = S.length, m = H.length;
+  const L = Array.from({ length: n + 1 }, () => new Int32Array(m + 2));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+    let best = Math.max(L[i + 1][j], L[i][j + 1]);
+    if (same(S[i].n, H[j].n)) best = Math.max(best, 1 + L[i + 1][j + 1]);
+    if (j + 1 < m && same(S[i].n, H[j].n + H[j + 1].n)) best = Math.max(best, 1 + L[i + 1][j + 2]);
+    L[i][j] = best;
+  }
+  const out = S.map((s) => ({ w: s.w, start: null, end: null, heard: false, line: s.line }));
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (same(S[i].n, H[j].n) && L[i][j] === 1 + L[i + 1][j + 1]) { Object.assign(out[i], { start: H[j].start, end: H[j].end, heard: true }); i++; j++; }
+    else if (j + 1 < m && same(S[i].n, H[j].n + H[j + 1].n) && L[i][j] === 1 + L[i + 1][j + 2]) { Object.assign(out[i], { start: H[j].start, end: H[j + 1].end, heard: true }); i++; j += 2; }
+    else if (L[i + 1][j] >= L[i][j + 1]) i++;
+    else j++;
+  }
+  // place missed words evenly between their heard neighbours
+  for (let k = 0; k < n; k++) {
+    if (out[k].heard) continue;
+    let a = k - 1; while (a >= 0 && !out[a].heard) a--;
+    let b = k + 1; while (b < n && !out[b].heard) b++;
+    let t0 = a >= 0 ? out[a].end : 0;
+    const lineStart = S[k].from !== null && (a < 0 || S[a].line !== S[k].line) && S[k].from > t0;
+    if (lineStart) t0 = S[k].from; // first word of a beat starts no earlier than the beat
+    const t1 = b < n ? Math.max(out[b].start, t0 + 0.05 * (b - a)) : t0 + 0.3 * (b - a);
+    if (!lineStart && t1 - t0 < 0.2 * (b - a - 1) && a >= 0) {
+      // no room: take it from the end of the heard word before
+      t0 = Math.max(out[a].start + 0.1, t1 - 0.2 * (b - a - 1));
+      out[a].end = +t0.toFixed(3);
+    }
+    const step = (t1 - t0) / (b - a);
+    out[k].start = +(t0 + step * (k - a - 1) + step * 0.1).toFixed(3);
+    out[k].end = +(out[k].start + Math.max(0.05, step * 0.8)).toFixed(3);
+  }
+  return out;
+}
+
 const PAD = 0.12;
 
 async function main(argv) {
@@ -110,8 +163,13 @@ async function main(argv) {
     for (let i = 1; i < words.length; i++) {
       if (words[i].start < words[i - 1].end) words[i - 1].end = Math.max(words[i - 1].start + 0.05, words[i].start);
     }
-    writeJson(a.out, words);
-    console.log(`ok transcribe: ${a.out} ${words.length} words, ${total.toFixed(1)}s, ${ranges.length} parts, model ${path.basename(model)}`);
+    let result = words, note = '';
+    if (a.script) {
+      result = alignScript(JSON.parse(fs.readFileSync(a.script, 'utf8')), words);
+      note = `, script-aligned (${result.filter((x) => !x.heard).length} placed)`;
+    }
+    writeJson(a.out, result);
+    console.log(`ok transcribe: ${a.out} ${result.length} words, ${total.toFixed(1)}s, ${ranges.length} parts, model ${path.basename(model)}${note}`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

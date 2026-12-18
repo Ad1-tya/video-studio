@@ -18,6 +18,7 @@ const HELP = `usage: node matte.mjs <video> --out public/presenter.webm [options
   --audio                  keep the audio (Opus); default is silent, the voice goes in the mix
   --despill                pull a green cast out of the edges
   --crf <n>                VP9 quality, lower is better (default 30)
+  --cuts <s,s,...>         where takes were joined (seconds in the input); found automatically too
 Prints: ok matte: <file> <w>x<h> <s>s <frames> frames, low-coverage <n>`;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -100,7 +101,8 @@ async function main(argv) {
     '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', '-auto-alt-ref', '0', '-r', String(fps), tmp];
 
   const segArgs = [input, mode, ...(start || a.dur ? [String(start), String(dur)] : [])];
-  const s = spawn(seg, segArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+  const cutFrames = a.cuts ? String(a.cuts).split(',').map((t) => Math.round((Number(t) - start) * fps)).filter((n) => n > 0) : [];
+  const s = spawn(seg, segArgs, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SEGMENT_CUTS: cutFrames.join(',') } });
   const f = spawn(ff, ffArgs, { stdio: ['pipe', 'ignore', 'pipe'] });
   const sErr = [], fErr = [];
   s.stderr.on('data', (d) => sErr.push(String(d)));

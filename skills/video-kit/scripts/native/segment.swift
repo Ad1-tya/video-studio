@@ -8,7 +8,8 @@
 // Frames are upright (the track's rotation is applied), so they line up with what ffmpeg decodes.
 // A frame where Vision finds nobody repeats the previous matte; the count is printed on stderr as "empty <n>".
 // Mattes are smoothed over time (weights 1-2-1 over three frames) except across a cut, found where the matte jumps,
-// so a take join never shows a ghost of the previous take.
+// so a take join never shows a ghost of the previous take. A cut is: a frame listed in $SEGMENT_CUTS (frame indices,
+// comma separated), a jump in the picture (small luma thumbnail), or a jump in the matte.
 import Foundation
 import AVFoundation
 import Vision
@@ -80,24 +81,75 @@ var outBuf = [UInt8](repeating: 0, count: W * H)
 /// True when two mattes differ so much it must be a cut (more than 3 % of pixels flip).
 func isCut(_ a: [UInt8], _ b: [UInt8]) -> Bool {
   var n = 0
-  a.withUnsafeBufferPointer { pa in b.withUnsafeBufferPointer { pb in
-    var i = 0
-    while i < pa.count { if abs(Int(pa[i]) - Int(pb[i])) > 128 { n += 1 }; i += 4 }
-  } }
+  a.withUnsafeBufferPointer { (pa: UnsafeBufferPointer<UInt8>) -> Void in
+    b.withUnsafeBufferPointer { (pb: UnsafeBufferPointer<UInt8>) -> Void in
+      var i = 0
+      while i < pa.count {
+        let d: Int = Int(pa[i]) - Int(pb[i])
+        if d > 128 || d < -128 { n += 1 }
+        i += 4
+      }
+    }
+  }
   return Double(n) / Double(a.count / 4) > 0.03
 }
 
 func emit(_ p: [UInt8]?, _ c: [UInt8], _ n: [UInt8]?) {
   let pp = p ?? c, nn = n ?? c
-  outBuf.withUnsafeMutableBufferPointer { o in pp.withUnsafeBufferPointer { a in c.withUnsafeBufferPointer { b in nn.withUnsafeBufferPointer { d in
-    for i in 0..<o.count { o[i] = UInt8((Int(a[i]) + 2 * Int(b[i]) + Int(d[i]) + 2) >> 2) }
-  } } } }
+  pp.withUnsafeBufferPointer { (a: UnsafeBufferPointer<UInt8>) -> Void in
+    c.withUnsafeBufferPointer { (b: UnsafeBufferPointer<UInt8>) -> Void in
+      nn.withUnsafeBufferPointer { (d: UnsafeBufferPointer<UInt8>) -> Void in
+        outBuf.withUnsafeMutableBufferPointer { (o: inout UnsafeMutableBufferPointer<UInt8>) -> Void in
+          for i in 0..<o.count {
+            let sum: Int = Int(a[i]) + 2 * Int(b[i]) + Int(d[i]) + 2
+            o[i] = UInt8(truncatingIfNeeded: sum >> 2)
+          }
+        }
+      }
+    }
+  }
   stdout.write(Data(outBuf))
 }
 
-func push(_ m: [UInt8]) {
+// known cut frames (first frame of each new take)
+let knownCuts = Set((ProcessInfo.processInfo.environment["SEGMENT_CUTS"] ?? "").split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) })
+
+// picture change: mean absolute luma difference over a 32x56 grid, against the recent average
+var prevThumb: [Int]? = nil
+var recent: [Double] = []
+var pictureCut = false
+func thumb(_ pb: CVPixelBuffer) -> [Int] {
+  CVPixelBufferLockBaseAddress(pb, .readOnly)
+  defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+  let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), row = CVPixelBufferGetBytesPerRow(pb)
+  guard let base = CVPixelBufferGetBaseAddress(pb)?.assumingMemoryBound(to: UInt8.self) else { return [] }
+  var t = [Int](repeating: 0, count: 32 * 56)
+  for y in 0..<56 {
+    for x in 0..<32 {
+      let px = base + ((y * h / 56 + h / 112) * row) + ((x * w / 32 + w / 64) * 4)
+      let b = Int(px[0]), g = Int(px[1]), r = Int(px[2])
+      t[y * 32 + x] = (r * 54 + g * 183 + b * 19) >> 8
+    }
+  }
+  return t
+}
+func checkPicture(_ pb: CVPixelBuffer) {
+  let t = thumb(pb)
+  pictureCut = false
+  if let p = prevThumb, p.count == t.count, !t.isEmpty {
+    var sum = 0
+    for i in 0..<t.count { sum += abs(t[i] - p[i]) }
+    let d = Double(sum) / Double(t.count)
+    let avg = recent.isEmpty ? d : recent.reduce(0, +) / Double(recent.count)
+    pictureCut = d > 6 && d > 2.5 * avg
+    if !pictureCut { recent.append(d); if recent.count > 10 { recent.removeFirst() } }
+  }
+  prevThumb = t
+}
+
+func push(_ m: [UInt8], _ index: Int) {
   guard let c = cur else { cur = m; return }
-  let cutAfter = isCut(c, m)
+  let cutAfter = knownCuts.contains(index) || pictureCut || isCut(c, m)
   if cutAfter { cuts += 1 }
   emit(cutBefore ? nil : prev, c, cutAfter ? nil : m)
   prev = c; cur = m; cutBefore = cutAfter
@@ -110,6 +162,7 @@ personReq.outputPixelFormat = kCVPixelFormatType_OneComponent8
 while let sb = out.copyNextSampleBuffer() {
   guard let pb = CMSampleBufferGetImageBuffer(sb) else { continue }
   frames += 1
+  checkPicture(pb)
   var mask: CIImage? = nil
   autoreleasepool {
     let h = orient == .up
@@ -138,7 +191,7 @@ while let sb = out.copyNextSampleBuffer() {
       empty += 1 // keep the previous matte rather than dropping the presenter for a frame
     }
   }
-  push(buf)
+  push(buf, frames - 1)
 }
 if let c = cur { emit(cutBefore ? nil : prev, c, nil) }
 if reader.status == .failed { fail("reading failed: \(reader.error?.localizedDescription ?? "?")") }
