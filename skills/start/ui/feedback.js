@@ -24,6 +24,8 @@ export async function mountFeedback(app, data, opts = {}) {
   const history = data.history || [];
   let showHistory = false;
   let comments = JSON.parse(localStorage.getItem(KEY) || "[]");
+  // Claude's own review notes the user removed: never added back.
+  const removedKeys = new Set(JSON.parse(localStorage.getItem(`${KEY}:removed`) || "[]"));
   let sel = null; // the moment or range the next comment is about: {t, t2?}
   let activeId = null;
   let hoverId = null;
@@ -383,11 +385,12 @@ export async function mountFeedback(app, data, opts = {}) {
         const card = h("div", { class: `comment${c.id === enterId ? " enter" : ""}${c.id === activeId ? " active" : ""}${c.id === hoverId ? " hover" : ""}`, id: `c${c.id}` },
           h("div", { class: "body" },
           h("div", { class: "top" },
-            h("div", { class: "when" }, h("span", { class: "num" }, String(number(c))), h("span", { class: "time" }, span(c)), c.shot_id != null ? h("span", { class: "beat-tag", title: c.shot || "" }, `Shot ${c.shot_id}${c.shot ? ` · ${c.shot.split(" “")[0]}` : ""}`) : c.beat ? h("span", { class: "beat-tag" }, `Beat ${c.beat}`) : null),
+            h("div", { class: "when" }, h("span", { class: "num" }, String(number(c))), c.by === "claude" ? h("span", { class: "by-claude", title: "Claude's own review note. Delete it if you disagree." }, "Claude") : null, h("span", { class: "time" }, span(c)), c.shot_id != null ? h("span", { class: "beat-tag", title: c.shot || "" }, `Shot ${c.shot_id}${c.shot ? ` · ${c.shot.split(" “")[0]}` : ""}`) : c.beat ? h("span", { class: "beat-tag" }, `Beat ${c.beat}`) : null),
             h("div", { class: "tools" },
               h("button", { class: "tool", type: "button", title: "Edit", "aria-label": "Edit comment", onclick: (e) => { e.stopPropagation(); startEdit(); } }, icons.edit()),
               h("button", { class: "tool", type: "button", title: "Delete", "aria-label": "Delete comment", onclick: (e) => { e.stopPropagation(); deleteComment(c.id); } }, icons.trash()))),
-          text));
+          text,
+          c.must_fix ? h("p", { class: "claude-fix" }, "Claude will fix this") : null));
         card.addEventListener("click", (e) => { if (activeId !== c.id && !e.target.closest("button, .editing")) focusComment(c.id, false); });
         card.addEventListener("mouseenter", () => setHover(c.id));
         card.addEventListener("mouseleave", () => setHover(null));
@@ -432,6 +435,8 @@ export async function mountFeedback(app, data, opts = {}) {
   // Delete from the bin icon or the Delete key; the toast offers an Undo (Cmd+Z works too).
   function deleteComment(id) {
     if (!comments.some((x) => x.id === id)) return;
+    const gone = comments.find((x) => x.id === id);
+    if (gone.by === "claude" && gone.key) { removedKeys.add(gone.key); localStorage.setItem(`${KEY}:removed`, JSON.stringify([...removedKeys])); }
     comments = comments.filter((x) => x.id !== id);
     if (activeId === id) activeId = null;
     save(); drawPins(); drawList();
@@ -523,7 +528,7 @@ export async function mountFeedback(app, data, opts = {}) {
     `Feedback on ${data.video}`,
     ...[...comments].sort((a, b) => a.id - b.id).map((c, i) => `${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.shot_id != null ? ` (shot ${c.shot_id})` : c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`),
   ].filter(Boolean).join("\n");
-  const payload = () => ({ video: data.video, project: data.project, duration, comments: [...comments].sort((a, b) => a.id - b.id).map(({ id, ...c }, i) => ({ n: i + 1, ...c })), general: "" });
+  const payload = () => ({ video: data.video, project: data.project, duration, dismissed_claude_notes: [...removedKeys], comments: [...comments].sort((a, b) => a.id - b.id).map(({ id, ...c }, i) => ({ n: i + 1, ...c })), general: "" });
   const sendBtn = h("button", { class: "btn primary", type: "button" }, "Send feedback");
   const finalBtn = h("button", { class: "btn", type: "button" }, "Make the final video");
   // Studio page: "Send notes" is the main button when there are comments; with none, "Make the final video" is.
@@ -564,7 +569,7 @@ export async function mountFeedback(app, data, opts = {}) {
 
   app.replaceChildren(
     h("div", { class: "fb" },
-      opts.embedded ? h("div", {}) : bar(h("span", { class: "type-label" }, "Feedback"), h("span", { class: "name" }, data.name)),
+      opts.embedded ? (opts.status || h("div", {})) : bar(h("span", { class: "type-label" }, "Feedback"), h("span", { class: "name" }, data.name)),
       h("div", { class: "fb-main" },
         h("section", { class: "stage" }, player,
           h("div", {},
@@ -577,7 +582,17 @@ export async function mountFeedback(app, data, opts = {}) {
       h("footer", { class: "fb-foot" }, h("p", { class: "hint grow" }, "Notes without a time are about the whole video."), ...(opts.embedded ? [opts.chatLink, finalBtn, sendBtn] : [sendBtn]))),
   );
   drawAll(); tick();
-  return { video, destroy() { video.pause(); } };
+  /** Claude's review notes ({key, t?, t2?, text, shot_id?}): added to the list marked as Claude's, once each. */
+  function addClaudeNotes(list) {
+    let n = 0;
+    for (const x of list || []) {
+      if (!x?.text || !x.key || removedKeys.has(x.key) || comments.some((c) => c.key === x.key)) continue;
+      const t = x.t == null ? null : +Number(x.t).toFixed(2);
+      comments.push({ id: Date.now() + n++, key: x.key, by: "claude", ...(x.must_fix ? { must_fix: true } : {}), ...(x.kind ? { kind: x.kind } : {}), t, ...(x.t2 != null ? { t2: +Number(x.t2).toFixed(2) } : {}), text: x.text, ...(t == null ? {} : place(t)), ...(x.shot_id != null ? { shot_id: x.shot_id } : {}) });
+    }
+    if (n) { save(); drawPins(); drawList(); }
+  }
+  return { video, addClaudeNotes, destroy() { video.pause(); } };
 }
 
 if (document.body.dataset.mode === "feedback") {

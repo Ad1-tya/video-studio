@@ -100,10 +100,7 @@ for (let i = 0; i < beats.length; i++) {
   ev("story-writer", "progress", `Wrote scene ${i + 1} of ${beats.length}`, { pct: Math.round((100 * (i + 1)) / beats.length) });
 }
 ev("story-writer", "done", "Script ready");
-ask("script");
-const sc = await answered("script");
-done("script");
-console.log("script:", sc.decision, (sc.edits || []).length, "edits");
+// No script stop any more: the script shows on the Build page, where the user can edit it while it builds.
 
 /* Build, with a question in chat halfway. */
 write("state.json", { step: "build", choices: {}, updated: new Date().toISOString() });
@@ -125,6 +122,12 @@ ev("mix", "start", "Adding the music");
 ff("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=8", "-i", path.join(P, "music/groove.mp3"), "-shortest", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(P, "out/preview-latest.mp4.tmp.mp4"));
 fs.renameSync(path.join(P, "out/preview-latest.mp4.tmp.mp4"), path.join(P, "out/preview-latest.mp4"));
 ev("mix", "done", "Preview ready with sound");
+// Claude reviews the preview too; its notes land in the user's list.
+ev("review", "start", "Reviewing the preview", { who: "claude" });
+await sleep(3);
+appendEvent(P, { step: "review", kind: "note", who: "claude", msg: "The logo lands a beat late; pull it onto the hit", t_s: 6.2, shot_id: 5 });
+write("review.json", [{ t: 2.5, t2: 3.5, shot: 2, must_fix: true, kind: "layout", text: "Text sits too close to the top edge" }]);
+ev("review", "done", "Review written");
 ask("feedback");
 let fb = await answered("feedback");
 done("feedback");

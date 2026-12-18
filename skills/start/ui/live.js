@@ -21,15 +21,14 @@ export function norm(e) {
 export const STEPS = [
   { id: "brief", label: "Brief" },
   { id: "brand", label: "Brand & direction" },
-  { id: "script", label: "Script" },
-  { id: "preview", label: "Preview" },
+  { id: "preview", label: "Build" },
   { id: "feedback", label: "Feedback" },
   { id: "final", label: "Final" },
 ];
 const ALIAS = {
   brief: "brief", intake: "brief",
   brand: "brand", "brand-scout": "brand", direction: "brand", directions: "brand", music: "brand", "music-pick": "brand", look: "brand",
-  script: "script", storyboard: "script", story: "script", "story-writer": "script",
+  script: "preview", storyboard: "preview", story: "preview", "story-writer": "preview",
   preview: "preview", build: "preview", render: "preview", assets: "preview", mix: "preview", checks: "preview", "scene-builder": "preview",
   feedback: "feedback", review: "feedback",
   final: "final", deliver: "final", qc: "final", "final-render": "final",
@@ -39,24 +38,24 @@ export const stepOf = (s) => ALIAS[String(s || "").toLowerCase()] || null;
 /** Which page should be in front: a page Claude is waiting on, else state.step, else what the files say. */
 export function currentStep(snap) {
   const order = STEPS.map((s) => s.id);
-  const pending = (snap.pending || []).filter((p) => order.includes(p));
-  if (pending.length) return pending.sort((a, b) => order.indexOf(b) - order.indexOf(a))[0];
   const a = snap.answers || {};
-  let fromState = stepOf(snap.state?.step);
-  // The user answered the step state.json names, after Claude last wrote it: move on without waiting for Claude.
+  const at = (x) => (x ? Date.parse(x.at) || 0 : 0);
+  // A preview newer than the user's last notes or script edit opens Feedback by itself.
+  const previewNew = !!snap.preview && snap.preview.mtime > Math.max(at(a.feedback), a.script?.text != null ? at(a.script) : 0);
+  const finalAsked = a.feedback?.action === "final" || !!a.final || !!snap.finals?.length;
+  // The script has no step of its own any more: it is read and edited on the Build page.
+  const map = (p) => (p === "script" ? (previewNew ? "feedback" : "preview") : p);
+  const pending = (snap.pending || []).map(map).filter((p) => order.includes(p));
+  if (pending.length) return pending.sort((x, y) => order.indexOf(y) - order.indexOf(x))[0];
   const stateAt = Date.parse(snap.state?.updated) || snap.stateMtime || 0;
-  const ans = fromState && a[fromState];
-  if (ans && Date.parse(ans.at) > stateAt && ans.decision !== "changes") {
-    if (ans.mode === "chat") return fromState;
-    fromState = fromState === "feedback" ? (ans.action === "final" ? "final" : "preview") : fromState === "final" ? "final" : order[order.indexOf(fromState) + 1] || fromState;
-  }
-  if (fromState) return fromState;
+  const fromState = map(stepOf(snap.state?.step));
+  // Claude says we're on the brief or the brand stop and the user hasn't answered it since: stay there.
+  if ((fromState === "brief" || fromState === "brand") && !(a[fromState] && at(a[fromState]) > stateAt && a[fromState].decision !== "changes")) return fromState;
+  if (a.brief?.mode === "chat" && fromState === "brief") return "brief";
   if (!a.brief) return "brief";
   if (!a.brand || a.brand.decision === "changes") return "brand";
-  if (!a.script || a.script.decision === "changes") return "script";
-  if (a.feedback?.action === "final" || snap.finals?.length || a.final) return "final";
-  const fbAt = a.feedback ? Date.parse(a.feedback.at) : 0;
-  if (snap.preview && snap.preview.mtime > fbAt) return "feedback";
+  if (finalAsked) return "final";
+  if (previewNew) return "feedback";
   return "preview";
 }
 
@@ -80,13 +79,20 @@ export function typical(step, timings = {}) {
 }
 
 /** The step Claude is busy with right now: the latest start (or progress) that has no done/error after it. */
+/**
+ * Lines the user never sees as a status: Claude's own review of a preview (its notes show up in Feedback instead),
+ * hook notifications (the banner speaks for those) and clears. Nothing should look like idle "review" time.
+ */
+export const quietEvent = (e) => e.kind === "notification" || e.kind === "clear" || e.kind === "note"
+  || /review|taste|director-check|critic/i.test(e.step) || /\breview(ing)?\b.*\b(written|done|ready|preview)\b|^review/i.test(e.msg);
+
 // The pages are the user's stops: a start on one of them (a timeline mark) is the user's turn, not a worker running,
 // unless a worker says so with who:"claude". Anything with who:"user", and any wait, closes the step.
 const USER_STOPS = new Set(["brief", "brand", "script", "feedback", "final"]);
 export function running(events) {
   const open = new Map();
   for (const e of events) {
-    if (!e.step) continue;
+    if (!e.step || quietEvent(e)) continue;
     const userTurn = e.who === "user" || e.kind === "wait" || e.kind === "answered";
     // The user just answered: whatever ran before is over, so old progress never lingers on the next round.
     if (e.kind === "answered") { open.clear(); continue; }

@@ -150,6 +150,12 @@ export function summarise(page, a, snap = {}) {
     if (a.general?.trim()) L.push("", `Note: ${a.general.trim()}`);
     return L.join("\n");
   }
+  if (page === "script" && (a.text != null || a.decision === "note")) {
+    if (a.text != null) L.push("# Script edited on the build page", "", "The user's full on-screen text, one line per beat (rebuild only the shots whose words changed):", "", "```", a.text, "```");
+    else L.push("# Note on the build");
+    if (a.general?.trim()) L.push("", `Note: ${a.general.trim()}`);
+    return L.join("\n");
+  }
   if (page === "script") {
     L.push(`# Script: ${a.decision === "changes" ? "CHANGES REQUESTED" : "APPROVED"}`, "");
     for (const e of a.edits || []) L.push(`- Scene ${e.beat} ${e.field === "story" ? "story" : "on-screen words"}: "${e.from}" -> "${e.to}"`);
@@ -160,8 +166,9 @@ export function summarise(page, a, snap = {}) {
   }
   if (page === "feedback") {
     L.push(a.action === "final" ? `# Make the final video (${a.video || "latest preview"})` : `# Notes on ${a.video || "the preview"}`, "");
-    (a.comments || []).forEach((c, i) => L.push(`${c.n ?? i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.shot_id != null ? ` (shot ${c.shot_id}${c.shot ? `, ${c.shot}` : ""})` : c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`));
+    (a.comments || []).forEach((c, i) => L.push(`${c.n ?? i + 1}. ${c.by === "claude" ? "(Claude's note, kept by the user) " : ""}[${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.shot_id != null ? ` (shot ${c.shot_id}${c.shot ? `, ${c.shot}` : ""})` : c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`));
     if (a.general?.trim()) L.push("", `General: ${a.general.trim()}`);
+    if (a.dismissed_claude_notes?.length) L.push("", `The user removed these of Claude's notes (don't fix them): ${a.dismissed_claude_notes.join(", ")}`);
     if (a.action === "final") L.push((a.comments || []).length ? "\nApply these small notes in the final render." : "No notes: render the final video at full quality.");
     else if (!(a.comments || []).length) L.push("No comments.");
     return L.join("\n");
@@ -206,7 +213,7 @@ function makeSnapshotter(projectDir, root) {
     const now = Date.now();
     return fs.readdirSync(d).filter((f) => /\.(mp4|mov|webm)$/i.test(f) && !/\.(tmp|part)\b|\.tmp\./i.test(f)).map((f) => {
       const st = fs.statSync(path.join(d, f));
-      if (now - st.mtimeMs < 1500) { unsettled = true; return null; }
+      if (now - st.mtimeMs < 1500 || st.size === 0) { unsettled = unsettled || now - st.mtimeMs < 60000; return null; }
       return { name: f, file: path.relative(root, path.join(d, f)), mtime: st.mtimeMs, size: st.size };
     }).filter(Boolean).sort((a, b) => b.mtime - a.mtime);
   };
@@ -214,7 +221,7 @@ function makeSnapshotter(projectDir, root) {
     const g = (() => { try { return JSON.parse(fs.readFileSync(path.join(studioHome(), "timings.json"), "utf8")); } catch { return null; } })();
     return { global: g, project: readJson("timeline.json") };
   };
-  const watched = ["brief.json", "brand.json", "directions.json", "script.json", "music/track.json", "music/alternatives.json", "music/candidates.json", "state.json", "credits.txt", "music/credits.txt", "timeline.json", "video.json", "shots.json"];
+  const watched = ["brief.json", "brand.json", "directions.json", "script.json", "music/track.json", "music/alternatives.json", "music/candidates.json", "state.json", "credits.txt", "music/credits.txt", "timeline.json", "video.json", "shots.json", "review-notes.json", "review.json"];
   const signature = () => {
     const parts = watched.map((f) => mtime(path.join(projectDir, f)));
     const ans = path.join(projectDir, "answers");
@@ -261,6 +268,7 @@ function makeSnapshotter(projectDir, root) {
       stateMtime: mtime(path.join(projectDir, "state.json")),
       video: readJson("video.json"),
       shots: readJson("shots.json"),
+      reviewNotes: readJson("review.json") || readJson("review-notes.json"),
       credits: readText("credits.txt") || readText("music/credits.txt"),
       answers,
       pending,

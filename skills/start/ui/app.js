@@ -1,15 +1,14 @@
 // The studio page: one page that stays open for the whole video.
 // A step rail on top, live activity in the bar, a banner when Claude needs you in chat, and the page for the step.
 import { h, $, themeToggle, toast, quiet, loadBrandFonts } from "./common.js";
-import { connect, STEPS, currentStep, chatWait, running, ago, answer } from "./live.js";
+import { connect, STEPS, currentStep, chatWait, running, ago, answer, quietEvent } from "./live.js";
 import { mountBrief } from "./page-brief.js";
 import { mountBrand } from "./page-brand.js";
-import { mountScript } from "./page-script.js";
 import { mountPreview } from "./page-preview.js";
 import { mountFeedbackStep } from "./page-feedback.js";
 import { mountFinal } from "./page-final.js";
 
-const MOUNT = { brief: mountBrief, brand: mountBrand, script: mountScript, preview: mountPreview, feedback: mountFeedbackStep, final: mountFinal };
+const MOUNT = { brief: mountBrief, brand: mountBrand, preview: mountPreview, feedback: mountFeedbackStep, final: mountFinal };
 const ORDER = STEPS.map((s) => s.id);
 // Steps where Claude (not the user) is working, so a long silence may mean it's stuck on a question in chat.
 const QUIET_AFTER = 20000;
@@ -38,7 +37,7 @@ const readBar = h("div", { class: "readonly-bar", hidden: true });
 
 app.replaceChildren(h("div", { class: "studio" },
   h("header", { class: "bar" }, h("div", { class: "left" }, h("span", { class: "type-label" }, "Studio"), title), h("div", { class: "bar-right" }, activity, themeToggle())),
-  rail, banner, soft, readBar, view));
+  rail, banner, soft, readBar, view, pageAddress()));
 
 /* ---------- a short name for the bar: "Preamb launch", not the first 80 characters of the brief */
 export function shortTitle(s) {
@@ -54,6 +53,13 @@ export function shortTitle(s) {
     return `${name} ${kind}`;
   };
   return fits(b.title) || fits(s.script?.title) || derived() || human(s.slug) || "Studio";
+}
+
+/* ---------- the page's own address, so it can be opened again after closing it */
+function pageAddress() {
+  const url = `${location.origin}/`;
+  const copy = h("button", { class: "quiet", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(url); toast("Address copied"); } catch { toast(url); } } }, "Copy");
+  return h("footer", { class: "studio-foot" }, h("span", { class: "hint" }, "Open this page again at"), h("code", { class: "addr" }, url), copy);
 }
 
 /* ---------- step rail */
@@ -96,7 +102,7 @@ function show(id, { focus = true, force = false } = {}) {
   const inChat = !readOnly && a?.mode === "chat" && !pageAgain.has(id) && Date.parse(a.at) >= (Date.parse(snap.state?.updated) || 0);
   shown = { id, readOnly, view: inChat ? chatNotice(el, id) : MOUNT[id](el, ctx) };
   readBar.hidden = !readOnly;
-  if (readOnly) readBar.replaceChildren(h("p", {}, `${STEPS.find((s) => s.id === id).label} is done. This is what you sent.`), quiet(`Back to ${STEPS.find((s) => s.id === follow).label}`, () => show(follow)));
+  if (readOnly) readBar.replaceChildren(h("p", {}, `${STEPS.find((s) => s.id === id).label} is done.${snap.answers?.[id] ? " This is what you sent." : ""}`), quiet(`Back to ${STEPS.find((s) => s.id === follow).label}`, () => show(follow)));
   drawRail();
   if (focus) view.focus({ preventScroll: true });
 }
@@ -120,9 +126,9 @@ function drawActivity() {
   const run = running(events);
   activity.className = `activity${run ? " busy" : ""}`;
   // Hook notifications speak through the banner; the activity line keeps showing the work.
-  const lastWork = [...events].reverse().find((e) => e.kind !== "notification" && e.kind !== "clear");
+  const lastWork = [...events].reverse().find((e) => !quietEvent(e));
   msg.textContent = lastWork ? lastWork.msg || "Working" : "Ready";
-  age.textContent = last ? ago(Date.now() - last.t) : "";
+  age.textContent = lastWork ? ago(Date.now() - lastWork.t) : "";
   const wait = chatWait(events, snap?.pending || []);
   banner.hidden = !wait;
   if (wait) bannerMsg.textContent = `${wait.msg ? wait.msg.replace(/\.?$/, ".") + " " : ""}Switch to the Claude window and answer there. This page carries on by itself.`;

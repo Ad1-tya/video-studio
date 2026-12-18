@@ -49,7 +49,7 @@ export function mountFinal(el, ctx) {
     const pending = snap.answers?.final?.action === "format" && !snap.finals.some((f) => Date.parse(new Date(f.mtime).toISOString()) > Date.parse(snap.answers.final.at));
     body.replaceChildren(
       h("div", { class: "finals" }, ...files.map(([r, f], i) => h("figure", { class: "final-card" },
-        h("video", { src: `${fileUrl(f.file)}#t=1`, preload: "metadata", muted: true, playsinline: true, controls: true, "aria-label": `${r} video` }),
+        h("video", { src: `${fileUrl(f.file)}#t=1`, preload: "auto", muted: true, playsinline: true, controls: true, "aria-label": `${r} video` }),
         h("figcaption", {},
           h("div", {}, h("p", { class: "final-ratio" }, r || f.name), h("p", { class: "hint" }, `${f.name} · ${size(f.size)}`)),
           h("a", { class: `btn${i === 0 ? " primary" : ""}`, href: `${fileUrl(f.file)}&download=1`, download: f.name }, `Download ${r}`))))),
