@@ -1,12 +1,14 @@
-// Page 2: brand, direction and music on one page. Sections fill in as brand.json, directions.json and
-// music/track.json appear. Nothing to fill in: check it and press Approve.
+// Page 2: direction, music and brand on one page, in the order they arrive. Sections fill in as directions.json,
+// music/track.json and brand.json appear. Nothing to fill in: check it and press Approve.
 import { h, icons, quiet, assetUrl, thumbImage, skeleton, addNote, toast, fileUrl, stepsBar } from "./common.js";
-import { running } from "./live.js";
+import { running, creeper, expectedSeconds, learnDuration } from "./live.js";
 
 const IMG = /\.(svg|png|jpe?g|webp|gif|avif)$/i;
 const hex6 = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : /^#[0-9a-f]{3}$/i.test(v) ? "#" + [...v.slice(1)].map((x) => x + x).join("") : "#888888");
-const playable = (t) => t && (t.file || t.preview || t.audio);
-const trackSrc = (t) => { const f = t.preview || t.file || t.audio; return /^https?:/.test(f) ? f : fileUrl(f.startsWith("/") ? f : `${t._project}/${f}`); };
+// A track can be played when it names a sound: a short preview, or the file itself (whatever the kit wrote).
+const soundOf = (t) => (t ? t.preview || t.preview_url || t.preview_file || t.file || t.audio || t.audio_url || null : null);
+const playable = (t) => !!soundOf(t);
+const trackSrc = (t) => { const f = soundOf(t); return /^https?:/.test(f) ? f : fileUrl(f.startsWith("/") ? f : `${t._project}/${f}`); };
 
 export function mountBrand(el, ctx) {
   let snap = ctx.snap, events = ctx.events;
@@ -34,14 +36,14 @@ export function mountBrand(el, ctx) {
     h("div", { class: "grow" }, addNote("Add a note", note)),
     h("div", { class: "row" }, why, quiet("Use chat instead", () => ctx.useChat("brand")), approve));
 
-  // While Claude is still finding things: Brand · Directions · Music, each ticking as it arrives.
+  // While Claude is still finding things: Directions · Music · Brand, each ticking the moment its data is there.
   const finding = stepsBar("Finding the brand, directions and music");
   finding.el.classList.add("finding");
   finding.el.hidden = true;
 
   el.replaceChildren(h("div", { class: "page" },
-    h("div", { class: "head" }, h("h1", { class: "type-display" }, "Brand, direction and music"), lead),
-    finding.el, brandBox, dirBox, musicBox), ro ? null : footer);
+    h("div", { class: "head" }, h("h1", { class: "type-display" }, "Direction, music and brand"), lead),
+    finding.el, dirBox, musicBox, brandBox), ro ? null : footer);
 
   const busy = (...steps) => { const r = running(events); return r && steps.includes(r.step); };
   const brandBusy = () => !!snap.brand && (snap.brand.partial === true || snap.brand.status === "partial" || busy("brand", "brand-scout"));
@@ -218,38 +220,40 @@ export function mountBrand(el, ctx) {
   const audio = new Audio();
   let playing = null;
   audio.addEventListener("ended", () => { playing = null; musicKey = ""; drawMusic(); });
+  // Every track that can be played has a play button; one plays at a time. A track with no sound has no button.
   const playBtn = (t) => {
+    if (!playable(t)) return h("span", { class: "play-none", "aria-hidden": "true" });
     const on = playing === t.id;
-    const ok = playable(t);
-    return h("button", { class: `play-round${on ? " on" : ""}`, type: "button", disabled: !ok, title: ok ? "" : "Not downloaded yet", "aria-label": `${on ? "Pause" : "Play"} ${t.title || "track"}`,
+    return h("button", { class: `play-round${on ? " on" : ""}`, type: "button", "aria-label": `${on ? "Pause" : "Play"} ${t.title || "track"}`,
       onclick: () => {
         if (on) { audio.pause(); playing = null; }
-        else { audio.src = trackSrc({ ...t, _project: snap.project }); audio.play().catch(() => toast("Couldn't play this track")); playing = t.id; }
+        else { audio.pause(); audio.src = trackSrc({ ...t, _project: snap.project }); audio.currentTime = 0; audio.play().catch(() => { playing = null; musicKey = ""; drawMusic(); toast("Couldn't play this track"); }); playing = t.id; }
         musicKey = ""; drawMusic();
       } }, on ? icons.pause() : icons.play());
   };
   let musicKey = "";
-  let showAlts = false;
   function drawMusic() {
     const t = snap.track, alts = snap.alternatives || [];
     if (track == null && t) track = t.id;
-    const key = JSON.stringify([t, alts, track, playing, showAlts]);
+    const key = JSON.stringify([t, alts, track, playing]);
     if (key === musicKey) return;
     musicKey = key;
     const head = h("div", { class: "section-head" }, h("h2", { class: "type-h3", id: "music-h" }, "Music"));
     if (!t) { musicBox.replaceChildren(head, skeleton("track-sk", "Picking a track")); return; }
-    const chosen = [t, ...alts].find((x) => x.id === track) || t;
-    const row = (x, pick) => h("div", { class: `track-row${x.id === track ? " on" : ""}` },
-      playBtn(x),
-      h("div", { class: "track-meta" },
-        h("p", { class: "track-title" }, x.title || x.id, x.artist ? h("span", { class: "hint" }, ` · ${x.artist}`) : null),
-        x.reason ? h("p", { class: "hint" }, x.reason) : null),
-      pick && !ro ? h("button", { class: "btn small", type: "button", "aria-pressed": String(x.id === track), onclick: () => { track = x.id; musicKey = ""; drawMusic(); syncApprove(); } }, x.id === track ? "Chosen" : "Use this") : null);
-    musicBox.replaceChildren(head,
-      row(chosen, false),
-      alts.length && !ro ? (showAlts
-        ? h("div", { class: "alts" }, ...[t, ...alts].filter((x) => x.id !== chosen.id).map((x) => row(x, true)), quiet("Hide other tracks", () => { showAlts = false; musicKey = ""; drawMusic(); }))
-        : quiet("Change track", () => { showAlts = true; musicKey = ""; drawMusic(); }, { "aria-expanded": "false" })) : null);
+    // Claude's pick first, then the others, in a fixed order: choosing one never reshuffles the list.
+    const all = [t, ...alts];
+    const one = all.length === 1;
+    const row = (x) => {
+      const on = x.id === track;
+      return h("div", { class: `track-row${on ? " on" : ""}` },
+        playBtn(x),
+        h("div", { class: "track-meta" },
+          h("p", { class: "track-title" }, x.title || x.id, x.artist ? h("span", { class: "hint" }, ` · ${x.artist}`) : null),
+          x.reason ? h("p", { class: "hint" }, x.reason) : null),
+        one ? null : ro ? (on ? h("span", { class: "tag" }, "Chosen") : null)
+          : h("button", { class: `btn small use${on ? " on" : ""}`, type: "button", "aria-pressed": String(on), onclick: () => { track = x.id; musicKey = ""; drawMusic(); syncApprove(); } }, on ? "✓ Chosen" : "Use this"));
+    };
+    musicBox.replaceChildren(head, h("div", { class: "alts" }, ...(ro ? all.filter((x) => x.id === track || one) : all).map(row)));
   }
 
   /* ---------- approve */
@@ -261,21 +265,34 @@ export function mountBrand(el, ctx) {
     if (!snap.track && snap.state?.choices?.music !== false) missing.push("the music");
     return missing;
   };
+  // The bar is alive while things are found: each part creeps toward done at its usual pace, then ticks for real.
+  const findCreep = creeper();
+  const foundBefore = new Map();
   function drawFinding() {
     const wantMusic = snap.state?.choices?.music !== false;
     const dirs = (snap.directions || []).length;
     const parts = [
-      ["Brand", !!snap.brand?.colors?.length && snap.brand.partial !== true && snap.brand.status !== "partial"],
-      ["Directions", dirs >= 3 || (dirs > 0 && !busy("story-writer", "story", "directions"))],
-      ...(wantMusic ? [["Music", !!snap.track]] : []),
+      ["directions", "Directions", dirs >= 3 || (dirs > 0 && !busy("story-writer", "story", "directions"))],
+      ...(wantMusic ? [["music", "Music", !!snap.track]] : []),
+      ["brand", "Brand", !!snap.brand?.colors?.length && snap.brand.partial !== true && snap.brand.status !== "partial"],
     ];
-    const all = parts.every(([, ok]) => ok);
+    const all = parts.every(([, , ok]) => ok);
+    // Finding starts when the brief is sent.
+    const start = Date.parse(snap.answers?.brief?.at) || events.find((e) => e.kind === "answered" && e.step === "brief")?.t || events[0]?.t || Date.now();
+    const elapsed = Math.max(0, (Date.now() - start) / 1000);
+    for (const [id, , ok] of parts) {
+      if (ok && foundBefore.get(id) === false) learnDuration(id, elapsed);
+      foundBefore.set(id, ok);
+    }
     finding.el.hidden = ro || all;
     if (finding.el.hidden) return;
-    const done = parts.filter(([, ok]) => ok).length;
+    const done = parts.filter(([, , ok]) => ok).length;
+    const real = (100 * done) / parts.length;
+    const creep = parts.reduce((x, [id, , ok]) => x + (ok ? 1 : 0.9 * (1 - Math.exp(-elapsed / expectedSeconds(id)))), 0);
     // The three are found side by side, so everything still missing is in progress.
-    finding.update(parts.map(([label, ok]) => ({ label, status: ok ? "done" : "active" })), (100 * (done + 0.35)) / parts.length);
+    finding.update(parts.map(([, label, ok]) => ({ label, status: ok ? "done" : "active" })), findCreep.next(real, (100 * creep) / parts.length, 1, 1e6, String(start)));
   }
+  const findTimer = ro ? 0 : setInterval(() => { if (!finding.el.hidden) drawFinding(); }, 1000);
   function syncApprove() {
     drawFinding();
     const missing = ready();
@@ -283,7 +300,7 @@ export function mountBrand(el, ctx) {
     why.textContent = missing.length ? `Waiting for ${missing.join(", ").replace(/, ([^,]*)$/, " and $1")}` : "";
     const changed = edits.size || removed.length || added.length || uploads.length || general.trim();
     approve.textContent = changed ? "Approve with changes" : "Approve";
-    lead.textContent = missing.length && !ro ? "Claude is still finding things. They appear here as they're ready." : ro ? "What you approved." : "Nothing to fill in. Check it and press Approve.";
+    lead.textContent = missing.length && !ro ? "Claude is still finding things. They appear here as they're ready." : ro ? "What you approved." : "Nothing to fill in. Play the tracks, check it and press Approve.";
   }
   approve.addEventListener("click", async () => {
     approve.disabled = true;
@@ -306,6 +323,6 @@ export function mountBrand(el, ctx) {
   draw();
   return {
     update(n) { snap = n.snap; events = n.events; draw(); },
-    destroy() { audio.pause(); },
+    destroy() { audio.pause(); clearInterval(findTimer); },
   };
 }

@@ -3,7 +3,7 @@
 // activity in a narrow column of its own. The page moves on to Feedback only when state.json says the stage is
 // feedback, which is after Claude's own review and fixes.
 import { h, fileUrl, quiet, toast, addNote, fmt, stepsBar } from "./common.js";
-import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, scriptText } from "./live.js";
+import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, scriptText, creeper, sceneBoundary, expectedSeconds, learnDuration } from "./live.js";
 
 export { scriptText };
 
@@ -19,10 +19,46 @@ export function progressPanel({ stills = false, build = false } = {}) {
   const steps = build ? stepsBar("Build progress") : null;
   const fill = h("i");
   const barEl = steps ? steps.bar : h("div", { class: "progress-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Progress" }, fill);
+  const sceneGrid = h("ol", { class: "scene-grid", "aria-label": "Scenes", hidden: true });
   const stack = stills ? h("div", { class: "still-stack empty", role: "img", "aria-label": "Scenes appear here as they are built" }) : null;
   const el = h("div", { class: "progress-panel" },
-    h("div", { class: "progress-main" }, h("div", { class: "progress-top" }, loader, h("div", { class: "progress-text" }, now, age), pctEl), steps ? steps.el : barEl),
+    h("div", { class: "progress-main" }, h("div", { class: "progress-top" }, loader, h("div", { class: "progress-text" }, now, age), pctEl), steps ? steps.el : barEl, sceneGrid),
     stack);
+  // The overall bar and each scene's own bar creep between real updates; they never run backwards.
+  const overall = creeper();
+  const sceneCreep = new Map();
+  let creepKey = "";
+  const seenSteps = new Map(); // step id -> { status, at }: how long each step took, for the next build's pace
+  const learn = (bp) => {
+    for (const st of bp.steps) {
+      const was = seenSteps.get(st.id);
+      if (was && was.status === "active" && st.status === "done" && was.live) learnDuration(st.id, (Date.now() - was.at) / 1000);
+      if (!was || was.status !== st.status) seenSteps.set(st.id, { status: st.status, at: Date.now(), live: !!was });
+    }
+  };
+  const drawScenes = (bp, elapsed) => {
+    const list = bp.done ? [] : bp.scenes;
+    sceneGrid.hidden = !list.length;
+    if (!list.length) return;
+    if (sceneGrid.children.length !== list.length || [...sceneGrid.children].some((li, i) => li.dataset.id !== list[i].id)) {
+      sceneGrid.replaceChildren(...list.map((c) => h("li", { class: "scene-cell", "data-id": c.id },
+        h("span", { class: "scene-name" }, c.label), h("span", { class: "scene-pct mono" }),
+        h("div", { class: "progress-bar mini", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": c.label }, h("i")))));
+    }
+    list.forEach((c, i) => {
+      const li = sceneGrid.children[i];
+      if (!sceneCreep.has(c.id)) sceneCreep.set(c.id, creeper());
+      // A scene nobody has started yet stays at 0; one under way creeps toward its next stage.
+      const v = c.pct >= 100 ? 100 : c.status === "waiting" || c.status === "pending" ? c.pct : sceneCreep.get(c.id).next(c.pct, sceneBoundary(c.pct), expectedSeconds("scene") / 2, elapsed, bp.key);
+      li.classList.toggle("is-done", c.pct >= 100);
+      li.classList.toggle("is-idle", v <= 0);
+      li.querySelector(".scene-pct").textContent = `${Math.floor(v)}%`;
+      li.querySelector("i").style.width = `${v.toFixed(2)}%`;
+      const bar = li.querySelector(".progress-bar");
+      bar.setAttribute("aria-valuenow", String(Math.floor(v)));
+      bar.classList.toggle("alive", v > 0 && v < 100);
+    });
+  };
   let snap = null, events = [], readOnly = false;
   const mounted = Date.now();
   const shown = new Set();
@@ -51,9 +87,14 @@ export function progressPanel({ stills = false, build = false } = {}) {
       const bp = buildProgress(snap || {}, events, { readOnly });
       el.classList.toggle("done", bp.done);
       el.classList.remove("idle");
-      steps.update(bp.steps.map((s) => ({ label: stepLabel(s), status: s.status })), bp.percent, { stopped: bp.done });
+      if (bp.key !== creepKey) { creepKey = bp.key; sceneCreep.clear(); seenSteps.clear(); }
+      learn(bp);
+      const elapsed = Math.max(0, (Date.now() - (bp.since || mounted)) / 1000);
+      const shownPct = bp.done ? 100 : overall.next(bp.percent, bp.boundary, bp.tau, elapsed, bp.key);
+      steps.update(bp.steps.map((s) => ({ label: stepLabel(s), status: s.status })), shownPct, { stopped: bp.done });
+      drawScenes(bp, elapsed);
       now.textContent = bp.done ? "All steps done" : run?.last?.msg || (bp.kind === "revision" ? "Applying your notes" : bp.active ? stepLabel(bp.active) : "Getting ready");
-      pctEl.textContent = bp.done ? "" : `${bp.percent}%`;
+      pctEl.textContent = bp.done ? "" : `${Math.floor(shownPct)}%`;
       age.textContent = !bp.done && last ? `Last update ${ago(Date.now() - last.t)}` : "";
       age.hidden = !age.textContent;
       return;
@@ -71,6 +112,7 @@ export function progressPanel({ stills = false, build = false } = {}) {
       pctEl.textContent = `${Math.round(est.pct)}%${est.left != null ? ` · ${leftText(est.left)}` : ""}`;
     } else { fill.style.width = "0%"; pctEl.textContent = ""; }
     barEl.classList.toggle("off", !run);
+    barEl.classList.toggle("alive", !!run);
     age.textContent = run && last ? `Last update ${ago(Date.now() - last.t)}` : "";
     age.hidden = !age.textContent;
   };
@@ -78,10 +120,19 @@ export function progressPanel({ stills = false, build = false } = {}) {
   return { el, update(s, e, o = {}) { snap = s; events = e; readOnly = !!o.readOnly; draw(); }, destroy() { clearInterval(timer); } };
 }
 
+/** What Claude has done, newest first. The same line said several times in a row shows once, with its latest time. */
+export function activityLines(events, max = 80) {
+  const out = [];
+  for (const e of events) {
+    if (!e.msg || quietEvent(e)) continue;
+    const last = out[out.length - 1];
+    if (last && last.msg === e.msg && last.kind === e.kind) last.t = e.t; else out.push({ msg: e.msg, kind: e.kind, t: e.t });
+  }
+  return out.slice(-max).reverse();
+}
 export function activityList(events, max = 80) {
-  const shown = events.filter((e) => e.msg && !quietEvent(e)).slice(-max).reverse();
   return h("ol", { class: "activity-list", "aria-label": "What Claude has done" },
-    ...shown.map((e) => h("li", { class: `k-${e.kind}` },
+    ...activityLines(events, max).map((e) => h("li", { class: `k-${e.kind}` },
       h("span", { class: "a-mark", "aria-hidden": "true" }, e.kind === "done" || e.kind === "answered" ? "✓" : e.kind === "error" ? "!" : "·"),
       h("span", { class: "a-msg" }, e.msg),
       h("span", { class: "a-time hint" }, new Date(e.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })))));
@@ -158,7 +209,7 @@ export function mountPreview(el, ctx) {
       h("div", { class: "build-main" }, panel.el, scriptCard, lookBox),
       h("aside", { class: "build-side", "aria-label": "Activity" }, h("h2", { class: "card-title" }, "Activity"), activityBox))));
 
-  let lookKey = "", scriptKey = "";
+  let lookKey = "", scriptKey = "", activityKey = "";
   const drawScript = () => {
     const sc = snap.script;
     const current = scriptText(sc);
@@ -195,9 +246,13 @@ export function mountPreview(el, ctx) {
     drawScript();
     const lk = JSON.stringify([snap.brand?.colors, snap.brand?.fonts, snap.brand?.motion_tokens]);
     if (lk !== lookKey) { lookKey = lk; lookBox.replaceChildren(lookCard(snap.brand) || ""); }
-    const top = activityBox.scrollTop;
-    activityBox.replaceChildren(activityList(events));
-    activityBox.scrollTop = top;
+    const ak = `${events.length}:${events[events.length - 1]?.t}`;
+    if (ak !== activityKey) {
+      activityKey = ak;
+      const top = activityBox.scrollTop;
+      activityBox.replaceChildren(activityList(events));
+      activityBox.scrollTop = top;
+    }
   };
   draw();
   return { update(n) { snap = n.snap; events = n.events; draw(); }, destroy() { panel.destroy(); } };

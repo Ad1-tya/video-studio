@@ -10,8 +10,6 @@ import { mountFinal } from "./page-final.js";
 
 const MOUNT = { brief: mountBrief, brand: mountBrand, preview: mountPreview, feedback: mountFeedbackStep, final: mountFinal };
 const ORDER = STEPS.map((s) => s.id);
-// Steps where Claude (not the user) is working, so a long silence may mean it's stuck on a question in chat.
-const QUIET_AFTER = 20000;
 
 let snap = null;
 let events = [];
@@ -30,14 +28,12 @@ const banner = h("div", { class: "banner", role: "alert", hidden: true },
     h("div", {},
       h("p", { class: "banner-title" }, "Waiting for you in Claude"),
       bannerMsg)));
-const soft = h("div", { class: "banner soft", role: "status", hidden: true },
-  h("div", { class: "banner-inner" }, h("p", { class: "banner-msg" }, "Claude may need you in chat. If nothing moves here, look at the Claude window.")));
 const view = h("main", { class: "view", id: "view", tabindex: "-1" });
 const readBar = h("div", { class: "readonly-bar", hidden: true });
 
 app.replaceChildren(h("div", { class: "studio" },
   h("header", { class: "bar" }, h("div", { class: "left" }, h("span", { class: "type-label" }, "Studio"), title), h("div", { class: "bar-right" }, activity, themeToggle())),
-  rail, banner, soft, readBar, view, pageAddress()));
+  rail, banner, readBar, view, pageAddress()));
 
 /* ---------- a short name for the bar: "Preamb launch", not the first 80 characters of the brief */
 export function shortTitle(s) {
@@ -119,7 +115,6 @@ function chatNotice(el, id) {
 
 /* ---------- live activity, banner, quiet check */
 function drawActivity() {
-  const last = events[events.length - 1];
   const msg = activity.querySelector(".activity-msg");
   const age = activity.querySelector(".activity-age");
   if (!connected) { activity.className = "activity lost"; msg.textContent = "Reconnecting to the studio"; age.textContent = ""; return; }
@@ -129,17 +124,17 @@ function drawActivity() {
   const lastWork = [...events].reverse().find((e) => !quietEvent(e));
   msg.textContent = lastWork ? lastWork.msg || "Working" : "Ready";
   age.textContent = lastWork ? ago(Date.now() - lastWork.t) : "";
-  const wait = chatWait(events, snap?.pending || []);
+  // The banner is only for a real prompt in chat (a permission or question notification); any newer event lowers it.
+  const wait = chatWait(events);
   banner.hidden = !wait;
   if (wait) bannerMsg.textContent = `${wait.msg ? wait.msg.replace(/\.?$/, ".") + " " : ""}Switch to the Claude window and answer there. This page carries on by itself.`;
-  // A step that normally reports has gone quiet: Claude may be waiting on a permission prompt we weren't told about.
-  const quietTooLong = !wait && run && last && Date.now() - last.t > QUIET_AFTER && !(snap?.pending || []).length;
-  soft.hidden = !quietTooLong;
 }
 
 function refresh() {
   if (!snap) return;
-  const next = currentStep(snap);
+  // The page never steps back on its own. The one way back is Feedback to Build, while a revision is being made.
+  let next = currentStep(snap);
+  if (follow && ORDER.indexOf(next) < ORDER.indexOf(follow) && !(follow === "feedback" && next === "preview")) next = follow;
   const moved = next !== follow;
   follow = next;
   title.textContent = shortTitle(snap);

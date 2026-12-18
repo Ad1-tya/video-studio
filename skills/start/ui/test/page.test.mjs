@@ -7,7 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { currentStep, feedbackOpen, buildProgress, stepLabel, reviewNotes, reviewRunning, scriptTimeline, scriptText, running, norm, quietEvent } from "../live.js";
+import { currentStep, feedbackOpen, buildProgress, stepLabel, reviewNotes, reviewRunning, scriptTimeline, scriptText, running, norm, quietEvent, chatWait, creeper, sceneList, sceneBoundary } from "../live.js";
+import { activityLines } from "../page-preview.js";
 import { findBin } from "../serve.mjs";
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -63,7 +64,10 @@ test("build steps come from state.json: labels, scenes n of N, percent", () => {
   const snap = { state: { stage: "build", build: { kind: "first", percent: 31, steps: first(["done", "done", "active"], { scenes: { n: 4, of: 9 } }) } } };
   const bp = buildProgress(snap, []);
   assert.equal(bp.title, "Building your video");
-  assert.equal(bp.percent, 31);
+  // The real percent: script 5 + shot list 10 + 4 of 9 scenes of 40, never less than what state.json says.
+  assert.ok(Math.abs(bp.percent - (15 + (40 * 4) / 9)) < 0.01);
+  assert.ok(bp.boundary > bp.percent && bp.boundary <= 15 + (40 * 5) / 9 + 0.01);
+  assert.ok(bp.tau > 0);
   assert.equal(bp.done, false);
   assert.deepEqual(bp.steps.map(stepLabel), ["Script", "Shot list", "Scenes 4 of 9", "First cut", "Claude's review", "Fixes", "Preview"]);
   assert.equal(bp.active.id, "scenes");
@@ -151,7 +155,6 @@ test("stylesheet and pages: cap-height trimming with a fallback, no Preview read
   assert.doesNotMatch(src("feedback.js"), /addClaudeNotes|by: "claude"/);
   assert.match(src("feedback.js"), /"Comments"\], \["claude", "Claude review"\]/);
   assert.match(src("feedback.js"), /Claude is reviewing/);
-  assert.match(src("page-brand.js"), /"Brand"[\s\S]*"Directions"[\s\S]*"Music"/);
 });
 
 test("fake project: each still state lands on the right page", { skip: !findBin("ffmpeg") && "ffmpeg not found" }, () => {
@@ -173,11 +176,93 @@ test("fake project: each still state lands on the right page", { skip: !findBin(
     const snap = snapOf(path.join(root, "Projects/demo"));
     assert.equal(currentStep(snap), page, state);
     const bp = buildProgress(snap, []);
-    if (state === "build") { assert.equal(bp.done, false); assert.equal(stepLabel(bp.steps[2]), "Scenes 4 of 9"); assert.ok(snap.script.story); assert.equal(snap.stills.length, 4); }
+    if (state === "build") { assert.equal(sceneList(snap).length, 9); assert.equal(bp.done, false); assert.equal(stepLabel(bp.steps[2]), "Scenes 4 of 9"); assert.ok(snap.script.story); assert.equal(snap.stills.length, 4); }
     if (state === "build-done") { assert.equal(bp.done, true); assert.equal(bp.percent, 100); }
     if (state === "revision") { assert.equal(bp.title, "Applying your notes"); assert.equal(bp.done, false); assert.equal(bp.steps.length, 4); }
     if (state === "feedback") { assert.equal(bp.done, true); assert.deepEqual(reviewNotes(snap).map((n) => n.status), ["fixed", "fixed", "open"]); }
-    if (state === "brand-loading") { assert.equal(snap.brand.partial, true); assert.equal(snap.track, null); }
+    if (state === "brand-loading") { assert.equal(snap.brand.partial, true); assert.equal(snap.track.id, "groove"); assert.equal(snap.directions.length, 1); }
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("the page follows the stage and the answers, and never steps back when Claude writes state.json again", () => {
+  // The user's run: brand approved at T, then `state direction_id=...` rewrote state.json while the stage was still brand.
+  const snap = { answers: { brief: { at: iso(9e5) }, brand: { decision: "approve", at: iso(5000) } }, pending: [], state: { stage: "brand", step: "brand", updated: iso(0) } };
+  assert.equal(currentStep(snap), "preview");
+  // Changes asked on the brand keep the brand page; a brief answered moves on to brand at once.
+  assert.equal(currentStep({ ...snap, answers: { ...snap.answers, brand: { decision: "changes", at: iso(0) } } }), "brand");
+  assert.equal(currentStep({ answers: { brief: { at: iso(0) } }, state: { stage: "brief", updated: iso(0) } }), "brand");
+  assert.equal(currentStep({ answers: {}, state: { stage: "brief" } }), "brief");
+  // An event's step never decides the page: there is no events argument at all.
+  assert.equal(currentStep.length, 1);
+});
+
+test("the banner: only a real prompt, and any newer event lowers it", () => {
+  const prompt = norm({ step: "build", kind: "notification", who: "chat", msg: "Claude needs your permission to use Bash", type: "permission_prompt", ts: iso() });
+  assert.equal(chatWait([ev("build", "progress", "Working"), prompt]), prompt);
+  assert.equal(chatWait([prompt, ev("build", "progress", "Scene 2 of 9 written")]), null);
+  assert.equal(chatWait([prompt, ev("build", "clear")]), null);
+  assert.equal(chatWait([ev("build", "start", "Building")]), null);
+  assert.equal(chatWait([norm({ kind: "notification", msg: "Claude is waiting for your input", type: "idle_prompt", ts: iso() })]), null);
+  assert.equal(chatWait([]), null);
+  const src = fs.readFileSync(path.join(UI, "app.js"), "utf8");
+  assert.doesNotMatch(src, /Claude may need you|QUIET_AFTER|nothing moves/i);
+});
+
+test("the bar creeps toward the next boundary, never past it, never backwards", () => {
+  const c = creeper();
+  const a = c.next(15, 19.4, 60, 0, "b1");
+  const b = c.next(15, 19.4, 60, 30, "b1");
+  const far = c.next(15, 19.4, 60, 36000, "b1");
+  assert.equal(a, 15);
+  assert.ok(b > a && b < 19.4);
+  assert.ok(far > b && far < 19.4);
+  // The real update arrives lower than the creep (elapsed starts again): the bar holds, it does not drop.
+  assert.equal(c.next(16, 21, 60, 0, "b1"), far);
+  assert.ok(c.next(40, 44, 60, 0, "b1") === 40);
+  // A new build starts from its own value.
+  assert.equal(c.next(0, 5, 60, 0, "b2"), 0);
+});
+
+test("a build that has only just started still moves: 0% real, a boundary to creep to", () => {
+  const bp = buildProgress({ state: { stage: "build", updated: iso(60000), build: { kind: "first", percent: 0, steps: first(["active"]) } } }, []);
+  assert.equal(bp.percent, 0);
+  assert.equal(bp.boundary, 5);
+  assert.ok(creeper().next(bp.percent, bp.boundary, bp.tau, 60, bp.key) > 1);
+});
+
+test("scenes: build.scenes drives a bar per scene and the overall percent; events are the fallback", () => {
+  const scenes = [{ id: 1, label: "Scene 1", status: "rendered", pct: 100 }, { id: 2, status: "compiled" }, { id: 3, status: "writing", pct: 40 }, { id: 4, status: "reading" }];
+  const snap = { state: { stage: "build", build: { kind: "first", percent: 15, scenes, steps: first(["done", "done", "active"], { scenes: { n: 0, of: 4 } }) } } };
+  assert.deepEqual(sceneList(snap).map((c) => [c.label, c.status, c.pct]), [["Scene 1", "rendered", 100], ["Scene 2", "compiled", 75], ["Scene 3", "writing", 40], ["Scene 4", "reading", 15]]);
+  const bp = buildProgress(snap, []);
+  // n says 0 of 4, but the scenes are 57.5% done between them: the bar follows the work.
+  assert.ok(Math.abs(bp.percent - (15 + 40 * 0.575)) < 0.01);
+  assert.equal(bp.scenes.length, 4);
+  assert.equal(sceneBoundary(15), 45);
+  assert.equal(sceneBoundary(75), 100);
+  // The user's run, from its events alone.
+  const events = [ev("brand", "answered"), ev("build", "progress", "Writing 11 scenes by hand, four groups in parallel. This is the slow part"),
+    ev("build", "progress", "Scenes 9, 10, 11: reading the brand and the craft notes"), ev("build", "progress", "Scenes 4, 5: reading the brand and the craft notes"),
+    ev("build", "progress", "Scene 6 of 11 written"), ev("build", "progress", "Scene 4 of 11 written"), ev("build", "progress", "Scenes 4, 5 ready")];
+  assert.equal(events[1].msg, "Writing 11 scenes by hand, four groups in parallel. This might take a while");
+  const list = sceneList({}, events);
+  assert.equal(list.length, 11);
+  assert.deepEqual([list[3].status, list[4].status, list[5].status, list[8].status, list[0].status], ["ready", "ready", "written", "reading", "waiting"]);
+  const lagging = buildProgress({ state: { stage: "build", build: { kind: "first", percent: 15, steps: first(["done", "done", "active"], { scenes: { n: 0, of: 11 } }) } } }, events);
+  assert.ok(lagging.percent > 20, "state.json still says n 0 of 11, yet the bar has moved");
+});
+
+test("activity: the same line several times in a row shows once, newest first", () => {
+  const lines = activityLines([ev("build", "progress", "Scene 5 of 11 written"), ...[1, 2, 3, 4].map(() => ev("render", "progress", "Preparing the engine")), ev("build", "progress", "Scenes 4, 5 ready"), ev("render", "progress", "Preparing the engine")]);
+  assert.deepEqual(lines.map((l) => l.msg), ["Preparing the engine", "Scenes 4, 5 ready", "Preparing the engine", "Scene 5 of 11 written"]);
+});
+
+test("brand page: Direction, Music, Brand in that order; every playable track has a play button", () => {
+  const src = fs.readFileSync(path.join(UI, "page-brand.js"), "utf8");
+  assert.match(src, /finding\.el, dirBox, musicBox, brandBox/);
+  assert.match(src, /"Directions"[\s\S]*"Music"[\s\S]*"Brand"/);
+  assert.match(src, /preview_url/);
+  assert.doesNotMatch(src, /Not downloaded yet|Change track/);
+  for (const f of ["app.js", "live.js", "page-preview.js", "page-brand.js", "test/fake-project.mjs"]) assert.doesNotMatch(fs.readFileSync(path.join(UI, f), "utf8").replace(/replace\(\/This is the slow part\/gi/, ""), /This is the slow part/, f);
 });

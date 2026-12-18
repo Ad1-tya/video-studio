@@ -10,7 +10,7 @@ export function norm(e) {
     t,
     step: String(e.step ?? e.stage ?? ""),
     kind: String(e.kind ?? e.type ?? "progress"),
-    msg: String(e.msg ?? e.message ?? e.text ?? ""),
+    msg: String(e.msg ?? e.message ?? e.text ?? "").replace(/This is the slow part/gi, "This might take a while"),
     pct: num(e.pct ?? e.progress),
     eta: num(e.eta ?? e.eta_s),
     who: String(e.who ?? ""),
@@ -70,26 +70,23 @@ export function feedbackOpen(snap) {
   return !notesSent(snap);
 }
 
-/** Which page should be in front: a page Claude is waiting on, else state.stage, else what the files say. */
+/**
+ * Which page should be in front. It follows state.json's stage and the answers the user has sent, never the step of
+ * an event, and never goes back: an approved brand stays approved whatever Claude writes to state.json afterwards.
+ * (The one way back is Feedback to Build while a revision is made, which feedbackOpen decides.)
+ */
 export function currentStep(snap) {
   const order = STEPS.map((s) => s.id);
   const a = snap.answers || {};
-  const at = (x) => (x ? Date.parse(x.at) || 0 : 0);
-  const fb = feedbackOpen(snap);
+  let stage = stepOf(snap.state?.stage ?? snap.state?.step);
+  if (stage === "script") stage = "preview";
+  let i = Math.max(0, order.indexOf(stage));
+  if (a.brief && a.brief.mode !== "chat") i = Math.max(i, 1);
+  if (a.brand && a.brand.mode !== "chat" && a.brand.decision !== "changes") i = Math.max(i, 2);
+  if (i < 2) return order[i];
   const finalAsked = a.feedback?.action === "final" || !!a.final || !!snap.finals?.length;
-  // The script has no step of its own: it is read and edited on the Build page. Feedback stays shut until it is open.
-  const pending = (snap.pending || []).map((p) => (p === "script" ? "preview" : p)).filter((p) => order.includes(p) && (p !== "feedback" || fb));
-  if (pending.length) return pending.sort((x, y) => order.indexOf(y) - order.indexOf(x))[0];
-  const stateAt = Date.parse(snap.state?.updated) || snap.stateMtime || 0;
-  let fromState = stepOf(snap.state?.stage ?? snap.state?.step);
-  if (fromState === "script") fromState = "preview";
-  // Claude says we're on the brief or the brand stop and the user hasn't answered it since: stay there.
-  if ((fromState === "brief" || fromState === "brand") && !(a[fromState] && at(a[fromState]) > stateAt && a[fromState].decision !== "changes")) return fromState;
-  if (a.brief?.mode === "chat" && fromState === "brief") return "brief";
-  if (!a.brief) return "brief";
-  if (!a.brand || a.brand.decision === "changes") return "brand";
-  if (finalAsked || fromState === "final") return "final";
-  return fb ? "feedback" : "preview";
+  if (finalAsked || stage === "final" || (snap.pending || []).includes("final")) return "final";
+  return feedbackOpen(snap) ? "feedback" : "preview";
 }
 
 /** Seconds a step usually takes: ~/.video-studio/timings.json, then this project's timeline.json, then defaults. */
@@ -165,23 +162,15 @@ export const ago = (ms) => {
 };
 
 /**
- * The banner: Claude is waiting in chat. Raised by a Notification hook (/api/notify) or an ask/wait for chat.
- * Progress, done and error lines don't lower it (a render keeps reporting while a permission prompt sits in chat);
- * a newer start, wait, answered, non-chat ask, or an explicit clear does.
- * Idle notifications ("Claude is waiting for your input") are ignored while a page is waiting for the user,
- * because then the answer belongs on this page, not in chat.
+ * The banner: Claude is blocked on the user in chat. Only a real prompt raises it: a permission or question
+ * notification delivered through /api/notify, or an ask the director marks as being in chat. It is the latest event
+ * or nothing: any newer event (progress, done, an answer, a clear) lowers it. No timers, no guessing from silence.
  */
-export function chatWait(events, pending = []) {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
-    if (e.kind === "clear" || e.kind === "start" || e.kind === "answered" || (e.kind === "wait" && e.who !== "chat") || (e.kind === "ask" && e.who !== "chat")) return null;
-    if (e.kind === "notification") {
-      if (isIdle(e) && pending.length) continue;
-      return e;
-    }
-    if ((e.kind === "ask" || e.kind === "wait") && e.who === "chat") return e;
-  }
-  return null;
+export function chatWait(events) {
+  const e = events[events.length - 1];
+  if (!e) return null;
+  if (e.kind === "notification") return isIdle(e) ? null : e;
+  return (e.kind === "ask" || e.kind === "wait") && e.who === "chat" ? e : null;
 }
 const isIdle = (e) => /idle/i.test(e.raw?.type || e.raw?.notification_type || "") || /waiting for your input/i.test(e.msg);
 
@@ -266,9 +255,88 @@ function derivedSteps(snap, events) {
   return ids.map((id, i) => ({ id, label: labelOf(id), status: i <= last ? "done" : i === last + 1 ? "active" : "pending", ...(id === "scenes" && of ? { n: i <= last ? of : n, of } : {}) }));
 }
 
+/** The director's weights for the overall percent, and how long each step usually takes (seconds) until this
+ *  browser has watched a few builds and knows better (learnDuration / expectedSeconds). */
+export const STEP_WEIGHT = { script: 5, shots: 10, scenes: 40, cut: 15, review: 10, fixes: 15, preview: 5 };
+const STEP_SECONDS = { script: 120, shots: 40, scenes: 420, cut: 90, review: 90, fixes: 180, preview: 45, directions: 60, music: 20, brand: 110, scene: 150 };
+const store = () => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
+const durations = () => { try { return JSON.parse(store()?.getItem("studio-durations") || "{}") || {}; } catch { return {}; } };
+export function expectedSeconds(id) {
+  const v = Number(durations()[id]);
+  return Number.isFinite(v) && v > 0 ? v : STEP_SECONDS[id] || 90;
+}
+/** Remember how long a step took here (a running average), so the next bar creeps at the right pace. */
+export function learnDuration(id, seconds) {
+  if (!(seconds > 1) || seconds > 3 * 3600) return;
+  const d = durations();
+  d[id] = Math.round(d[id] > 0 ? d[id] * 0.6 + seconds * 0.4 : seconds);
+  try { store()?.setItem("studio-durations", JSON.stringify(d)); } catch {}
+}
+
 /**
- * The Build page's one progress bar: { kind, title, steps, percent, done, active }.
- * Reads state.json `build: { steps: [{ id, label, status, n?, of? }], percent, kind }`; without steps it derives them.
+ * A bar that never sits still and never lies: between real updates it creeps from the real value toward the next
+ * boundary on an ease-out curve, covers at most 90% of that gap, and never moves backwards.
+ *   const c = creeper(); c.next(real, boundary, tauSeconds, elapsedSeconds, key)
+ * `key` names the run (a new build starts from its own real value).
+ */
+export function creeper() {
+  let shown = 0, k = null;
+  return {
+    next(real, boundary, tau, elapsed, key = "") {
+      if (key !== k) { k = key; shown = 0; }
+      const gap = Math.max(0, boundary - real);
+      const target = real + gap * 0.9 * (1 - Math.exp(-Math.max(0, elapsed) / Math.max(1, tau)));
+      shown = Math.max(shown, Math.min(target, Math.max(real, boundary)));
+      return shown;
+    },
+  };
+}
+
+const SCENE_PCT = { waiting: 0, pending: 0, reading: 15, writing: 45, written: 60, compiled: 75, rendered: 100, ready: 100, done: 100 };
+const SCENE_NEXT = [15, 45, 60, 75, 100];
+/** Where a scene's own bar may creep to before its next real update. */
+export const sceneBoundary = (pct) => SCENE_NEXT.find((v) => v > pct + 0.5) ?? 100;
+
+/**
+ * The scenes being made, each with its own percent: state.json `build.scenes: [{ id, label, status, pct }]`
+ * (status reading | writing | compiled | rendered). Without it, read from the build's events:
+ * "Scenes 4, 5: reading ...", "Scene 6 of 11 written", "Scenes 4, 5 ready".
+ */
+export function sceneList(snap, events = []) {
+  const list = snap.state?.build?.scenes;
+  if (Array.isArray(list) && list.length) {
+    return list.map((x, i) => {
+      const status = String(x.status || "waiting");
+      const pct = x.pct != null && Number.isFinite(Number(x.pct)) ? Number(x.pct) : SCENE_PCT[status] ?? 0;
+      return { id: String(x.id ?? i + 1), label: x.label || `Scene ${x.id ?? i + 1}`, status, pct: Math.max(0, Math.min(100, pct)) };
+    });
+  }
+  const from = events.map((e) => e.kind).lastIndexOf("answered") + 1;
+  const seen = new Map();
+  let total = 0;
+  const set = (id, status) => { if ((SCENE_PCT[status] ?? 0) >= (SCENE_PCT[seen.get(id)] ?? -1)) seen.set(id, status); };
+  const ids = (t) => (t.match(/\d+/g) || []).map(Number);
+  for (const e of events.slice(from)) {
+    const m = e.msg || "";
+    let x;
+    if ((x = m.match(/^Scenes? ([\d, and]+?)\s*:\s*reading/i))) ids(x[1]).forEach((id) => set(id, "reading"));
+    else if ((x = m.match(/^Scenes? ([\d, and]+?)\s*:\s*writing/i))) ids(x[1]).forEach((id) => set(id, "writing"));
+    else if ((x = m.match(/^Scene (\d+) of (\d+) (written|compiled|rendered|ready)/i))) { total = Math.max(total, Number(x[2])); set(Number(x[1]), x[3].toLowerCase()); }
+    else if ((x = m.match(/^Scenes? ([\d, and]+?) (ready|rendered|compiled)\b/i))) ids(x[1]).forEach((id) => set(id, x[2].toLowerCase()));
+    else if ((x = m.match(/(\d+) scenes\b/i)) && /writing|building/i.test(m)) total = Math.max(total, Number(x[1]));
+  }
+  if (!seen.size) return [];
+  total = Math.max(total, ...seen.keys());
+  return Array.from({ length: total }, (_, i) => { const status = seen.get(i + 1) || "waiting"; return { id: String(i + 1), label: `Scene ${i + 1}`, status, pct: SCENE_PCT[status] ?? 0 }; });
+}
+
+/**
+ * The Build page's one progress bar:
+ *   { kind, title, steps, percent, done, active, scenes, boundary, tau, since, key }
+ * Reads state.json `build: { steps: [{ id, label, status, n?, of? }], percent, kind, scenes? }`; without steps it
+ * derives them. `percent` is the real value: the larger of what state.json says and what the steps and the scene
+ * list add up to, so it follows the work even when one of them lags. `boundary` is where the next real update
+ * would put it and `tau` the seconds that usually takes: the page creeps between the two (creeper()).
  * `done` means the build is over (every step done, or the stage has moved on): the loader and the bar stop.
  */
 export function buildProgress(snap, events = [], { readOnly = false } = {}) {
@@ -276,32 +344,56 @@ export function buildProgress(snap, events = [], { readOnly = false } = {}) {
   const stage = stepOf(snap.state?.stage ?? snap.state?.step);
   const notesAt = afterNotes(events);
   const kind = b.kind === "revision" || (b.kind == null && notesAt >= 0) ? "revision" : "first";
+  const since = Date.parse(snap.state?.updated) || snap.stateMtime || 0;
   let steps;
   // Notes just sent, the revision not started yet: its steps, the first one under way.
   if (notesSent(snap) && !revisionRunning(snap)) {
     steps = [["shots", "Your notes"], ["scenes", "Scenes"], ["cut", "New cut"], ["preview", "Preview"]].map(([id, label], i) => ({ id, label, status: i ? "pending" : "active" }));
-    return { kind: "revision", title: "Applying your notes", steps, percent: 0, done: readOnly, active: readOnly ? null : steps[0] };
+    const at = Date.parse(snap.answers?.feedback?.at) || since;
+    return { kind: "revision", title: "Applying your notes", steps, percent: readOnly ? 100 : 0, done: readOnly, active: readOnly ? null : steps[0], scenes: [], boundary: readOnly ? 100 : 12, tau: 40, since: at, key: `notes:${at}` };
   }
   if (Array.isArray(b.steps) && b.steps.length) steps = b.steps.map((s) => ({ ...s, label: s.label || labelOf(s.id), status: ["pending", "active", "done"].includes(s.status) ? s.status : "pending" }));
   else if (kind === "revision") {
     // A revision in an older project: one step, driven by the events since the notes were sent.
-    const since = events.slice(notesAt + 1).filter((e) => !quietEvent(e));
-    const fin = since.some((e) => e.kind === "done" && /render|build|preview|mix/i.test(e.step)) && !running(events);
-    const pct = [...since].reverse().find((e) => e.pct != null)?.pct;
+    const later = events.slice(notesAt + 1).filter((e) => !quietEvent(e));
+    const fin = later.some((e) => e.kind === "done" && /render|build|preview|mix/i.test(e.step)) && !running(events);
+    const pct = [...later].reverse().find((e) => e.pct != null)?.pct;
     steps = [{ id: "scenes", label: "Your notes", status: fin ? "done" : "active", ...(pct != null && !fin ? { n: Math.round(pct), of: 100, pctOnly: true } : {}) }];
   } else steps = derivedSteps(snap, events);
   const allDone = steps.every((s) => s.status === "done");
   const over = Array.isArray(b.steps) && b.steps.length ? Number(b.percent) >= 100 : false;
   const done = readOnly || allDone || over || stage === "final" || (stage === "feedback" && !revisionRunning(snap));
   if (done) steps = steps.map((s) => ({ ...s, status: "done", ...(s.of != null ? { n: s.of } : {}) }));
-  let percent = Number.isFinite(Number(b.percent)) && b.percent !== null && b.percent !== "" && Array.isArray(b.steps) ? Number(b.percent) : null;
-  if (percent == null) {
-    const got = steps.reduce((x, s) => x + (s.status === "done" ? 1 : s.status === "active" && s.of > 0 ? Math.min(1, (s.n ?? 0) / s.of) : 0), 0);
-    percent = (100 * got) / (steps.length || 1);
+  const key = `${kind}:${steps.map((s) => s.id).join(",")}`;
+  if (done) return { kind, title: kind === "revision" ? "Applying your notes" : "Building your video", steps, percent: 100, done, active: null, scenes: [], boundary: 100, tau: 1, since, key };
+
+  // Each step's share of the bar, by the director's weights. The step under way is the active one, else the first
+  // that is not done (a build that has only just started still has something moving).
+  const total = steps.reduce((x, s) => x + (STEP_WEIGHT[s.id] ?? 10), 0) || 1;
+  const active = steps.find((s) => s.status === "active") || steps.find((s) => s.status !== "done") || null;
+  const scenes = active?.id === "scenes" || steps.some((s) => s.id === "scenes" && s.status !== "done") ? sceneList(snap, events) : [];
+  let start = 0, real = 0, boundary = 100, tau = 60;
+  for (const s of steps) {
+    const w = (100 * (STEP_WEIGHT[s.id] ?? 10)) / total;
+    if (s.status === "done") real += w;
+    else if (s === active) {
+      let frac = s.of > 0 ? Math.min(1, (s.n ?? 0) / s.of) : 0;
+      let unit = s.of > 0 ? 1 / s.of : 1;
+      if (s.id === "scenes" && scenes.length) {
+        // The scene list knows more than n of N: a scene being written already counts for part of itself.
+        frac = Math.max(frac, scenes.reduce((x, c) => x + c.pct, 0) / (100 * scenes.length));
+        unit = scenes.reduce((x, c) => x + (c.pct >= 100 ? 0 : sceneBoundary(c.pct) - c.pct), 0) / (100 * scenes.length) || unit;
+      }
+      real += w * frac;
+      boundary = Math.min(start + w, real + w * unit);
+      tau = (expectedSeconds(s.id) * Math.max(0.05, (boundary - real) / w)) / 1.6;
+    }
+    if (s.status === "done" || s === active) start += w; else break;
   }
-  percent = done ? 100 : Math.max(0, Math.min(99, Math.round(percent)));
-  const active = done ? null : steps.find((s) => s.status === "active") || null;
-  return { kind, title: kind === "revision" ? "Applying your notes" : "Building your video", steps, percent, done, active };
+  const said = Number.isFinite(Number(b.percent)) && b.percent !== null && b.percent !== "" && Array.isArray(b.steps) ? Number(b.percent) : 0;
+  const percent = Math.max(0, Math.min(99, Math.max(real, said)));
+  boundary = Math.max(percent, Math.min(99.5, boundary));
+  return { kind, title: kind === "revision" ? "Applying your notes" : "Building your video", steps, percent, done, active: steps.find((s) => s.status === "active") || null, scenes, boundary, tau, since, key };
 }
 
 /* ------------------------------------------------------------ Claude's review */

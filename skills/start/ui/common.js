@@ -265,10 +265,12 @@ export function stepsBar(label = "Progress") {
   return {
     el, bar,
     update(steps, percent, { stopped = false } = {}) {
-      const pct = Math.max(0, Math.min(100, Math.round(percent)));
-      fill.style.width = `${pct}%`;
-      bar.setAttribute("aria-valuenow", String(pct));
+      const pct = Math.max(0, Math.min(100, percent));
+      fill.style.width = `${pct.toFixed(2)}%`;
+      bar.setAttribute("aria-valuenow", String(Math.round(pct)));
       el.classList.toggle("stopped", stopped);
+      // While it runs the fill glides from one value to the next and a soft sheen travels along it.
+      bar.classList.toggle("alive", !stopped);
       const k = JSON.stringify(steps.map((s) => [s.label, s.status]));
       if (k === key) return;
       key = k;

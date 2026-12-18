@@ -231,6 +231,8 @@ function makeSnapshotter(projectDir, root) {
     if (exists(ans)) for (const f of fs.readdirSync(ans).sort()) parts.push(f, mtime(path.join(ans, f)));
     const out = path.join(projectDir, "out");
     if (exists(out)) for (const f of fs.readdirSync(out).sort()) parts.push(f, mtime(path.join(out, f)));
+    const mu = path.join(projectDir, "music");
+    if (exists(mu)) parts.push(fs.readdirSync(mu).sort().join(","));
     const st = path.join(projectDir, "out", "stills");
     if (exists(st)) for (const f of fs.readdirSync(st).sort()) parts.push(f, mtime(path.join(st, f)));
     return parts.join("|");
@@ -240,7 +242,15 @@ function makeSnapshotter(projectDir, root) {
     const track = readJson("music/track.json");
     let alternatives = track?.alternatives || readJson("music/alternatives.json") || readJson("music/candidates.json") || [];
     if (!Array.isArray(alternatives)) alternatives = alternatives.alternatives || alternatives.tracks || [];
-    alternatives = alternatives.filter((t) => t && (!track || t.id !== track.id)).slice(0, 3);
+    alternatives = alternatives.filter((t) => t && (!track || String(t.id) !== String(track.id))).slice(0, 4);
+    // Every option should be playable on the page: when a track names no sound but its file is already in
+    // music/ (<id>.mp3 and the like), point at it.
+    const withSound = (t) => {
+      if (!t || t.file || t.preview || t.preview_url || t.preview_file || t.audio) return t;
+      const hit = ["mp3", "m4a", "wav", "ogg"].map((x) => `music/${t.id}.${x}`).find((rel) => exists(path.join(projectDir, rel)));
+      return hit ? { ...t, file: hit } : t;
+    };
+    alternatives = alternatives.map(withSound);
     const answers = {};
     for (const p of PAGES) {
       const a = readJson(`answers/${p}.json`);
@@ -265,7 +275,7 @@ function makeSnapshotter(projectDir, root) {
       brand,
       directions,
       script: readJson("script.json"),
-      track,
+      track: withSound(track),
       alternatives,
       state: readJson("state.json"),
       stateMtime: mtime(path.join(projectDir, "state.json")),

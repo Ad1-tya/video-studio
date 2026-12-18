@@ -11,7 +11,7 @@
  * fixes, preview) with a question in chat halfway, Claude's review.json, then stage "feedback"; notes start a
  * revision build ("Applying your notes", the stage stays "feedback"). It waits for the page's answers like Claude.
  * With --state it writes one still moment and exits, so each state of the page can be looked at:
- *   brand-loading  the brand is half found: step bar above the Brand block, skeletons below
+ *   brand-loading  music found, one direction written, the brand half read: the step bar with skeletons below
  *   build          mid-build: script and shot list done, scenes 4 of 9, stills stacking, story + Timeline
  *   build-done     every step done, stage still "build": the bar and loader have stopped
  *   revision       after notes: "Applying your notes" with its own steps
@@ -56,6 +56,12 @@ let build = null, stage = "brief";
 const startBuild = (kind, ids = Object.keys(LABELS), labels = {}) => { build = { kind, percent: 0, steps: ids.map((id) => ({ id, label: labels[id] || LABELS[id], status: "pending" })) }; };
 const startRevision = () => startBuild("revision", ["shots", "scenes", "cut", "preview"], { shots: "Your notes", cut: "New cut" });
 const setStage = (st) => { stage = st; write("state.json", { stage, step: stage, choices: {}, ...(build ? { build } : {}), updated: now() }); };
+/* build.scenes: one line per scene with its own status (reading | writing | compiled | rendered) and percent. */
+const SCENE_PCT = { reading: 15, writing: 45, compiled: 75, rendered: 100 };
+const scene = (id, status) => {
+  build.scenes ||= Array.from({ length: 9 }, (_, i) => ({ id: i + 1, label: `Scene ${i + 1}`, status: "waiting", pct: 0 }));
+  Object.assign(build.scenes[id - 1], { status, pct: SCENE_PCT[status] });
+};
 const step = (id, status, n, of) => {
   const i = build.steps.findIndex((x) => x.id === id);
   build.steps.forEach((x, k) => { if (k < i) { x.status = "done"; if (x.of != null) x.n = x.of; } });
@@ -78,7 +84,7 @@ const dirs = [
 ];
 const track = { id: "groove", title: "Sunday Groove", artist: "Lesfm", url: "https://pixabay.com/music/", file: "music/groove.mp3", bpm: 104, reason: "Bright funk at 104 BPM; the drop lands on the name", alternatives: [
   { id: "calm", title: "Soft Morning", artist: "Lesfm", file: "music/calm.mp3", reason: "Calmer, for the quiet direction" },
-  { id: "drive", title: "Night Drive", artist: "Coma-Media", reason: "Not downloaded yet" },
+  { id: "drive", title: "Night Drive", artist: "Coma-Media", reason: "Slower, for a late-night feel (no preview: no play button)" },
   { id: "pop", title: "Paper Pop", artist: "QubeSounds", file: "music/calm.mp3", reason: "Playful plucks" }] };
 /* script.json: `story` is what the video says and how it flows; `shots[].titles` are the on-screen words with times. */
 const shotWords = [["AI made software", "easy to make"], ["Now make it worth using"], ["Preamb"], ["Plan.", "Build.", "Ship."], ["preamb.com"]];
@@ -108,7 +114,9 @@ if (only) {
   if (only === "brand-loading") {
     write("brand.json", { name: "Preamb", slug: "preamb", partial: true, colors });
     write("directions.json", dirs.slice(0, 1));
+    write("music/track.json", track); // the music is usually the first thing to arrive
     setStage("brand");
+    ev("brand", "progress", "Music ready: Sunday Groove");
     ev("brand-scout", "start", "Reading preamb.com");
     ev("brand-scout", "progress", "Found 5 colours", { pct: 35 });
     ev("story-writer", "start", "Writing three directions");
@@ -121,8 +129,10 @@ if (only) {
     if (only === "build") {
       startBuild("first");
       for (let k = 1; k <= 4; k++) still(k);
-      ev("build", "start", "Building the scenes");
-      ev("build", "progress", "Building scene 4 of 9");
+      ev("build", "start", "Writing 9 scenes by hand. This might take a while");
+      for (let k = 0; k < 4; k++) ev("render", "progress", "Preparing the engine", { pct: 1 });
+      ev("build", "progress", "Scene 4 of 9 rendered");
+      for (let k = 1; k <= 9; k++) scene(k, k <= 4 ? "rendered" : k <= 6 ? "compiled" : k <= 8 ? "writing" : "reading");
       step("scenes", "active", 4, 9);
     } else if (only === "build-done") {
       startBuild("first");
@@ -198,12 +208,24 @@ ev("story-writer", "done", "Script ready");
 step("shots", "active");
 ev("build", "start", "Writing the shot list");
 await sleep(2);
+ev("build", "progress", "Writing 9 scenes by hand, three groups in parallel. This might take a while");
+for (let k = 1; k <= 9; k++) scene(k, "reading");
+step("scenes", "active", 0, 9);
+await sleep(3);
+for (let k = 1; k <= 9; k++) scene(k, "writing");
+step("scenes", "active", 0, 9);
 for (let k = 1; k <= 9; k++) {
+  await sleep(1);
+  scene(k, "compiled");
+  ev("build", "progress", `Scene ${k} of 9 written`);
   step("scenes", "active", k - 1, 9);
-  ev("build", "progress", `Building scene ${k} of 9`);
-  await sleep(1.5);
+  await sleep(1);
+  ev("render", "progress", "Preparing the engine", { pct: 1 });
   still(k);
-  if (k === 4) { ev("build", "ask", "Claude is asking to run ffmpeg", { who: "chat" }); await sleep(5); }
+  scene(k, "rendered");
+  step("scenes", "active", k, 9);
+  // A real permission prompt arrives as a notification through /api/notify; the next event lowers the banner.
+  if (k === 4) { appendEvent(P, { step: "build", kind: "notification", who: "chat", msg: "Claude needs your permission to use Bash", type: "permission_prompt" }); await sleep(5); }
 }
 step("cut", "active");
 ev("build", "progress", "Joining the scenes with the music");

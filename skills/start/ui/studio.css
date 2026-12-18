@@ -1100,3 +1100,24 @@ a.btn.primary { color: var(--fg-inverse); }
   .toast-action { padding-top: calc((1.875rem - 1cap) / 2); padding-bottom: calc((1.875rem - 1cap) / 2); }
   .pin span { line-height: 1; text-box-trim: trim-both; text-box-edge: cap alphabetic; }
 }
+
+/* ---------- Round 2: bars that feel alive, a bar per scene, every track playable */
+/* The fill glides from one value to the next (the page redraws once a second), and a soft sheen travels along the
+   part that is filled. The sheen is a blurred flat block: still no gradients. */
+.progress-bar.alive i { position: relative; overflow: hidden; transition: width 1.05s linear; }
+.progress-bar.alive i::after { content: ""; position: absolute; top: -2px; bottom: -2px; left: -3rem; width: 2.5rem; background: var(--bg); opacity: 0.45; filter: blur(5px); animation: sheen 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+@keyframes sheen { from { left: -3rem; } to { left: 100%; } }
+.steps-bar.stopped .progress-bar i::after, .progress-panel.done .progress-bar i::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .progress-bar.alive i::after { display: none; } }
+/* Each scene with its own small bar and percent, inside the progress card. */
+.scene-grid { list-style: none; margin: 0.125rem 0 0; padding: 0.875rem 0 0; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.75rem 1.25rem; }
+.scene-cell { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.375rem 0.5rem; align-items: baseline; font-size: 0.8125rem; line-height: 1.125rem; color: var(--fg-2); }
+.scene-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scene-pct { color: var(--fg-3); }
+.scene-cell .progress-bar { grid-column: 1 / -1; height: 3px; }
+.scene-cell.is-idle { color: var(--fg-3); }
+.scene-cell.is-done .scene-pct { color: var(--fg-2); }
+/* Music: every track in one list. The chosen one has a bright edge and a filled button. */
+.play-none { display: none; }
+.btn.use.on, .btn.use.on:hover { background: var(--bg-inverse); color: var(--fg-inverse); border-color: var(--bg-inverse); font-weight: 500; }
+.alts .track-row.on { border-color: var(--border-strong); background: var(--bg-2); }
