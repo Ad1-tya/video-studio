@@ -74,7 +74,7 @@ export function syncCustom(dir) {
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const p = path.join(d, e.name);
-      if (e.name.startsWith('.')) continue; // custom/.backup and other dot folders are not part of the film
+      if (e.name.startsWith('.')) continue; // dot folders (backups, editor files) are not part of the film
       if (e.isDirectory()) { if (p !== castDir) walk(p); }
       else if (!(d === customDir && /^index\.tsx?$/.test(e.name)) && !(d === scenesDir && files.includes(e.name))) shared.update(path.relative(customDir, p)).update(fs.readFileSync(p));
     }
