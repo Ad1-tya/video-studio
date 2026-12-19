@@ -360,9 +360,10 @@ export function buildProgress(snap, events = [], { readOnly = false } = {}) {
     const pct = [...later].reverse().find((e) => e.pct != null)?.pct;
     steps = [{ id: "scenes", label: "Your notes", status: fin ? "done" : "active", ...(pct != null && !fin ? { n: Math.round(pct), of: 100, pctOnly: true } : {}) }];
   } else steps = derivedSteps(snap, events);
+  // The build is over only when the director says so (stage feedback or later), never from a render event or from
+  // every step being ticked: late fixes and a second render can still follow. Until then the bar tops out at 97%.
   const allDone = steps.every((s) => s.status === "done");
-  const over = Array.isArray(b.steps) && b.steps.length ? Number(b.percent) >= 100 : false;
-  const done = readOnly || allDone || over || stage === "final" || (stage === "feedback" && !revisionRunning(snap));
+  const done = readOnly || stage === "final" || (stage === "feedback" && !revisionRunning(snap));
   if (done) steps = steps.map((s) => ({ ...s, status: "done", ...(s.of != null ? { n: s.of } : {}) }));
   const key = `${kind}:${steps.map((s) => s.id).join(",")}`;
   if (done) return { kind, title: kind === "revision" ? "Applying your notes" : "Building your video", steps, percent: 100, done, active: null, scenes: [], boundary: 100, tau: 1, since, key };
@@ -390,10 +391,11 @@ export function buildProgress(snap, events = [], { readOnly = false } = {}) {
     }
     if (s.status === "done" || s === active) start += w; else break;
   }
+  // A percent in state.json (or from a render event) counts only inside the share of the step under way.
   const said = Number.isFinite(Number(b.percent)) && b.percent !== null && b.percent !== "" && Array.isArray(b.steps) ? Number(b.percent) : 0;
-  const percent = Math.max(0, Math.min(99, Math.max(real, said)));
-  boundary = Math.max(percent, Math.min(99.5, boundary));
-  return { kind, title: kind === "revision" ? "Applying your notes" : "Building your video", steps, percent, done, active: steps.find((s) => s.status === "active") || null, scenes, boundary, tau, since, key };
+  const percent = Math.max(0, Math.min(97, start, Math.max(real, said)));
+  boundary = Math.max(percent, Math.min(97, boundary));
+  return { kind, title: kind === "revision" ? "Applying your notes" : "Building your video", steps, percent, done, active: steps.find((s) => s.status === "active") || (allDone ? steps[steps.length - 1] || null : null), opening: allDone, scenes, boundary, tau, since, key };
 }
 
 /* ------------------------------------------------------------ Claude's review */

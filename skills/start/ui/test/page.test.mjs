@@ -76,7 +76,7 @@ test("build steps come from state.json: labels, scenes n of N, percent", () => {
 test("a finished build is done: no active step, bar full, whatever the last event said", () => {
   const events = [ev("render", "start", "Joining scenes"), ev("render", "progress", "Joining scenes", { pct: 96 })];
   for (const state of [
-    { stage: "build", build: { kind: "first", percent: 100, steps: first(Array(7).fill("done")) } },
+    { stage: "feedback", build: { kind: "first", percent: 100, steps: first(Array(7).fill("done")) } },
     { stage: "feedback", build: { kind: "first", percent: 96, steps: first(["done", "done", "done", "done", "done", "done", "active"]) } },
   ]) {
     const bp = buildProgress({ state }, events);
@@ -176,7 +176,7 @@ test("fake project: each still state lands on the right page", { skip: !findBin(
     assert.equal(currentStep(snap), page, state);
     const bp = buildProgress(snap, []);
     if (state === "build") { assert.equal(sceneList(snap).length, 9); assert.equal(bp.done, false); assert.equal(stepLabel(bp.steps[2]), "Scenes 4 of 9"); assert.ok(snap.script.story); assert.equal(snap.stills.length, 4); }
-    if (state === "build-done") { assert.equal(bp.done, true); assert.equal(bp.percent, 100); }
+    if (state === "build-done") { assert.equal(bp.done, false); assert.equal(bp.opening, true); assert.ok(bp.percent <= 97); }
     if (state === "revision") { assert.equal(bp.title, "Applying your notes"); assert.equal(bp.done, false); assert.equal(bp.steps.length, 4); }
     if (state === "feedback") { assert.equal(textFields({ shots: read(path.join(root, "Projects/demo"), "shots.json"), video: read(path.join(root, "Projects/demo"), "video.json") }).length, 8); assert.equal(bp.done, true); assert.deepEqual(reviewNotes(snap).map((n) => n.status), ["fixed", "fixed", "open"]); }
     if (state === "brand-loading") { assert.equal(snap.brand.partial, true); assert.equal(snap.track.id, "groove"); assert.equal(snap.directions.length, 1); }
@@ -281,4 +281,33 @@ test("studio header is one bar: steps left, status and theme switcher right, no 
   assert.match(app, /h\("header", \{ class: "bar" \}, rail, h\("div", \{ class: "bar-right" \}, activity, themeToggle\(\)\)\)/);
   assert.doesNotMatch(app, /type-label" \}, "Studio"/);
   assert.match(app, /activity\.title =/);
+});
+
+test("a render's 'done' never finishes the build: steps and stage decide, the bar stops at 97% until feedback", () => {
+  const steps = (st) => first(st);
+  const run = (st, evs, stage = "build") => buildProgress({ state: { stage, build: { kind: "first", percent: 100, steps: steps(st) } }, preview: { mtime: Date.now() } }, evs);
+  const renderDone = ev("render", "done", "Cut rendered", { pct: 100 });
+  // First cut rendered while the director is still on the review step.
+  let evs = [ev("render", "start", "Rendering"), renderDone];
+  let bp = run(["done", "done", "done", "done", "active", "pending", "pending"], evs);
+  assert.equal(bp.done, false);
+  assert.equal(bp.active.id, "review");
+  assert.ok(bp.percent < 97);
+  assert.equal(bp.steps.filter((s) => s.status === "done").length, 4);
+  // Fix workers run, a second render ends too: still on the fixes step.
+  evs = [...evs, ev("fix", "progress", "Fixing scene 3"), ev("render", "start", "Rendering"), ev("render", "done", "Cut rendered", { pct: 100 })];
+  bp = run(["done", "done", "done", "done", "done", "active", "pending"], evs);
+  assert.equal(bp.done, false);
+  assert.equal(bp.active.id, "fixes");
+  assert.equal(bp.opening, false);
+  // Every step ticked but the stage is still build: capped, not finished, says it is opening feedback.
+  bp = run(Array(7).fill("done"), evs);
+  assert.equal(bp.done, false);
+  assert.equal(bp.opening, true);
+  assert.equal(bp.active.id, "preview");
+  assert.ok(bp.percent <= 97 && bp.boundary <= 97);
+  // The stage becomes feedback: finished at once.
+  bp = run(Array(7).fill("done"), evs, "feedback");
+  assert.equal(bp.done, true);
+  assert.equal(bp.percent, 100);
 });

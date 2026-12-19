@@ -74,7 +74,7 @@ export function progressPanel({ stills = false, build = false } = {}) {
       const rot = ((i * 37) % 7) - 3;
       const old = s.mtime < mounted - 3000;
       stack.append(h("figure", { class: `still${old ? " settled" : ""}`, style: { "--rot": `${rot * 0.8}deg`, "--dx": `${((i * 13) % 9) - 4}px`, "--dy": `${((i * 7) % 7) - 3}px`, zIndex: String(i + 1) } },
-        h("img", { src: fileUrl(s.file), alt: "" }), h("figcaption", {}, h("span", { class: "cap" }, `Scene ${s.scene ?? i + 1}`))));
+        h("img", { src: fileUrl(s.file), alt: "", onload: (e) => { const { naturalWidth: w, naturalHeight: ht } = e.target; if (w && ht) stack.style.setProperty("--ar", `${w} / ${ht}`); } }), h("figcaption", {}, h("span", { class: "cap" }, `Scene ${s.scene ?? i + 1}`))));
     });
     stack.classList.toggle("empty", !list.length);
     stack.hidden = !list.length;
@@ -95,7 +95,7 @@ export function progressPanel({ stills = false, build = false } = {}) {
       const shownPct = bp.done ? 100 : overall.next(bp.percent, bp.boundary, bp.tau, elapsed, bp.key);
       steps.update(bp.steps.map((s) => ({ label: stepLabel(s), status: s.status })), shownPct, { stopped: bp.done });
       drawScenes(bp, elapsed);
-      now.textContent = bp.done ? "All steps done" : run?.last?.msg || (bp.kind === "revision" ? "Applying your notes" : bp.active ? stepLabel(bp.active) : "Getting ready");
+      now.textContent = bp.done ? "All steps done" : bp.opening && bp.active ? `${stepLabel(bp.active)} · Opening feedback` : bp.active ? stepLabel(bp.active) : bp.kind === "revision" ? "Applying your notes" : "Getting ready";
       pctEl.textContent = bp.done ? "" : `${Math.floor(shownPct)}%`;
       age.textContent = !bp.done && last ? `Last update ${ago(Date.now() - last.t)}` : "";
       age.hidden = !age.textContent;

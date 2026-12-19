@@ -1176,3 +1176,11 @@ a.btn.primary { color: var(--fg-inverse); }
 .studio > .bar .activity-msg { flex: 0 1 auto; max-width: 24rem; }
 @media (max-width: 56rem) { .studio > .bar .activity-msg, .studio > .bar .activity-age { display: none; } }
 @media (max-width: 48rem) { .studio > .bar { padding: 0 1.25rem; gap: 0.75rem; } }
+
+/* The stills box fits the card: a fixed height, the width follows the picture's own shape (16:9, 4:5, 9:16). */
+.progress-panel { align-items: flex-start; }
+.progress-main { align-content: start; }
+.still-stack { width: auto; height: 13.5rem; max-width: 100%; aspect-ratio: var(--ar, 16 / 9); background: transparent; align-self: flex-start; }
+.still { inset: 4%; }
+.still img { object-fit: contain; }
+@media (max-width: 40rem) { .still-stack { width: auto; max-width: 100%; } }

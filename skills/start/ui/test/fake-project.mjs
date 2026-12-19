@@ -13,14 +13,14 @@
  * With --state it writes one still moment and exits, so each state of the page can be looked at:
  *   brand-loading  music found, one direction written, the brand half read: the step bar with skeletons below
  *   build          mid-build: script and shot list done, scenes 4 of 9, stills stacking, story + Timeline
- *   build-done     every step done, stage still "build": the bar and loader have stopped
+ *   build-done     every step done, stage still "build": the bar waits at 97% on "Opening feedback"
  *   revision       after notes: "Applying your notes" with its own steps
  *   feedback       stage "feedback": preview, Comments, the Text tab (shots.json `text` fields with limits) and
  *                  Claude review with the one note it could not fix
  * --serve also starts the page for that state with a pretend renderer, so "Apply changes" on the Text tab can be
  * tried without rendering anything: it waits a few seconds and copies the preview to a new version. A text that
  * contains the word "fail" makes the pretend render fail, to see the error and that nothing was changed.
- * Needs ffmpeg for the media files.
+ * --aspect 9x16|4x5 makes the scene stills in that shape (default 16x9). Needs ffmpeg for the media files.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -108,7 +108,7 @@ const shotsJson = { fps: 30, shots: shotWords.map((words, i) => ({
   text: Object.fromEntries(words.map((value, k) => [words.length === 1 ? "title" : `line${k + 1}`, { value, role: ROLE[i], max_chars: Math.max(12, value.length + 6), hard_max_chars: Math.max(18, value.length + 14), max_lines: 1 }])),
 })) };
 const videoJson = { fps: 30, quality: "preview", scenes: shotWords.map((_, i) => ({ id: i + 1, from: i * 48, dur: 48 })) };
-const still = (k) => { fs.mkdirSync(path.join(P, "out/stills"), { recursive: true }); ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=1:d=1", "-vf", `hue=h=${k * 40}`, "-frames:v", "1", path.join(P, `out/stills/scene-${String(k).padStart(2, "0")}.png`)); };
+const still = (k) => { fs.mkdirSync(path.join(P, "out/stills"), { recursive: true }); ff("-f", "lavfi", "-i", `testsrc2=s=${arg("--aspect") === "9x16" ? "360x640" : arg("--aspect") === "4x5" ? "512x640" : "640x360"}:r=1:d=1`, "-vf", `hue=h=${k * 40}`, "-frames:v", "1", path.join(P, `out/stills/scene-${String(k).padStart(2, "0")}.png`)); };
 const preview = (name, src = "testsrc2") => {
   fs.mkdirSync(path.join(P, "out"), { recursive: true });
   ff("-f", "lavfi", "-i", `${src}=s=1280x720:r=30:d=8`, "-i", path.join(P, "music/groove.mp3"), "-shortest", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(P, `out/${name}.tmp.mp4`));
