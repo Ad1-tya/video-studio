@@ -52,6 +52,10 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 
 Finish with `node SKILLS/video-kit/scripts/events.mjs emit P brand-scout done "Brand ready"`.
 
+**Kit version:** when you write a new kit, finish with `node SKILLS/video-kit/scripts/brand-kit.mjs stamp ROOT/brands/<slug>/brand.json P/brand.json`.
+
+**Mode `top-up`** (an approved kit saved before site motion and the cast): run only the site-motion steps above and the `cast_candidates` steps above, write only `site_motion`, `signature_motion` (only if it is missing) and `cast_candidates` into every copy of `brand.json` (`ROOT/brands/<slug>/`, `~/.video-studio/brands/<slug>/` and `P/brand.json`), never change colours, fonts, logos, motion tokens or anything the user approved, then `brand-kit.mjs stamp` on all three. No page screenshots, no font downloads. Aim for 90 seconds.
+
 **Save:** once the director marks the brand approved it copies the folder to `~/.video-studio/brands/<slug>/` too; you only write `ROOT/brands/<slug>/` and `P/brand.json`.
 
 **Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker brand-scout start` and your last is `... time P worker brand-scout end`. Chain them onto commands you run anyway.

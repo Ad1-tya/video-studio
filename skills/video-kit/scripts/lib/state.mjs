@@ -266,3 +266,25 @@ export function setMusicSearch(project, id, status, { query, added = [], note } 
   if (status !== 'searching') mark(project, 'music', `search-${id}`, 'end', { status, added: out.music_search.added.length });
   return out;
 }
+
+export const SCRIPT_REQUEST = ['sent', 'working', 'done', 'failed'];
+/** The user's script changes asked for in words on the build page: state.json script_requests [{ id, text, status, note?, shots?, ts }].
+ *  Upsert by id; text and ts are kept from the first write. Timing marks script-request <id> (working = start, done|failed = end). */
+export function setScriptRequest(project, id, status, { text, note, shots } = {}) {
+  if (!SCRIPT_REQUEST.includes(status)) throw new Error(`bad script request status "${status}" (use ${SCRIPT_REQUEST.join(', ')})`);
+  let was;
+  const out = update(project, (state) => {
+    const list = Array.isArray(state.script_requests) ? state.script_requests : (state.script_requests = []);
+    let r = list.find((x) => x.id === String(id));
+    if (!r) list.push((r = { id: String(id), text: text ?? '', status: 'sent', ts: new Date().toISOString() }));
+    was = r.status;
+    r.status = status;
+    if (text != null && !r.text) r.text = text;
+    if (note != null) r.note = note;
+    if (shots != null) r.shots = shots.map(String);
+    r.at = new Date().toISOString();
+  });
+  if (status === 'working' && was !== 'working') mark(project, 'script-request', id, 'start');
+  else if ((status === 'done' || status === 'failed') && was !== status) mark(project, 'script-request', id, 'end', status === 'failed' ? { error: true } : {});
+  return out;
+}

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { parseArgs, cli } from './lib/json.mjs';
 import { emit, start, end, readEvents } from './lib/events.mjs';
 import { isMain, projectDir } from './lib/paths.mjs';
-import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, readState, assertNoOpenWork, openWork, setMusicSearch } from './lib/state.mjs';
+import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, readState, assertNoOpenWork, openWork, setMusicSearch, setScriptRequest } from './lib/state.mjs';
 import { mark } from './lib/timing.mjs';
 
 export { emit, start, end, readEvents, setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, readState, openWork };
@@ -30,6 +30,8 @@ const HELP = `usage:
                   its end): scenes done, fixes done, cut active, preview active|done. --force only if a worker died.
   events.mjs build <project> scene <id> <reading|writing|compiled|rendered> [--label "The comb opens"] [--model sonnet]
                   one scene's progress (25, 70, 90, 100 %) in build.scenes; safe to call from parallel workers
+  events.mjs script-request <project> <id> <sent|working|done|failed> [--text "..."] [--note "..."] [--shots 3,4]
+                  state.json script_requests [{ id, text, status, note?, shots?, ts }]: a script change the user asked for in words
   events.mjs music-search <project> <request id> <searching|done|none|failed> [--query "..."] [--added id,id] [--note "..."]
                   state.json music_search { id, query, status, added, note? } for the user's own music request (brand page)
   events.mjs state <project> key=value ...        other keys (engine, brand, direction_id, track_id, files.preview ...)
@@ -96,6 +98,12 @@ if (isMain(import.meta.url)) {
       }
       console.log(`ok build: ${step}${kind && step !== 'start' ? ' ' + kind : ''}, ${st.build.kind}, ${st.build.percent}%`);
       return;
+    } else if (cmd === 'script-request') {
+      const [, , id, status] = a._;
+      if (!project || !id || !status) throw new Error('usage: events.mjs script-request <project> <id> <sent|working|done|failed> [--text "..."] [--note "..."] [--shots 3,4]');
+      const st = setScriptRequest(project, id, status, { text: a.text, note: a.note, shots: a.shots ? String(a.shots).split(',').filter(Boolean) : undefined });
+      console.log(`ok script-request: ${id} ${status}, ${st.script_requests.filter((x) => x.status === 'sent' || x.status === 'working').length} open`);
+      return;
     } else if (cmd === 'music-search') {
       const [, , id, status] = a._;
       if (!project || !id || !status) throw new Error('usage: events.mjs music-search <project> <request id> <searching|done|none|failed> [--query "..."] [--added id,id] [--note "..."]');
@@ -140,7 +148,7 @@ if (isMain(import.meta.url)) {
       const { review, changed } = reviewMark(project, step, String(kind).split(',').filter(Boolean));
       console.log(`ok review: ${changed} ${step}, ${review.notes.filter((x) => x.status === 'open').length} open`);
       return;
-    } else throw new Error('unknown command (emit|start|end|stage|build|state|review|time|heartbeat|music-search)');
+    } else throw new Error('unknown command (emit|start|end|stage|build|state|review|time|heartbeat|music-search|script-request)');
     console.log(`ok ${cmd}: ${step}`);
   }, HELP);
 }
