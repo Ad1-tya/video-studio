@@ -42,7 +42,7 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   if (!a['tile-only']) {
     try { emit(dir, 'dailies', 'progress', 'Taking three stills of every shot'); } catch {}
     const render = path.join(path.dirname(fileURLToPath(import.meta.url)), 'render.mjs');
-    const r = spawnSync(process.execPath, [render, dir, '--stills', '--at', 'start,mid,end', '--dir', 'dailies', '--labels'], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [render, dir, '--stills', '--at', 'start,mid,end', '--dir', 'dailies', '--labels', '--reason', 'dailies: three stills a shot'], { encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`dailies: the stills failed (${(r.stdout + r.stderr).split('\n').find((l) => /error/i.test(l)) ?? 'no output'}); carry on without the look and note it`);
   }
   const files = dailiesOrder(fs.existsSync(out) ? fs.readdirSync(out).map((f) => path.join(out, f)) : [], video);

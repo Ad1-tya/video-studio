@@ -44,7 +44,7 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   if (a.plan) { console.log(`ok kit-sheet: ${kit.parts.length} parts, ${L.cells.length} cells, ${L.width}x${L.height} (plan only)`); return; }
   try { emit(dir, 'kit', 'progress', 'Laying out every piece of the kit on one sheet'); } catch {}
   const render = path.join(path.dirname(fileURLToPath(import.meta.url)), 'render.mjs');
-  const r = spawnSync(process.execPath, [render, dir, '--stills', '--video', path.relative(dir, vf), '--dir', 'kit-sheet', '--at', 'mid', '--quality', 'final'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [render, dir, '--stills', '--video', path.relative(dir, vf), '--dir', 'kit-sheet', '--at', 'mid', '--quality', 'final', '--reason', 'kit sheet'], { encoding: 'utf8' });
   const still = path.join(dir, 'out', 'kit-sheet', 'scene-kit-mid.png');
   if (r.status !== 0 || !fs.existsSync(still)) throw new Error(`kit-sheet: the render failed (${(r.stdout + r.stderr).split('\n').find((l) => /error/i.test(l)) ?? 'no still'}); carry on without the kit look and note it`);
   fs.copyFileSync(still, path.join(dir, 'out', 'kit-sheet.png'));

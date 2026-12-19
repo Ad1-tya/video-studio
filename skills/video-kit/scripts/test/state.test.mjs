@@ -11,7 +11,9 @@ const sh = (...a) => spawnSync(process.execPath, [script, ...a], { encoding: 'ut
 const state = (d) => JSON.parse(fs.readFileSync(path.join(d, 'state.json'), 'utf8'));
 const review = (d) => JSON.parse(fs.readFileSync(path.join(d, 'review.json'), 'utf8'));
 
-test('build steps: first build has the seven steps, statuses and percent move forward, other keys survive', () => {
+const BOARD = 'script,board,kit,scenes,dailies,fixes,preview';
+
+test('build steps: a first build has the author\'s five steps, statuses and percent move forward, other keys survive', () => {
   const d = tmpDir('state');
   try {
     assert.match(sh('state', d, 'engine=remotion', 'files.brief=brief.json', 'choices.music=true').stdout, /^ok state: engine, files\.brief, choices\.music/);
@@ -21,31 +23,41 @@ test('build steps: first build has the seven steps, statuses and percent move fo
     assert.equal(s.step, 'build');
     assert.equal(s.engine, 'remotion');
     assert.equal(s.choices.music, true);
-    assert.deepEqual(s.build.steps.map((x) => x.id), ['script', 'board', 'kit', 'scenes', 'dailies', 'fixes', 'preview']);
-    assert.deepEqual(s.build.steps[4], { id: 'dailies', label: "Claude's look", status: 'pending' });
+    assert.deepEqual(s.build.steps.map((x) => x.id), ['script', 'world', 'scenes', 'check', 'preview']);
+    assert.deepEqual(s.build.steps.map((x) => x.label), ['Script', 'World', 'Scenes', "Claude's look", 'Preview']);
+    assert.deepEqual(s.build.steps[3], { id: 'check', label: "Claude's look", status: 'pending' });
     assert.equal(s.build.kind, 'first');
     assert.equal(s.build.percent, 0);
-    assert.match(sh('build', d, 'scenes', 'active', '--n', '3', '--of', '6', '--model', 'sonnet').stdout, /^ok build: scenes active, first, 45%/);
+    assert.match(sh('build', d, 'scenes', 'active', '--n', '3', '--of', '6', '--model', 'opus').stdout, /^ok build: scenes active, first, 47%/);
     s = state(d);
-    assert.deepEqual(s.build.steps.slice(0, 4).map((x) => x.status), ['done', 'done', 'done', 'active']);
-    assert.deepEqual([s.build.steps[3].n, s.build.steps[3].of], [3, 6]);
-    assert.equal(timing(d).find((x) => x.what === 'build' && x.id === 'scenes' && x.phase === 'start').model, 'sonnet', 'the step\'s model is logged');
+    assert.deepEqual(s.build.steps.slice(0, 3).map((x) => x.status), ['done', 'done', 'active']);
+    assert.deepEqual([s.build.steps[2].n, s.build.steps[2].of], [3, 6]);
+    assert.equal(timing(d).find((x) => x.what === 'build' && x.id === 'scenes' && x.phase === 'start').model, 'opus', 'the step\'s model is logged');
     assert.equal(s.files.brief, 'brief.json');
     assert.ok(!Number.isNaN(Date.parse(s.updated)));
     sh('build', d, 'scenes', 'done');
-    assert.equal(state(d).build.steps[3].n, 6);
+    assert.equal(state(d).build.steps[2].n, 6);
     assert.match(sh('build', d, 'nope', 'done').stdout, /^error: step "nope"/);
-    assert.match(sh('build', d, 'dailies', 'half').stdout, /^error: bad status/);
+    assert.match(sh('build', d, 'board', 'done').stdout, /^error: step "board" is not in this first build/, 'the storyboard flow\'s steps only with --steps');
+    assert.match(sh('build', d, 'check', 'half').stdout, /^error: bad status/);
     assert.match(sh('state', d, 'stage=feedback').stdout, /^error: set stage with the stage and build commands/);
     assert.match(sh('stage', d, 'party').stdout, /^error: bad stage/);
   } finally { rm(d); }
 });
 
-test('feedback opens only after every build step and the review round are done', () => {
+test('feedback opens after every step of the author\'s build; the storyboard flow also needs its review round', () => {
+  const a = tmpDir('stategate-author');
+  try {
+    sh('build', a, 'start');
+    sh('build', a, 'check', 'done');
+    assert.match(sh('stage', a, 'feedback').stdout, /^error: feedback needs a finished build: preview not done/);
+    sh('build', a, 'preview', 'done');
+    assert.match(sh('stage', a, 'feedback').stdout, /^ok stage: feedback/, 'the author\'s own look is the check step: no separate review round');
+  } finally { rm(a); }
   const d = tmpDir('stategate');
   try {
     assert.match(sh('stage', d, 'feedback').stdout, /^error: feedback needs a finished build/);
-    sh('build', d, 'start');
+    sh('build', d, 'start', '--steps', BOARD);
     sh('build', d, 'dailies', 'done');
     let r = sh('stage', d, 'feedback');
     assert.equal(r.status, 1);
@@ -81,6 +93,7 @@ test('a revision has its own steps and kind, and returns to feedback without a n
 
 test('percent counts done steps whole and an active step by n/of', () => {
   assert.equal(percent([{ id: 'script', status: 'done' }, { id: 'scenes', status: 'active', n: 1, of: 4 }, { id: 'dailies', status: 'pending' }]), 28);
+  assert.equal(percent([{ id: 'script', status: 'done' }, { id: 'world', status: 'done' }, { id: 'scenes', status: 'active', n: 2, of: 4 }, { id: 'check', status: 'pending' }, { id: 'preview', status: 'pending' }]), 47);
   assert.equal(percent([{ id: 'script', status: 'active' }, { id: 'shots', status: 'pending' }]), 5, 'an active step counts a tenth, never 0');
   assert.equal(percent([{ id: 'scenes', status: 'active' }, { id: 'cut', status: 'pending' }], [{ pct: 70 }, { pct: 90 }]), 57);
   assert.equal(percent([]), 0);
@@ -117,6 +130,7 @@ test('per-scene progress: statuses give pct, the scenes step counts them, percen
   const d = tmpDir('scenes');
   try {
     sh('stage', d, 'build');
+    sh('build', d, 'start', '--steps', BOARD);
     sh('build', d, 'board', 'done');
     assert.equal(state(d).build.percent, 16);
     assert.match(sh('build', d, 'scene', '1', 'reading', '--label', 'The comb opens').stdout, /^ok build: scene 1 reading, \d+%/);
@@ -146,6 +160,7 @@ test('a round ends only when its workers are back: fixes done, cut and preview a
   const d = tmpDir('openwork');
   try {
     sh('stage', d, 'build');
+    sh('build', d, 'start', '--steps', BOARD);
     for (const id of ['3', '4']) { sh('build', d, 'scene', id, 'reading'); sh('build', d, 'scene', id, 'compiled'); }
     sh('build', d, 'fixes', 'active');
     sh('build', d, 'scene', '3', 'writing');
@@ -246,12 +261,25 @@ test('heartbeat: says who is still writing once the page has been quiet, nothing
   const d = tmpDir('heartbeat');
   try {
     sh('stage', d, 'build');
+    sh('build', d, 'start', '--steps', BOARD);
     sh('build', d, 'scene', '3', 'reading');
     assert.equal(heartbeat(d, 60), null, 'the page just heard from the worker');
     assert.match(heartbeat(d, 0), /^Still writing scene 3 \(\d+ s\)$/);
     assert.match(fs.readFileSync(path.join(d, 'events.jsonl'), 'utf8'), /"step":"build","kind":"progress","msg":"Still writing scene 3/);
     sh('build', d, 'scene', '3', 'compiled');
     assert.equal(heartbeat(d, 0), null);
+    assert.match(sh('heartbeat', d, '--watch', '--grace', '0').stdout, /^ok heartbeat: every worker is back/);
+    // the author's build: between scenes nothing is open, but the active step keeps the page alive
+    sh('build', d, 'start');
+    sh('build', d, 'world', 'active', '--model', 'opus');
+    assert.match(heartbeat(d, 0), /^Still building the film's world \(\d+ s\)$/);
+    sh('build', d, 'scene', '1', 'writing');
+    assert.match(heartbeat(d, 0), /^Still writing scene 1 /);
+    sh('build', d, 'scene', '1', 'compiled');
+    sh('build', d, 'check', 'active');
+    assert.match(heartbeat(d, 0), /^Still looking over the whole film/);
+    sh('build', d, 'preview', 'done');
+    assert.equal(heartbeat(d, 0), null, 'the build is over');
     assert.match(sh('heartbeat', d, '--watch', '--grace', '0').stdout, /^ok heartbeat: every worker is back/);
   } finally { rm(d); }
 });

@@ -74,6 +74,18 @@ export function scriptTimer(name, argv, project = projectFromArgs(argv)) {
 }
 
 const STAGES = ['brief', 'brand', 'build', 'feedback', 'final'];
+/** Every bundle that was built and every render or stills run without a reason (render.mjs --reason), so each one
+ *  can be explained: [{ what, id, ts, mode? }]. The warm-up and cached bundles need none. */
+export function unexplainedRuns(lines) {
+  const out = [];
+  for (const e of lines) {
+    if (e.phase !== 'end' || e.reason) continue;
+    if (e.what === 'bundle' && e.cached !== true) out.push({ what: 'bundle', id: e.id, ts: e.ts });
+    else if (e.what === 'script' && /^render(-stills|-segments)?$/.test(e.id)) out.push({ what: 'render', id: e.id, ts: e.ts, mode: e.mode });
+  }
+  return out;
+}
+
 /** summary(lines) -> { total_ms, user_ms, machine_ms, stages: {id: ms}, tasks: [{ what, id, runs, ms, who, first, open, cached }], repeats: [string] } */
 export function summary(lines) {
   const rows = new Map();
@@ -90,21 +102,22 @@ export function summary(lines) {
   const once = new Set(['build', 'worker', 'scene']);
   for (const r of tasks) {
     if (r.what === 'bundle') {
-      // one per cut: each full render may build one; the warm-up's is not a cut's
-      const built = r.runs - r.cached - (rows.get('script\u0000render-warm')?.runs ?? 0);
-      const cuts = rows.get('script\u0000render')?.runs ?? 0;
-      if (built > Math.max(1, cuts)) repeats.push(`the engine was bundled ${built} times for ${cuts} render${cuts === 1 ? '' : 's'} (${Math.round(r.ms / 1000)} s in all): once per cut is enough`);
+      // a bundle is keyed by the code: building the same key twice is waste (the cache was missed or cleared)
+      const keys = new Map();
+      for (const e of lines) if (e.what === 'bundle' && e.phase === 'end' && e.cached !== true && e.key) keys.set(e.key, (keys.get(e.key) ?? 0) + 1);
+      for (const [k, n] of keys) if (n > 1) repeats.push(`the engine was bundled ${n} times for the same code (${k})`);
     }
     else if (r.what === 'script' && r.id === 'render' && r.runs > 3) repeats.push(`render ran ${r.runs} times (${Math.round(r.ms / 1000)} s in all): the first cut and the one after fixes are 2`);
     else if (once.has(r.what) && r.runs > 1) repeats.push(`${r.what} ${r.id} started ${r.runs} times (${Math.round(r.ms / 1000)} s in all)`);
     else if (r.what === 'script' && ['assets', 'music-fit', 'mix', 'transcribe', 'matte'].includes(r.id) && r.runs > 2) repeats.push(`script ${r.id} ran ${r.runs} times (${Math.round(r.ms / 1000)} s in all)`);
   }
+  const unexplained = unexplainedRuns(lines);
   const ts = lines.map((e) => Date.parse(e.ts)).filter((x) => !Number.isNaN(x));
   const total = ts.length ? Math.max(...ts) - Math.min(...ts) : 0;
   const user = tasks.filter((r) => r.who === 'user').reduce((n, r) => n + r.ms, 0);
   const stages = {};
   for (const s of STAGES) { const r = rows.get(`stage\u0000${s}`); if (r) stages[s] = r.ms; }
-  return { total_ms: total, user_ms: user, machine_ms: Math.max(0, total - user), stages, tasks, repeats, first: ts.length ? new Date(Math.min(...ts)).toISOString() : null };
+  return { total_ms: total, user_ms: user, machine_ms: Math.max(0, total - user), stages, tasks, repeats, unexplained, first: ts.length ? new Date(Math.min(...ts)).toISOString() : null };
 }
 
 /** One brand-free line per run in ~/.video-studio/timings.jsonl, so runs can be compared; a run is rewritten, not repeated. */
@@ -115,7 +128,7 @@ export function saveRun(project, sum, facts = {}) {
     const by = (what) => Object.fromEntries(sum.tasks.filter((r) => r.what === what).map((r) => [r.id, r.ms]));
     const line = { run, date: sum.first, project: crypto.createHash('sha1').update(path.basename(dir)).digest('hex').slice(0, 8), ...facts,
       total_ms: sum.total_ms, machine_ms: sum.machine_ms, user_ms: sum.user_ms, stages: sum.stages, build: by('build'), scripts: by('script'), workers: by('worker'),
-      scenes_ms: sum.tasks.filter((r) => r.what === 'scene').map((r) => r.ms), bundle_ms: by('bundle').engine ?? 0, repeats: sum.repeats.length };
+      scenes_ms: sum.tasks.filter((r) => r.what === 'scene').map((r) => r.ms), bundle_ms: by('bundle').engine ?? 0, repeats: sum.repeats.length, unexplained: sum.unexplained?.length ?? 0 };
     const f = path.join(studioHome(), 'timings.jsonl');
     fs.mkdirSync(path.dirname(f), { recursive: true });
     const old = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.trim() && !l.includes(`"run":"${run}"`)) : [];

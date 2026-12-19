@@ -10,15 +10,23 @@ import { mark, readTiming } from './timing.mjs';
 export const STAGES = ['brief', 'brand', 'build', 'feedback', 'final'];
 export const STATUSES = ['pending', 'active', 'done'];
 export const KINDS = ['first', 'revision'];
-/** The build's steps in order: id, label for the page, weight in the overall percent. */
+/** The build's steps in order: id, label for the page, weight in the overall percent. One author writes the film:
+ *  script (director), world (the author's shared components and first scene), scenes (n/of from the author's
+ *  progress), check (the author's look at the whole film), preview (the director's one render). */
 export const STEPS = [
   { id: 'script', label: 'Script', w: 6 },
+  { id: 'world', label: 'World', w: 14 },
+  { id: 'scenes', label: 'Scenes', w: 30 },
+  { id: 'check', label: "Claude's look", w: 12 },
+  { id: 'preview', label: 'Preview', w: 12 },
+];
+/** The optional storyboard flow (board, kit, animators, dailies; `build P start --steps ...`) and the footage-led
+ *  path (script, scenes, dailies, fixes, preview): accepted, never the default. */
+export const BOARD_STEPS = [
   { id: 'board', label: 'Storyboard', w: 10 },
   { id: 'kit', label: 'Kit', w: 14 },
-  { id: 'scenes', label: 'Shots', w: 30 },
   { id: 'dailies', label: "Claude's look", w: 12 },
   { id: 'fixes', label: 'Fixes', w: 16 },
-  { id: 'preview', label: 'Preview', w: 12 },
 ];
 /** Steps of builds made before the storyboard (still accepted, so an older project carries on). Not in a new build. */
 export const LEGACY_STEPS = [
@@ -26,7 +34,7 @@ export const LEGACY_STEPS = [
   { id: 'cut', label: 'First cut', w: 12 },
   { id: 'review', label: "Claude's review", w: 10 },
 ];
-const ALL_STEPS = [...STEPS, ...LEGACY_STEPS];
+const ALL_STEPS = [...STEPS, ...BOARD_STEPS, ...LEGACY_STEPS];
 /** A scene's status and how far along that is. */
 export const SCENE_PCT = { pending: 0, reading: 25, writing: 70, compiled: 90, rendered: 100 };
 const REVISION = { ids: ['board', 'scenes', 'preview'], labels: { board: 'Your notes', shots: 'Your notes', cut: 'New cut', preview: 'New cut' } };
@@ -71,12 +79,12 @@ function settle(build) {
 const fresh = (kind, ids) => ({ kind, percent: 0,
   steps: ids.map((id) => ALL_STEPS.find((s) => s.id === id)).filter(Boolean).map((s) => ({ id: s.id, label: (kind === 'revision' && REVISION.labels[s.id]) || s.label, status: 'pending' })) });
 
-/** Start a build: every step pending. kind "first" has all seven steps; "revision" (after the user's notes) has
- *  shots, scenes, cut, preview unless `steps` names others. `scenes`: [{ id, label }] for the per-scene progress. */
+/** Start a build: every step pending. kind "first" has the author's five steps; "revision" (after the user's notes)
+ *  has board ("Your notes"), scenes, preview ("New cut") unless `steps` names others. `scenes`: [{ id, label }] for the per-scene progress. */
 export function buildStart(project, kind = 'first', steps, scenes) {
   if (!KINDS.includes(kind)) throw new Error(`bad kind "${kind}" (use ${KINDS.join(', ')})`);
   const ids = steps?.length ? steps : kind === 'revision' ? REVISION.ids : STEPS.map((s) => s.id);
-  for (const id of ids) if (!ALL_STEPS.some((s) => s.id === id)) throw new Error(`bad step "${id}" (use ${STEPS.map((s) => s.id).join(', ')})`);
+  for (const id of ids) if (!ALL_STEPS.some((s) => s.id === id)) throw new Error(`bad step "${id}" (use ${STEPS.map((s) => s.id).join(', ')}; optional ${BOARD_STEPS.map((s) => s.id).join(', ')})`);
   mark(project, 'build', `${kind}`, 'start');
   return update(project, (state) => {
     state.build = fresh(kind, ids);
@@ -140,6 +148,9 @@ export function buildScene(project, id, status, { label, model } = {}) {
   const what = fix ? 'fix' : 'scene';
   if ((status === 'reading' && was !== 'reading') || (status === 'writing' && was !== 'reading' && was !== 'writing')) mark(project, what, id, 'start', model ? { model: String(model) } : {});
   else if (status === 'compiled' && (was === 'reading' || was === 'writing')) mark(project, what, id, 'end');
+  // the author's build: the first scene started ends the world step and starts the scenes step (one call for the author)
+  const steps = out.build?.steps ?? [];
+  if ((status === 'reading' || status === 'writing') && steps.some((s) => s.id === 'world') && steps.find((s) => s.id === 'scenes')?.status === 'pending') return buildStep(project, 'scenes', 'active', { model });
   return out;
 }
 
@@ -149,7 +160,7 @@ export function buildProgress(project, pct, renderedIds = []) {
     if (!fs.existsSync(file(project)) || !readState(project).build?.steps) return null;
     return update(project, (state) => {
       const b = state.build;
-      const step = b.steps.find((s) => s.status === 'active' && ['kit', 'dailies', 'cut', 'fixes', 'preview'].includes(s.id));
+      const step = b.steps.find((s) => s.status === 'active' && ['kit', 'dailies', 'cut', 'fixes', 'check', 'preview'].includes(s.id));
       if (step && pct != null) step.pct = Math.max(step.pct ?? 0, Math.min(100, Math.round(pct)));
       for (const id of renderedIds) { const sc = (b.scenes ?? []).find((x) => x.id === String(id)); if (sc && sc.status === 'compiled') { sc.status = 'rendered'; sc.pct = 100; } }
       settle(b);
@@ -170,7 +181,8 @@ export function setStage(project, stage, { force = false } = {}) {
       const open = (state.build?.steps ?? []).filter((s) => s.status !== 'done').map((s) => s.id);
       if (!state.build?.steps?.length) throw new Error('feedback needs a finished build: no build steps in state.json');
       if (open.length) throw new Error(`feedback needs a finished build: ${open.join(', ')} not done`);
-      if (state.build.kind === 'first' && !(readReview(project).round >= 1)) throw new Error('feedback needs the review round: review.json has no round');
+      // the storyboard flow's separate look writes review.json; the author's build has its own look as the `check` step
+      if (state.build.kind === 'first' && state.build.steps.some((s) => s.id === 'dailies') && !(readReview(project).round >= 1)) throw new Error('feedback needs the review round: review.json has no round');
     }
     state.stage = stage;
     state.step = stage; // the old key, kept for older pages and for carrying on after a context reset

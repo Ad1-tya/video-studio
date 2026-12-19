@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+// site-record.mjs <url> [--project P] [--brand-dir DIR] : 1 to 3 short, perfectly smooth clips of the real site, for
+// the film to use as footage. Real-time screen capture stutters, so the page runs on a virtual clock: a script
+// injected before any of the page's own code replaces performance.now, Date, setTimeout/setInterval and
+// requestAnimationFrame, and pauses every CSS animation and transition and seeks it by hand. The recorder then steps
+// the clock exactly 1/fps s, screenshots the frame, and repeats; ffmpeg encodes the frames.
+//   hero      the page from the moment it loads (its load animations), held on the first screen
+//   scroll    a slow eased scroll down the home page and a beat of rest at the end
+//   interact  one interaction on an element (--interact hover:<selector> or click:<selector>), then its result
+// Uses the engine's headless browser (else Chrome), --budget seconds in all (default 60). If the site cannot be
+// recorded (blocked, no browser, no ffmpeg), it prints "ok site-record: skipped (<why>)" and exits 0: the film
+// carries on with screenshots and the saved source.
+// Clips: <out>/<clip>.mp4 and <out>/recordings.json { url, clips: [{ id, file, what, seconds, fps, size }] }, where
+// <out> is --out, else <brand-dir>/recordings (assets.mjs copies it into P/public/recordings), and with --project
+// also P/public/recordings.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { parseArgs, cli } from './lib/json.mjs';
+import { isMain, projectDir } from './lib/paths.mjs';
+import { run as ffrun } from './lib/ffmpeg.mjs';
+import { findChrome, openBrowser } from './site-source.mjs';
+
+const HELP = `usage: site-record.mjs <url> [--project P] [--brand-dir DIR] [--out DIR] [--clips hero,scroll,interact]
+                       [--seconds 3] [--fps 30] [--size 1440x900] [--scale 1] [--interact hover:<sel>|click:<sel>]
+                       [--budget 60] [--chrome path]
+  records the site on a virtual clock, one exact frame at a time. Default clips: hero and scroll (interact when
+  --interact is given). Prints "ok site-record: 2 clips (hero 3 s, scroll 4 s) -> <dir>" or "ok site-record: skipped (why)".`;
+const CLIPS = ['hero', 'scroll', 'interact'];
+const WHAT = { hero: 'the home page as it loads, its first screen', scroll: 'a slow scroll down the home page', interact: 'one interaction on the page and its result' };
+
+/** The clock shim, injected into the page before its own scripts (also run in tests with fake globals).
+ *  win.__vclock.step(ms): advance virtual time, fire due timers in order, run the frame callbacks once, seek animations. */
+export function vclock(win, startMs) {
+  if (win.__vclock) return win.__vclock;
+  const RealDate = win.Date;
+  const start = Number.isFinite(startMs) ? startMs : RealDate.now();
+  let now = 0, seq = 0, rafSeq = 0;
+  const timers = new Map();
+  let rafs = new Map();
+  const define = (o, k, v) => { try { Object.defineProperty(o, k, { value: v, configurable: true, writable: true }); } catch { try { o[k] = v; } catch {} } };
+  if (win.performance) define(win.performance, 'now', () => now);
+  class VDate extends RealDate {
+    constructor(...a) { if (a.length === 0) super(start + now); else super(...a); }
+    static now() { return start + now; }
+  }
+  win.Date = VDate;
+  win.setTimeout = (fn, ms = 0, ...args) => { const id = ++seq; timers.set(id, { id, at: now + Math.max(0, Number(ms) || 0), fn, args, every: 0, seq: id }); return id; };
+  win.setInterval = (fn, ms = 0, ...args) => { const id = ++seq; const every = Math.max(1, Number(ms) || 0); timers.set(id, { id, at: now + every, fn, args, every, seq: id }); return id; };
+  win.clearTimeout = (id) => { timers.delete(id); };
+  win.clearInterval = (id) => { timers.delete(id); };
+  win.requestAnimationFrame = (fn) => { const id = ++rafSeq; rafs.set(id, fn); return id; };
+  win.cancelAnimationFrame = (id) => { rafs.delete(id); };
+  const seen = new WeakMap();
+  let seeked = false;
+  const seek = () => {
+    const doc = win.document;
+    if (!doc || typeof doc.getAnimations !== 'function') return;
+    for (const a of doc.getAnimations()) {
+      // an animation already running at the first frame starts at the clock's zero (the page's load animations are
+      // recorded from their start); one met later keeps the time it had; from then on each moves only with the clock
+      if (!seen.has(a)) { seen.set(a, seeked ? now - (Number(a.currentTime) || 0) : 0); try { a.pause(); } catch {} }
+      try { a.currentTime = now - seen.get(a); } catch {}
+    }
+    seeked = true;
+  };
+  const step = (ms) => {
+    const until = now + Math.max(0, Number(ms) || 0);
+    for (let guard = 0; guard < 100000; guard++) {
+      let next = null;
+      for (const t of timers.values()) if (t.at <= until && (!next || t.at < next.at || (t.at === next.at && t.seq < next.seq))) next = t;
+      if (!next) break;
+      now = Math.max(now, next.at);
+      if (next.every) { next.at += next.every; next.seq = ++seq; } else timers.delete(next.id);
+      try { if (typeof next.fn === 'function') next.fn(...next.args); } catch {}
+    }
+    now = until;
+    const cbs = [...rafs.values()];
+    rafs = new Map();
+    for (const fn of cbs) { try { fn(now); } catch {} }
+    seek();
+    return now;
+  };
+  win.__vclock = { step, now: () => now, timers: () => timers.size, frames: () => rafs.size };
+  return win.__vclock;
+}
+
+/** The scroll position at t of a T-second clip over maxY px: rest 0.4 s, ease in and out, rest at the end. */
+export function scrollAt(t, T, maxY) {
+  const a = 0.4, b = Math.max(a + 0.1, T - 0.5);
+  const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return Math.round(maxY * (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2));
+}
+
+/** Arguments, checked: { url, clips, seconds, fps, width, height, scale, budget, interact, project, brandDir, out, chrome } */
+export function recordArgs(argv) {
+  const a = parseArgs(argv);
+  const url = a._[0];
+  if (!url || !/^(https?|file):\/\//i.test(url)) throw new Error('site-record: give the site\'s URL (http, https or file)');
+  const known = ['_', 'project', 'brand-dir', 'out', 'clips', 'seconds', 'fps', 'size', 'scale', 'interact', 'budget', 'chrome'];
+  for (const k of Object.keys(a)) if (!known.includes(k)) throw new Error(`site-record: unknown flag --${k}`);
+  let interact = null;
+  if (a.interact) {
+    const m = /^(hover|click):(.+)$/.exec(String(a.interact));
+    if (!m) throw new Error('site-record: --interact takes hover:<selector> or click:<selector>');
+    interact = { kind: m[1], selector: m[2] };
+  }
+  const clips = a.clips ? String(a.clips).split(',').map((x) => x.trim()).filter(Boolean) : ['hero', 'scroll', ...(interact ? ['interact'] : [])];
+  for (const c of clips) if (!CLIPS.includes(c)) throw new Error(`site-record: unknown clip "${c}" (${CLIPS.join(', ')})`);
+  if (clips.length > 3) throw new Error('site-record: 3 clips at most');
+  if (clips.includes('interact') && !interact) throw new Error('site-record: the interact clip needs --interact hover:<selector> or click:<selector>');
+  const num = (k, d, lo, hi) => { const v = a[k] == null ? d : Number(a[k]); if (!Number.isFinite(v) || v < lo || v > hi) throw new Error(`site-record: --${k} must be between ${lo} and ${hi}`); return v; };
+  const size = /^(\d{3,4})x(\d{3,4})$/.exec(String(a.size ?? '1440x900'));
+  if (!size) throw new Error('site-record: --size is WIDTHxHEIGHT, e.g. 1440x900');
+  if (!a.out && !a['brand-dir'] && !a.project) throw new Error('site-record: say where the clips go (--brand-dir, --project or --out)');
+  return { url, clips, interact, seconds: num('seconds', 3, 1, 8), fps: num('fps', 30, 12, 60), width: +size[1], height: +size[2], scale: num('scale', 1, 1, 3),
+    budget: num('budget', 60, 5, 300), project: a.project ? projectDir(a.project) : null, brandDir: a['brand-dir'] ? path.resolve(a['brand-dir']) : null,
+    out: a.out ? path.resolve(a.out) : null, chrome: a.chrome ?? null };
+}
+/** How long each clip runs: the scroll a second longer than the others. */
+export const clipSeconds = (clip, s) => (clip === 'scroll' ? s + 1 : s);
+
+async function record(o) {
+  const deadline = Date.now() + o.budget * 1000;
+  const exe = findChrome(o.chrome);
+  if (!exe) throw new Error('no headless browser (install the engine first)');
+  const b = await openBrowser(exe, deadline, { width: o.width, height: o.height });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-site-record-'));
+  const made = [];
+  try {
+    for (const clip of o.clips) {
+      if (Date.now() > deadline - 3000) break;
+      const { targetId } = await b.send('Target.createTarget', { url: 'about:blank' });
+      const { sessionId: sid } = await b.send('Target.attachToTarget', { targetId, flatten: true });
+      await b.send('Page.enable', {}, sid);
+      await b.send('Emulation.setDeviceMetricsOverride', { width: o.width, height: o.height, deviceScaleFactor: o.scale, mobile: false }, sid);
+      await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${vclock})(window, Date.now());` }, sid);
+      const loaded = b.once('Page.loadEventFired', Math.max(1000, Math.min(15000, deadline - Date.now() - 5000)));
+      await b.send('Page.navigate', { url: o.url }, sid);
+      await loaded;
+      const ev = async (expr) => { const r = await b.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }, sid); if (r.exceptionDetails) throw new Error(`in the page: ${r.exceptionDetails.text}`); return r.result.value; };
+      if (!(await ev('!!window.__vclock'))) throw new Error('the virtual clock did not install');
+      await ev('document.fonts ? document.fonts.ready.then(() => true) : true').catch(() => {});
+      const step = 1000 / o.fps;
+      const T = clipSeconds(clip, o.seconds);
+      // hero starts at load; the others let the page settle first (one virtual second, no frames kept)
+      if (clip !== 'hero') for (let i = 0; i < o.fps; i++) await ev(`window.__vclock.step(${step})`);
+      const maxY = clip === 'scroll' ? await ev(`Math.max(0, Math.min(document.documentElement.scrollHeight - innerHeight, innerHeight * 3))`) : 0;
+      let target = null;
+      if (clip === 'interact') {
+        target = await ev(`(() => { const el = document.querySelector(${JSON.stringify(o.interact.selector)}); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        if (!target) throw new Error(`no element matches ${o.interact.selector}`);
+      }
+      const dir = path.join(tmp, clip);
+      fs.mkdirSync(dir);
+      const n = Math.round(T * o.fps);
+      let kept = 0;
+      for (let i = 0; i < n; i++) {
+        if (Date.now() > deadline - 2000) break;
+        const t = i / o.fps;
+        if (clip === 'scroll') await ev(`window.scrollTo(0, ${scrollAt(t, T, maxY)})`);
+        if (clip === 'interact' && i === Math.round(0.5 * o.fps)) {
+          await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: target.x, y: target.y }, sid);
+          if (o.interact.kind === 'click') {
+            await b.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: target.x, y: target.y, button: 'left', clickCount: 1 }, sid);
+            await b.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: target.x, y: target.y, button: 'left', clickCount: 1 }, sid);
+          }
+        }
+        await ev(`window.__vclock.step(${i > 0 ? step : 0})`); // frame 0 too: the animations are paused on the clock
+        const shot = await b.send('Page.captureScreenshot', { format: 'jpeg', quality: 90 }, sid);
+        fs.writeFileSync(path.join(dir, `f-${String(i).padStart(5, '0')}.jpg`), Buffer.from(shot.data, 'base64'));
+        kept++;
+      }
+      await b.send('Target.closeTarget', { targetId }).catch(() => {});
+      if (kept < o.fps) continue; // under a second is not worth a clip
+      const file = path.join(tmp, `${clip}.mp4`);
+      ffrun(['-framerate', String(o.fps), '-i', path.join(dir, 'f-%05d.jpg'), '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', file]);
+      made.push({ id: clip, file: `${clip}.mp4`, what: clip === 'interact' ? `${o.interact.kind} on ${o.interact.selector}` : WHAT[clip], seconds: +(kept / o.fps).toFixed(2), fps: o.fps, size: [o.width * o.scale, o.height * o.scale], path: file });
+    }
+    if (!made.length) throw new Error('no clip could be recorded in the time');
+    const outs = [o.out ?? (o.brandDir ? path.join(o.brandDir, 'recordings') : null), o.project ? path.join(o.project, 'public', 'recordings') : null].filter(Boolean);
+    for (const d of [...new Set(outs)]) {
+      fs.mkdirSync(d, { recursive: true });
+      for (const c of made) fs.copyFileSync(c.path, path.join(d, c.file));
+      fs.writeFileSync(path.join(d, 'recordings.json'), JSON.stringify({ url: o.url, recorded: new Date().toISOString(), clips: made.map(({ path: _p, ...c }) => c) }, null, 2));
+    }
+    return { made, dirs: [...new Set(outs)] };
+  } finally { b.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+if (isMain(import.meta.url)) cli(async (argv) => {
+  const o = recordArgs(argv);
+  let r;
+  try { r = await record(o); } catch (e) {
+    console.log(`ok site-record: skipped (${String(e.message || e).split('\n')[0].slice(0, 160)})`);
+    return;
+  }
+  console.log(`ok site-record: ${r.made.length} clip${r.made.length === 1 ? '' : 's'} (${r.made.map((c) => `${c.id} ${c.seconds} s`).join(', ')}) -> ${r.dirs.join(', ')}`);
+}, HELP);

@@ -38,6 +38,8 @@ if (args.help) {
   process.exit(0);
 }
 if (args.frames) fail('--frames is Remotion only; use --scenes with HyperFrames');
+// HyperFrames has no segment cache: pre-rendering has nothing to keep
+if (args.segments) { console.log('ok render: segments skipped (HyperFrames has no segment cache)'); process.exit(0); }
 const MODE = args.warm ? 'warm' : args.stills ? 'stills' : 'render';
 const proj = args._[0] ? projectDir(args._[0]) : null;
 const quality = args.quality === 'final' ? 'final' : 'preview';
@@ -55,10 +57,10 @@ const ratioOf = (w, h) => Object.entries(RATIOS).find(([, [a, b]]) => Math.abs(a
 const timer = proj ? scriptTimer(MODE === 'render' ? 'render' : `render-${MODE}`, [], proj) : null;
 try {
   await main();
-  timer?.done({ mode: MODE, engine: 'hyperframes' });
+  timer?.done({ mode: MODE, engine: 'hyperframes', ...(args.reason ? { reason: String(args.reason) } : {}) });
 } catch (e) {
   const msg = String(e.message || e).split('\n')[0];
-  timer?.done({ mode: MODE, engine: 'hyperframes', error: msg.slice(0, 160) });
+  timer?.done({ mode: MODE, engine: 'hyperframes', ...(args.reason ? { reason: String(args.reason) } : {}), error: msg.slice(0, 160) });
   say('error', msg);
   fail(msg);
 }
@@ -119,7 +121,7 @@ async function main() {
   if (MODE === 'stills') {
     const at = String(args.at || 'mid,transitions').split(',');
     const only = args.scenes ? new Set(String(args.scenes).split(',').map((x) => x.trim())) : null;
-    const frames = stillFrames(video, { at, scenes: only });
+    const frames = stillFrames(video, { at, scenes: only, every: args.every != null ? Number(args.every) : null });
     const dir = path.join(outDir, 'stills');
     clearStills(dir, only);
     const files = [];

@@ -9,8 +9,9 @@ import { isMain, projectDir } from './lib/paths.mjs';
 const HELP = `usage: timing.mjs <project> [--json] [--no-save]
   prints the total, the machine's time and the user's time (the stops, marked who "user"), the time per stage, then
   every task sorted by time (build steps, workers, scenes, scripts, bundle, render) with how often it ran, and a
-  "repeat:" line for anything run twice (a build step, worker or scene started twice, more than 2 bundles, more than
-  3 renders). Also writes one line for this run to ~/.video-studio/timings.jsonl (no names: a hash of the project,
+  "repeat:" line for anything run twice (a build step, worker or scene started twice, the same code bundled twice,
+  more than 3 renders), and a "no reason:" line for every bundle built and every render or stills run that render.mjs
+  logged without --reason. Also writes one line for this run to ~/.video-studio/timings.jsonl (no names: a hash of the project,
   shots, seconds of video, time per stage, step, script and worker), so runs can be compared. --no-save skips that.
   The log is written by events.mjs (stages, build steps, stops, workers, scenes) and by every kit script itself.`;
 const fmt = (ms) => (ms >= 60000 ? `${Math.floor(ms / 60000)}m ${String(Math.round((ms % 60000) / 1000)).padStart(2, '0')}s` : `${(ms / 1000).toFixed(1)}s`);
@@ -32,5 +33,6 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   console.log(`${'task'.padEnd(w)}  started   runs  time`);
   for (const r of s.tasks) console.log(`${`${r.what} ${r.id}`.padEnd(w)}  ${String(r.first).slice(11, 19)}  ${String(r.runs).padStart(4)}  ${r.open ? 'running' : fmt(r.ms)}${r.who === 'user' ? '  (user)' : ''}${r.cached ? `  (${r.cached} from cache)` : ''}${r.models ? `  [${r.models.join(', ')}]` : ''}`);
   for (const r of s.repeats) console.log(`repeat: ${r}`);
-  console.log(`ok timing: ${s.tasks.length} tasks, ${fmt(s.total_ms)}, ${s.repeats.length} repeat${s.repeats.length === 1 ? '' : 's'}`);
+  for (const u of s.unexplained) console.log(`no reason: ${u.what === 'bundle' ? 'a bundle' : `a ${u.id}`} at ${String(u.ts).slice(11, 19)} (pass --reason to render.mjs)`);
+  console.log(`ok timing: ${s.tasks.length} tasks, ${fmt(s.total_ms)}, ${s.repeats.length} repeat${s.repeats.length === 1 ? '' : 's'}${s.unexplained.length ? `, ${s.unexplained.length} without a reason` : ''}`);
 }, HELP);

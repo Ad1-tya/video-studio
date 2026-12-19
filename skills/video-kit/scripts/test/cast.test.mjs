@@ -285,9 +285,9 @@ test('hand-offs: the pack names the frame-0 rect, check-scene flags a scene that
   assert.deepEqual(sceneSummary('const REST = [660, 330, 600, 340]; useBeats();', shot).problems, []);
   assert.deepEqual(sceneSummary('const w = useCarryIn("window", { x: 1, y: 2, w: 3, h: 4 });', shot).problems, []);
   const L = (what, id, phase, extra = {}) => ({ ts: '2026-12-19T06:00:00.000Z', what, id, phase, ...extra });
-  const run = [L('script', 'render-warm', 'start'), L('bundle', 'engine', 'start'), L('bundle', 'engine', 'end', { ms: 9000 }),
-    ...[1, 2].flatMap(() => [L('script', 'render', 'start'), L('bundle', 'engine', 'start'), L('bundle', 'engine', 'end', { ms: 9000 })]),
-    L('bundle', 'engine', 'end', { ms: 0, cached: true })];
-  assert.deepEqual(summary(run).repeats.filter((r) => /bundled/.test(r)), [], 'warm-up + one per cut is fine');
-  assert.match(summary([...run, L('bundle', 'engine', 'start'), L('bundle', 'engine', 'end', { ms: 9000 })]).repeats.join(), /bundled 3 times for 2 renders/);
+  const run = [L('script', 'render-warm', 'start'), L('bundle', 'engine', 'start'), L('bundle', 'engine', 'end', { ms: 9000, key: 'k0' }),
+    ...[1, 2].flatMap((i) => [L('script', 'render', 'start'), L('bundle', 'engine', 'start'), L('bundle', 'engine', 'end', { ms: 9000, key: `k${i}` })]),
+    L('bundle', 'engine', 'end', { ms: 0, cached: true, key: 'k2' })];
+  assert.deepEqual(summary(run).repeats.filter((r) => /bundled/.test(r)), [], 'one bundle per version of the code is fine');
+  assert.match(summary([...run, L('bundle', 'engine', 'start'), L('bundle', 'engine', 'end', { ms: 9000, key: 'k2' })]).repeats.join(), /bundled 2 times for the same code \(k2\)/);
 });

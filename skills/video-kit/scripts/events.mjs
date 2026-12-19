@@ -7,7 +7,7 @@ import { parseArgs, cli } from './lib/json.mjs';
 import { emit, start, end, readEvents } from './lib/events.mjs';
 import { isMain, projectDir } from './lib/paths.mjs';
 import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, reviewSkip, readState, assertNoOpenWork, openWork, setMusicSearch, setScriptRequest } from './lib/state.mjs';
-import { mark } from './lib/timing.mjs';
+import { mark, readTiming } from './lib/timing.mjs';
 
 export { emit, start, end, readEvents, setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, readState, openWork };
 
@@ -23,12 +23,12 @@ const HELP = `usage:
                   only moves forward (a stage behind the current one is ignored, "kept", unless --force);
                   feedback is refused until every build step is done and review.json has a round
   events.mjs build <project> start [--kind first|revision] [--steps board,scenes,preview]
-                  first: script, board, kit, scenes, dailies, fixes, preview. revision: board, scenes, preview
-                  (older builds: shots, cut, review are still accepted)
-  events.mjs build <project> <script|board|kit|scenes|dailies|fixes|preview> <pending|active|done> [--n 3] [--of 9] [--pct 40] [--model opus]
+                  first: script, world, scenes, check, preview (one author writes the film). revision: board, scenes, preview
+                  (the optional storyboard flow's board, kit, dailies, fixes and older builds' shots, cut, review are accepted)
+  events.mjs build <project> <script|world|scenes|check|preview|...> <pending|active|done> [--n 3] [--of 9] [--pct 40] [--model opus]
                   earlier steps become done; build.percent is recomputed and never runs backwards.
-                  Refused (exit 1) while a scene or fix worker is still at work (a start in logs/timing.jsonl without
-                  its end): scenes done, fixes done, dailies active, preview active|done. --force only if a worker died.
+                  Refused (exit 1) while a scene is still being written (a start in logs/timing.jsonl without its end):
+                  scenes done, check done, fixes done, dailies active, preview active|done. --force only if a worker died.
                   --model marks who does the step (logged on its start in logs/timing.jsonl).
   events.mjs build <project> scene <id> <reading|writing|compiled|rendered> [--label "The comb opens"] [--model sonnet]
                   one scene's progress (25, 70, 90, 100 %) in build.scenes; safe to call from parallel workers
@@ -40,30 +40,50 @@ const HELP = `usage:
   logs/timing.jsonl (stages, build steps, stops, scenes and every kit script log themselves; workers add):
   events.mjs time <project> <what> <id> <start|end> [--model sonnet]   e.g. time P worker brand-scout start --model sonnet
                   (--model on a start records which model the worker ran on, to compare cost and quality)
-  events.mjs heartbeat <project> [--quiet 60] [--watch [--grace 120]]   while scene/fix workers are open and the page has been silent
-                  for --quiet s, emit "Still writing scene 3, 4 (1 min 20 s)"; --watch repeats every 15 s until all are back
+  events.mjs heartbeat <project> [--quiet 60] [--watch [--grace 120]]   while scenes are being written or a build step is
+                  active and the page has been silent for --quiet s, emit "Still writing scene 3 (1 min 20 s)" or the
+                  active step ("Still building the film's world (2 min 5 s)"); --watch repeats every 15 s until the
+                  build is over (every step done) or nothing is at work, 60 min at most
   review.json:
   events.mjs review <project> <fixed|open> <ids,comma | must | all>   set note statuses
   events.mjs review <project> skip --why "..."     the look could not run: round 1 with one open note saying why (so the build can finish)
   events.mjs review <project> normalize           bring a hand-written review.json to { round, notes: [{ id, t0, t1, shot, text, status }] }`;
 
-/** When scene or fix workers are open and the page has heard nothing for `quiet` seconds, say who is still at work.
- *  Returns the message emitted, or null. */
+const STEP_SAY = { script: 'writing the script', world: "building the film's world", scenes: 'writing the scenes', check: 'looking over the whole film', preview: 'rendering the preview', board: 'working on your notes', kit: 'building the kit', dailies: 'looking at the dailies', fixes: 'fixing what the look found' };
+const ago = (ms) => { const m = Math.max(0, Math.round(ms / 1000)); return m >= 60 ? `${Math.floor(m / 60)} min ${m % 60} s` : `${m} s`; };
+/** The build step that is active now, with when it started (from logs/timing.jsonl), or null. */
+export function activeStep(project) {
+  const steps = readState(project).build?.steps ?? [];
+  const s = steps.find((x) => x.status === 'active');
+  if (!s) return null;
+  const marks = readTiming(project).filter((e) => e.what === 'build' && e.id === s.id && e.phase === 'start');
+  return { id: s.id, since: marks.at(-1)?.ts ?? null };
+}
+/** When scenes are being written (or fixed), or a build step is active, and the page has heard nothing for `quiet`
+ *  seconds, say what is still at work. Returns the message emitted, or null. */
 export function heartbeat(project, quiet = 60) {
   const open = openWork(project);
-  if (!open.length) return null;
+  const step = open.length ? null : activeStep(project);
+  if (!open.length && !step) return null;
   // the page hears from events.jsonl and from state.json (per-scene status): silent since the later of the two
   const last = readEvents(project).at(-1);
   let stateAt = 0;
   try { stateAt = fs.statSync(path.join(projectDir(project), 'state.json')).mtimeMs; } catch {}
   const silent = (Date.now() - Math.max(last ? Date.parse(last.ts) : 0, stateAt)) / 1000;
   if (silent < quiet) return null;
-  const since = Math.min(...open.map((w) => Date.parse(w.since)));
-  const m = Math.round((Date.now() - since) / 1000);
-  const msg = `Still writing ${open.length > 1 ? 'scenes' : 'scene'} ${open.map((w) => w.id).join(', ')} (${m >= 60 ? `${Math.floor(m / 60)} min ${m % 60} s` : `${m} s`})`;
+  let msg;
+  if (open.length) {
+    const since = Math.min(...open.map((w) => Date.parse(w.since)));
+    msg = `Still writing ${open.length > 1 ? 'scenes' : 'scene'} ${open.map((w) => w.id).join(', ')} (${ago(Date.now() - since)})`;
+  } else {
+    const what = STEP_SAY[step.id] ?? `on ${step.id}`;
+    msg = `Still ${what}${step.since ? ` (${ago(Date.now() - Date.parse(step.since))})` : ''}`;
+  }
   emit(project, 'build', 'progress', msg);
   return msg;
 }
+/** The build is over: every step done (or no build at all). */
+const buildOver = (project) => { const st = readState(project).build?.steps ?? []; return !st.length || st.every((x) => x.status === 'done'); };
 
 if (isMain(import.meta.url)) {
   cli(async (argv) => {
@@ -96,7 +116,7 @@ if (isMain(import.meta.url)) {
       else {
         if (!kind) throw new Error('usage: events.mjs build <project> <step> <pending|active|done> [--n 3] [--of 9]');
         // a round ends only when all its workers are back: no "fixes done", "scenes done" or preview while one still writes
-        if (!a.force && ((['fixes', 'scenes'].includes(step) && kind === 'done') || (step === 'preview' && kind !== 'pending') || (['cut', 'dailies'].includes(step) && kind === 'active'))) assertNoOpenWork(project, `build ${step} ${kind}`);
+        if (!a.force && ((['fixes', 'scenes', 'check'].includes(step) && kind === 'done') || (step === 'preview' && kind !== 'pending') || (['cut', 'dailies'].includes(step) && kind === 'active'))) assertNoOpenWork(project, `build ${step} ${kind}`);
         st = buildStep(project, step, kind, { n: a.n, of: a.of, pct: a.pct, model: a.model });
       }
       console.log(`ok build: ${step}${kind && step !== 'start' ? ' ' + kind : ''}, ${st.build.kind}, ${st.build.percent}%`);
@@ -117,13 +137,15 @@ if (isMain(import.meta.url)) {
       if (!project) throw new Error('usage: events.mjs heartbeat <project> [--quiet 60] [--watch]');
       const quiet = Number(a.quiet) || 60;
       if (!a.watch) { const r = heartbeat(project, quiet); console.log(`ok heartbeat: ${r ?? 'nothing to say'}`); return; }
-      // --watch: every 15 s while scene or fix workers are open (gives up after 25 min); ends once they are all back
+      // --watch: every 15 s while scenes are being written or a build step is active (60 min at most); ends once
+      // nothing is at work and the build is over (or after the grace period when nothing ever started)
       const t0 = Date.now();
       let seen = false;
       for (;;) {
         const open = openWork(project);
-        if (open.length) seen = true;
-        if ((!open.length && (seen || Date.now() - t0 >= (a.grace != null ? Number(a.grace) : 120) * 1000)) || Date.now() - t0 > 25 * 60000) break;
+        const busy = open.length > 0 || (!buildOver(project) && !!activeStep(project));
+        if (busy) seen = true;
+        if ((!busy && (seen || Date.now() - t0 >= (a.grace != null ? Number(a.grace) : 120) * 1000)) || Date.now() - t0 > 60 * 60000) break;
         heartbeat(project, quiet);
         await new Promise((r) => setTimeout(r, 15000));
       }

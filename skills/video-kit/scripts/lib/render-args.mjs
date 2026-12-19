@@ -7,7 +7,7 @@ import { parseArgs } from './json.mjs';
 /** checkRenderArgs(argv, {usage, bool, value}) -> {args} or {error}. */
 export function checkRenderArgs(argv, { usage, bool = [], value = [] }) {
   const B = ['fresh', 'warm', 'stills', 'help', 'labels', ...bool];
-  const V = ['quality', 'scenes', 'ratio', 'at', 'video', 'dir', ...value];
+  const V = ['quality', 'scenes', 'ratio', 'at', 'video', 'dir', 'reason', 'every', 'segments', ...value];
   const args = parseArgs(argv, { bool: B });
   for (const k of Object.keys(args)) {
     if (k === '_') continue;
@@ -16,17 +16,29 @@ export function checkRenderArgs(argv, { usage, bool = [], value = [] }) {
   }
   if (args.quality && !['preview', 'final'].includes(args.quality)) return { error: '--quality must be preview or final' };
   if (args.at) for (const a of String(args.at).split(',')) if (!['start', 'mid', 'end', 'transitions'].includes(a)) return { error: `--at takes start, mid, end and/or transitions, not "${a}"` };
-  for (const k of ['at', 'dir', 'labels']) if (args[k] && !args.stills) return { error: `--${k} only goes with --stills` };
+  for (const k of ['at', 'dir', 'labels', 'every']) if (args[k] && !args.stills) return { error: `--${k} only goes with --stills` };
+  if (args.every != null && !(Number(args.every) > 0)) return { error: '--every takes seconds between stills, e.g. 1' };
+  if (args.segments && (args.stills || args.warm || args.frames || args.quality === 'final')) return { error: '--segments renders preview segments into the cache only: not with --stills, --warm, --frames or --quality final' };
   if (args.warm && args.stills) return { error: 'use --warm or --stills, not both' };
   if (!args.help && !args._[0] && !args.warm) return { error: usage };
   return { args };
 }
 
 /** Frames for --stills: each scene's middle ("mid") and each entry transition's midpoint ("transitions").
- *  Names start with the scene id (scene-<id>-mid, scene-<id>-in-<type>): the studio page reads the first number as the scene. */
-export function stillFrames(video, { at = ['mid', 'transitions'], scenes = null } = {}) {
+ *  Names start with the scene id (scene-<id>-mid, scene-<id>-in-<type>): the studio page reads the first number as the scene.
+ *  `every` (seconds): one still every that many seconds over the whole film instead (the contact sheet), named
+ *  t-<seconds, 4 digits and one decimal>, e.g. t-0012.0. */
+export function stillFrames(video, { at = ['mid', 'transitions'], scenes = null, every = null } = {}) {
   const fps = video.fps || 30;
   const out = [];
+  if (every > 0) {
+    const step = Math.max(1, Math.round(every * fps));
+    // the first still a few frames in (frame 0 can be mid-entrance), the last a few frames before the end
+    for (let f = Math.min(3, video.duration - 1); f < video.duration; f += step) out.push({ frame: f, name: `t-${(f / fps).toFixed(1).padStart(6, '0')}` });
+    const lastF = Math.max(0, video.duration - 4);
+    if (out.length && lastF - out.at(-1).frame > step / 2) out.push({ frame: lastF, name: `t-${(lastF / fps).toFixed(1).padStart(6, '0')}` });
+    return out;
+  }
   for (const s of [...video.scenes].sort((a, b) => a.from - b.from)) {
     if (scenes && !scenes.has(String(s.id))) continue;
     // dailies: start (just after the entry transition), middle, end (a few frames before the cut)

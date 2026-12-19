@@ -173,9 +173,9 @@ export function savePageText(outDir, url, text) {
   return f;
 }
 
-async function openBrowser(exe, deadline) {
+export async function openBrowser(exe, deadline, view = VIEW) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-site-source-'));
-  const proc = spawn(exe, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', `--window-size=${VIEW.width},${VIEW.height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = spawn(exe, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', `--window-size=${view.width},${view.height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const close = () => { try { proc.kill('SIGKILL'); } catch {} setTimeout(() => fs.rmSync(profile, { recursive: true, force: true }), 300); };
   try {
     const wsUrl = await new Promise((res, rej) => {

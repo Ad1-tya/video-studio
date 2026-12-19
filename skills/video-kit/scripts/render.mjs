@@ -3,6 +3,11 @@
 //   node render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b]
 //   node render.mjs [<project>] --warm                       bundle, browser and the one-time concurrency benchmark; no video.json needed
 //   node render.mjs <project> --stills [--at mid,transitions] PNG stills at each scene's middle and each transition's midpoint -> out/stills/
+//   node render.mjs <project> --stills --every 1 --dir look/full   one still a second over the whole film (the contact sheet)
+//   node render.mjs <project> --segments 1,2                  render those scenes' preview segments into the cache only (no cut):
+//                                                             refused only while one of them is being written
+// --reason "<why>" on every call: logged with the run and its bundle in logs/timing.jsonl (timing.mjs flags runs without one).
+// One render at a time per project (P/out/.render.lock): a second call waits for the first.
 // Cached bundle (~/.video-studio/bundles), concurrency from a one-time benchmark (tools.json), scene segments cached by a
 // hash of what they show, concatenated, audio muxed last. Preview: 720p crf 26. Final: full size crf 17.
 // If ~/.video-studio/settings.json says engine "hyperframes", the same arguments go to render-hf.mjs.
@@ -18,12 +23,14 @@ import { readJson, writeJson } from './lib/json.mjs';
 import { run as ffrun, probe, runAac } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
 import { scriptTimer, mark } from './lib/timing.mjs';
-import { buildProgress, assertNoOpenWork } from './lib/state.mjs';
+import { buildProgress, assertNoOpenWork, openWork } from './lib/state.mjs';
+import { hashDir, kitHashOf, bundleKey as bundleKeyOf, hasCustomCode, sha } from './lib/bundle.mjs';
+import { acquireRenderLock } from './lib/render-lock.mjs';
 import { readSettings } from './lib/settings.mjs';
 import { syncCustom } from '../remotion/custom-scenes.mjs';
 import { checkRenderArgs, stillFrames, clearStills } from './lib/render-args.mjs';
 
-const USAGE = 'usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b] [--no-bench] [--force] | [<project>] --warm | <project> --stills [--at start,mid,end,transitions] [--dir out-subfolder] [--labels] [--video file.json]';
+const USAGE = 'usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b] [--no-bench] [--force] [--reason "why"] | [<project>] --warm | <project> --stills [--at start,mid,end,transitions | --every 1] [--scenes ids] [--dir out-subfolder] [--labels] [--video file.json] [--reason "why"] | <project> --segments 1,2 [--reason "why"]';
 const fail = (msg) => {
   console.log(`error: ${msg}`);
   process.exit(1);
@@ -38,9 +45,14 @@ if (isMain && args.help) {
   console.log(USAGE);
   process.exit(0);
 }
-// one render per cut: never while a scene or fix worker of this round is still writing (both engines)
+// one render per cut: never while a scene or fix worker of this round is still writing (both engines);
+// --segments is refused only when one of ITS scenes is being written
 if (isMain && !args.warm && !args.stills && !args.frames && !args.force && args._[0]) {
-  try { assertNoOpenWork(projectDir(args._[0]), 'render'); } catch (e) { fail(e.message); }
+  if (args.segments) {
+    const want = new Set(String(args.segments).split(',').map((x) => x.trim()).filter(Boolean));
+    const busy = openWork(projectDir(args._[0])).filter((w) => want.has(String(w.id)));
+    if (busy.length) fail(`render refused: ${busy.map((w) => `scene ${w.id}`).join(', ')} still being written`);
+  } else try { assertNoOpenWork(projectDir(args._[0]), 'render'); } catch (e) { fail(e.message); }
 }
 // engine switch: settings.json engine "hyperframes" sends everything to render-hf.mjs with the same arguments
 if (isMain && readSettings().engine === 'hyperframes') {
@@ -48,7 +60,7 @@ if (isMain && readSettings().engine === 'hyperframes') {
   process.exit(r.status ?? 1);
 }
 
-const MODE = args.warm ? 'warm' : args.stills ? 'stills' : 'render';
+const MODE = args.warm ? 'warm' : args.stills ? 'stills' : args.segments ? 'segments' : 'render';
 const proj = args._[0] ? projectDir(args._[0]) : null;
 const quality = args.quality === 'final' ? 'final' : 'preview';
 const STEP = 'render';
@@ -75,13 +87,19 @@ const WARM_VIDEO = {
 
 // the development log (logs/timing.jsonl): this run, with what it rendered and what came from the cache
 const timer = isMain && proj ? scriptTimer(MODE === 'render' ? 'render' : `render-${MODE}`, [], proj) : null;
-const facts = { mode: MODE, quality };
+const REASON = args.reason ? String(args.reason).slice(0, 160) : MODE === 'warm' ? 'warm-up' : '';
+const facts = { mode: MODE, quality, ...(REASON ? { reason: REASON } : {}) };
 
 if (isMain) {
+  let release = null;
   try {
+    // one render at a time per project; a second one waits (the page's re-renders included)
+    if (proj && MODE !== 'warm') release = await acquireRenderLock(proj, { reason: REASON || MODE, onWait: (h) => console.error(`waiting for another render to finish (${h.reason || h.pid})`) });
     await main();
+    release?.();
     timer?.done(facts);
   } catch (e) {
+    release?.();
     timer?.done({ ...facts, error: String(e.message || e).split('\n')[0].slice(0, 160) });
     say('error', String(e.message || e).split('\n')[0]);
     fail(String(e.message || e).split('\n')[0]);
@@ -127,29 +145,6 @@ async function main() {
   const R = await imp('@remotion/renderer');
 
   const kit = path.join(kitDir(), 'remotion');
-  const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
-  const hashDir = (dir, withContent = true) => {
-    const h = crypto.createHash('sha1');
-    const walk = (d) => {
-      if (!fs.existsSync(d)) return;
-      for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-        const p = path.join(d, e.name);
-        if (e.name.startsWith('.')) continue; // dot folders in custom/ (backups, editor files) are not part of the film
-        if (e.isDirectory()) walk(p);
-        else {
-          h.update(path.relative(dir, p));
-          if (withContent) h.update(fs.readFileSync(p));
-          else {
-            const st = fs.statSync(p);
-            h.update(`${st.size}:${st.mtimeMs}`);
-          }
-        }
-      }
-    };
-    walk(dir);
-    return h.digest('hex');
-  };
-
   // ---------- bundle (cached by kit source + the project's custom scenes) ----------
   // Scene files edited since shots-to-video last ran: refresh the registry and each scene's source hash, so the
   // changed scenes re-render and nothing stale is reused.
@@ -160,9 +155,9 @@ async function main() {
     } catch (e) { console.warn(`custom scenes not refreshed: ${e.message}`); }
   }
   const customDir = proj ? path.join(proj, 'custom') : null;
-  const hasCustom = !!customDir && (fs.existsSync(path.join(customDir, 'index.ts')) || fs.existsSync(path.join(customDir, 'index.tsx')));
-  const kitHash = sha(hashDir(path.join(kit, 'src')) + fs.readFileSync(path.join(kit, 'package.json')));
-  const bundleKey = kitHash.slice(0, 12) + (hasCustom ? '-' + hashDir(customDir).slice(0, 8) : '');
+  const hasCustom = hasCustomCode(customDir);
+  const kitHash = kitHashOf(kit);
+  const bundleKey = bundleKeyOf(kit, customDir, kitHash);
   const bundlesDir = ensureDir(path.join(home, 'bundles'));
   const bundleDir = path.join(bundlesDir, bundleKey);
   const emptyPublic = ensureDir(path.join(bundlesDir, '_empty-public'));
@@ -188,12 +183,21 @@ async function main() {
       }),
     });
     bundled = (Date.now() - tb) / 1000;
-    if (proj) mark(proj, 'bundle', 'engine', 'end', { ms: Date.now() - tb, key: bundleKey });
+    if (proj) mark(proj, 'bundle', 'engine', 'end', { ms: Date.now() - tb, key: bundleKey, ...(REASON ? { reason: REASON } : {}) });
     // keep the three newest bundles
     const old = fs.readdirSync(bundlesDir).filter((d) => !d.startsWith('_') && !d.startsWith('serve-')).map((d) => ({ d, t: fs.statSync(path.join(bundlesDir, d)).mtimeMs })).sort((a, b) => b.t - a.t).slice(3);
     for (const { d } of old) fs.rmSync(path.join(bundlesDir, d), { recursive: true, force: true });
   }
-  else if (proj) mark(proj, 'bundle', 'engine', 'end', { ms: 0, cached: true, key: bundleKey });
+  else if (proj) mark(proj, 'bundle', 'engine', 'end', { ms: 0, cached: true, key: bundleKey, ...(REASON ? { reason: REASON } : {}) });
+  // --segments while the author keeps writing: a scene whose file changed between its hash and the bundle is left
+  // for the preview (its segment would be cached under the old hash with the new code)
+  const changedSinceHash = new Set();
+  if (MODE === 'segments' && proj) {
+    try {
+      const again = syncCustom(proj);
+      for (const sc of video.scenes) if (sc.src && again.scenes[sc.scene]?.hash && again.scenes[sc.scene].hash !== sc.src) changedSinceHash.add(String(sc.id));
+    } catch {}
+  }
   facts.bundle_ms = Math.round(bundled * 1000);
   // A per-project view of the shared bundle: same files, with public/ pointing at the project's public folder.
   // clear serve folders left by runs that crashed (older than a day)
@@ -294,7 +298,7 @@ async function main() {
   if (MODE === 'stills') {
     const at = String(args.at || 'mid,transitions').split(',');
     const only = args.scenes ? new Set(String(args.scenes).split(',').map((x) => x.trim())) : null;
-    const frames = stillFrames(video, { at, scenes: only });
+    const frames = stillFrames(video, { at, scenes: only, every: args.every != null ? Number(args.every) : null });
     const dir = args.dir ? path.resolve(outDir, args.dir) : path.join(outDir, 'stills');
     clearStills(dir, only);
     const files = [];
@@ -314,7 +318,8 @@ async function main() {
   // ---------- segments: one per scene, cached by what its frames show ----------
   const scenes = [...video.scenes].sort((a, b) => a.from - b.from);
   const overlap = (t) => (!t || !t.dur ? 0 : ['cut', 'match-cut', 'object'].includes(t.type) ? 0 : t.dur);
-  const publicHash = hashDir(publicDir, false);
+  // the music and the mix are muxed after the picture: a new mix must not throw away rendered segments
+  const publicHash = hashDir(publicDir, false, ['mix.wav', 'music.wav']);
   // Custom scenes only invalidate the segments that draw them: a hero scene landing in P/custom (or changing)
   // re-renders that shot, not the whole film. Until it lands the shot shows its stock fallback.
   const customSrc = hasCustom ? ['index.ts', 'index.tsx'].map((f) => { try { return fs.readFileSync(path.join(customDir, f), 'utf8'); } catch { return ''; } }).join('') : '';
@@ -346,14 +351,17 @@ async function main() {
   }
   const segDir = ensureDir(path.join(outDir, 'segments', `${quality}-${ratio}`));
   const force = new Set(String(args.scenes ?? '').split(',').filter(Boolean).map(String));
-  const todo = segs.filter((s) => args.fresh || force.has(String(s.id)) || !fs.existsSync(path.join(segDir, `${s.key}.mp4`)));
+  // --segments: only those scenes, into the cache, nothing else (the preview later finds them cached)
+  const only = MODE === 'segments' ? new Set(String(args.segments).split(',').map((x) => x.trim()).filter(Boolean)) : null;
+  const todo = segs.filter((s) => (!only || (only.has(String(s.id)) && !changedSinceHash.has(String(s.id)))) && (args.fresh || force.has(String(s.id)) || !fs.existsSync(path.join(segDir, `${s.key}.mp4`))));
   const totalFrames = todo.reduce((n, s) => n + s.b - s.a + 1, 0) || 1;
   let doneFrames = 0;
   let lastPct = -1;
   say('start', `Rendering the ${quality === 'final' ? 'final video' : 'preview'}`);
   // the page's build bar: scenes that come from the cache are rendered already; the rest report as they finish
   const isTodo = new Set(todo.map((s) => s.id));
-  buildProgress(proj, 3, segs.filter((s) => !isTodo.has(s.id)).map((s) => s.id));
+  const progress = MODE === 'segments' ? () => {} : buildProgress; // pre-rendering is silent on the page
+  progress(proj, 3, segs.filter((s) => !isTodo.has(s.id)).map((s) => s.id));
   const sceneMs = {};
   const tr = Date.now();
   for (const s of todo) {
@@ -369,19 +377,25 @@ async function main() {
           lastPct = pct;
           const el = (Date.now() - T0) / 1000;
           say('progress', `Scene ${s.id}`, { pct, eta: Math.round((el / Math.max(1, pct)) * (100 - pct)) });
-          buildProgress(proj, pct);
+          progress(proj, pct);
         }
       },
     });
     fs.renameSync(tmp, out);
     doneFrames += s.b - s.a + 1;
     sceneMs[s.id] = Date.now() - ts;
-    buildProgress(proj, Math.round(3 + 92 * (doneFrames / totalFrames)), [s.id]);
+    progress(proj, Math.round(3 + 92 * (doneFrames / totalFrames)), [s.id]);
   }
   const renderMs = Date.now() - tr;
   Object.assign(facts, { concurrency, segments: segs.length, cache_hits: segs.length - todo.length, cache_misses: todo.map((s) => s.id), frames: todo.length ? doneFrames : 0,
     render_ms: renderMs, fps: todo.length && renderMs ? +(doneFrames / (renderMs / 1000)).toFixed(1) : null, scene_ms: sceneMs });
   await browser.close({ silent: true }).catch(() => {});
+  if (MODE === 'segments') {
+    fs.rmSync(serveDir, { recursive: true, force: true });
+    const skipped = [...only].filter((id) => changedSinceHash.has(id));
+    console.log(`ok render: segments ${todo.map((s) => s.id).join(',') || 'none'} rendered into the cache, ${[...only].length - todo.length - skipped.length} already cached${skipped.length ? `, ${skipped.join(',')} changed while bundling (left for the preview)` : ''} (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
+    return;
+  }
 
   // prune segments this render no longer uses
   const keep = new Set(segs.map((s) => `${s.key}.mp4`));

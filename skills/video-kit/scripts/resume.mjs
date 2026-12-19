@@ -12,7 +12,7 @@ import { corpus, density, footageLed } from './lib/board.mjs';
 
 const HELP = `usage: resume.mjs <project> [--json]
   prints "ok resume: next <step>; done <steps>; skip <work>; todo <work>; stale <workers>". Steps: brief, brand,
-  script, board, kit, scenes, dailies, fixes, preview, feedback, revision, final, done.`;
+  script, world, scenes, check, preview, feedback, revision, final, done (the storyboard flow: board, kit, dailies, fixes).`;
 
 const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 
@@ -58,6 +58,11 @@ export function resumePlan(dir) {
     done.push('fixes');
     return out(stepDone('preview') ? 'feedback' : 'preview');
   }
+  // the author's build (the default): script, world, scenes, check, preview; the storyboard flow only when the build
+  // says so (its steps) or an older project has a board and no steps
+  const ids = steps.map((s) => s.id);
+  const boardFlow = ids.includes('board') || ids.includes('kit') || (!ids.length && has('board.json'));
+  if (!boardFlow) return authorPlan(dir, { f, has, steps, stepDone, done, skip, todo, out });
   // the build, step by step, from what is on disk (state.json may lag behind a worker that wrote its file and died)
   const script = readJson(f('script.json'), null);
   const scriptOk = !!script && (stepDone('script') || density(script, corpus(dir)).ok);
@@ -91,6 +96,34 @@ export function resumePlan(dir) {
   done.push('dailies');
   if (!stepDone('fixes')) { const open = (review.notes ?? []).filter((n) => n.must_fix && n.status !== 'fixed').map((n) => n.shot); if (open.length) todo.push(`fix shots ${[...new Set(open)].join(',')}`); return out('fixes'); }
   done.push('fixes');
+  if (!stepDone('preview')) return out('preview');
+  done.push('preview');
+  return out('feedback');
+}
+
+/** The author's build, from the files on disk: the shot list, the world (shared files in custom/), the scenes the
+ *  author finished (check-scene marks them compiled), the check, the preview. */
+function authorPlan(dir, { f, has, steps, stepDone, done, skip, todo, out }) {
+  const script = readJson(f('script.json'), null);
+  if (!script || !(stepDone('script') || density(script, corpus(dir)).ok)) return out('script');
+  done.push('script');
+  if (has('author-pack.md')) skip.push('author pack');
+  if (has('public/recordings/recordings.json')) skip.push('site recordings');
+  const shots = readJson(f('shots.json'), null)?.shots ?? [];
+  if (!shots.length) { todo.push('script-shots.mjs (seed the shot list)', 'author-pack.mjs', 'start the author'); return out('world'); }
+  const custom = f('custom');
+  const shared = (() => { try { return fs.readdirSync(custom, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith('.') && !/^index\.tsx?$/.test(e.name) && /\.(tsx?|jsx?)$/.test(e.name)).map((e) => e.name); } catch { return []; } })();
+  const sc = new Map((readJson(f('state.json'), {}).build?.scenes ?? []).map((x) => [String(x.id), x.status]));
+  const left = shots.filter((s) => !['compiled', 'rendered'].includes(sc.get(String(s.id)))).map((s) => s.id);
+  const ready = shots.filter((s) => !left.includes(s.id)).map((s) => s.id);
+  if (shared.length) skip.push(`world ${shared.join(',')}`);
+  if (ready.length) skip.push(`scenes ${ready.join(',')}`);
+  if (!stepDone('world') && !shared.length && left.length === shots.length) { todo.push('start the author (it builds the world first)'); return out('world'); }
+  done.push('world');
+  if (!stepDone('scenes') && left.length) { todo.push(`scenes ${left.join(',')}`); return out('scenes'); }
+  done.push('scenes');
+  if (!stepDone('check')) { todo.push('the author\'s look at the whole film (look.mjs full)'); return out('check'); }
+  done.push('check');
   if (!stepDone('preview')) return out('preview');
   done.push('preview');
   return out('feedback');
