@@ -45,6 +45,28 @@ export async function castMissing(src, shot, dir) {
   return want.filter((n) => built.has(n) && !imported.includes(n));
 }
 
+/** The kit rules for a scene whose shot comes from the board (shots.json "kit": [parts], props.board.place): it uses
+ *  every kit part its shot names, draws its world with the place part, and never re-implements a kit part.
+ *  -> [problem]. `kitNames`: every built part (kit.json, cast.json). */
+export function kitProblems(src, shot = {}, kitNames = []) {
+  const problems = [];
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const built = new Set(kitNames);
+  const imported = new Set([...code.matchAll(/from\s*['"][^'"]*(?:kit|cast)\/([\w-]+)['"]/g)].map((m) => m[1]));
+  const want = [shot?.kit ?? []].flat().filter((n) => built.has(n));
+  const missing = want.filter((n) => !imported.has(n));
+  if (missing.length) problems.push(`the board puts ${missing.join(', ')} in this shot and the scene does not use ${missing.length > 1 ? 'them' : 'it'}: ${missing.map((n) => `import ${n} from "../kit/${n}"`).join('; ')} and place ${missing.length > 1 ? 'them' : 'it'} with useLayer`);
+  const place = shot?.props?.board?.place?.part;
+  if (place && built.has(place)) {
+    if (!new RegExp(`<${place}\\b`).test(code)) problems.push(`the scene draws its own world: render the shot's place <${place} camera={useCamera()} size={...}> and put the shot's layers inside it`);
+    if (/<AbsoluteFill[^>]*\bbackground\s*:/.test(code) || /\binset\s*:\s*0[^}]*\bbackground\s*:/.test(code) && !new RegExp(`<${place}\\b`).test(code)) problems.push(`a full-frame background: the place ${place} draws the ground; the scene adds only its own moment on top`);
+  }
+  const local = [...code.matchAll(/(?:function|const|let|class)\s+([A-Z][A-Za-z0-9]*)\b/g)].map((m) => m[1]);
+  const again = [...new Set(local.filter((n) => built.has(n) && !imported.has(n)))];
+  if (again.length) problems.push(`re-implements kit part${again.length > 1 ? 's' : ''} ${again.join(', ')}: import ${again.length > 1 ? 'them' : 'it'} from "../kit/" instead of drawing ${again.length > 1 ? 'them' : 'it'} again`);
+  return problems;
+}
+
 /** What the director reads instead of the scene's code (the advise step): which cast members, text fields, hand-offs
  *  and beats the scene really uses, and the static problems a reviewer would send back. -> { line, problems: [string] } */
 export function sceneSummary(src, shot = {}, next = null, castNames = []) {
@@ -154,7 +176,9 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   if (shot) {
     let limits;
     try { limits = declaredLimits(src); } catch (e) { throw new Error(`check-scene: ${name}: ${e.message}`); }
-    const m = mergeLimits(shot, limits);
+    // a custom shot from the board already has limits from its layers: the scene may keep them
+    const fromBoard = !!shot.kit && !limits && Object.values(shot.text ?? {}).every((t) => Number.isInteger(t?.max_chars));
+    const m = fromBoard ? { problems: [], text: null } : mergeLimits(shot, limits);
     // the smallest size that reads, per role and kind of video: caught here, not after the cut (shots-lint --built)
     const type = readJson(shotsFile, {}).template ?? readJson(path.join(dir, 'brief.json'), {}).type ?? 'launch';
     if (m.text) for (const [n, t] of Object.entries(m.text)) if (typeof t.size_px === 'number' && ROLES.includes(t.role) && t.size_px < floorPx(type, t.role)) m.problems.push(`text field "${n}" is ${t.size_px} px, under the smallest ${t.role} that reads for a ${type} video (${floorPx(type, t.role)} px at a 1080-high frame): draw it at least that big (size_px is the size you actually draw)`);
@@ -170,6 +194,14 @@ if (isMain(import.meta.url)) cli(async (argv) => {
       limited = Object.keys(m.text).length;
     }
   }
+  // the kit: a shot from the board uses the parts it names and its place, and never draws its own versions
+  const kitNames = [...(readJson(path.join(dir, 'kit.json'), {}).parts ?? []).map((m) => m.name), ...(readJson(path.join(dir, 'cast.json'), {}).members ?? []).map((m) => m.name)];
+  if (shot && (shot.kit || shot.props?.board)) {
+    const kp = kitProblems(src, shot, kitNames);
+    if (kp.length) throw new Error(`check-scene: ${name}: ${kp.join('; ')}`);
+  }
+  const lines = src.split('\n').length;
+  if (shot?.kit && lines > 180) r.warnings.push(`${lines} lines: a custom shot is its one moment on top of kit parts; move anything reusable into the kit`);
   // the cast: a shot that lists cast members uses their components instead of redrawing those objects
   const castWarn = shot ? await castMissing(src, shot, dir) : [];
   if (castWarn.length) r.warnings.push(`the shot lists cast member${castWarn.length > 1 ? 's' : ''} ${castWarn.join(', ')} and the scene does not import ${castWarn.length > 1 ? 'them' : 'it'}: use ${castWarn.map((n) => `import ${n} from "../cast/${n}"`).join('; ')} instead of drawing ${castWarn.length > 1 ? 'them' : 'it'} again`);

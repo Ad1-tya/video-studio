@@ -11,6 +11,8 @@ import { textProblems, floorPx, isVoiceLed } from './lib/text-rules.mjs';
 
 /** The designed transitions a cut can be named as (in.move; keep in step with IN_MOVES in remotion/shots-to-video.mjs). */
 export const TRANSITIONS = ['object-carry', 'match-cut', 'push-shared', 'colour-wipe', 'mask-reveal', 'camera-through'];
+// moves only board-to-shots.mjs writes (a plain cut inside one place; a swap the direction asked for)
+export const BOARD_MOVES = ['stage', 'swap', 'cut'];
 const HELP = `usage: shots-lint.mjs <project | shots.json> [--out shots-lint.json] [--brand slug] [--history file] [--built] [--type launch]
   prints "ok shots-lint: ..." or "error: shots-lint: N problems: ..." (exit 1); details in <project>/shots-lint.json
   rules (also: carries without a kind, hero/device under 45% of the frame, and text under the smallest size that reads
@@ -123,6 +125,7 @@ export function sizeProblems(shots, ratio = '16x9', type = 'launch') {
 
 /** lint(shots) -> { problems: [string], stats } */
 export function lint(doc, { endHit = doc.end_hit_s ?? null, built = false, type = doc.template ?? doc.type ?? 'launch' } = {}) {
+  if (doc.from_board) return boardShotsLint(doc, { built, type });
   const shots = doc.shots ?? [];
   const problems = [];
   carryKinds = new Map((doc.carry ?? []).map((d) => [d.id, d.kind]));
@@ -189,6 +192,21 @@ export function lint(doc, { endHit = doc.end_hit_s ?? null, built = false, type 
   return { problems, warnings, stats };
 }
 
+/** shots.json written by board-to-shots.mjs: board-lint.mjs owns the structure (places, cuts, layers, motion, density),
+ *  so only what lives in shots.json is checked here: words as data with their limits, custom shots with a fallback. */
+export function boardShotsLint(doc, { built = false, type = 'launch' } = {}) {
+  const shots = doc.shots ?? [];
+  const problems = [], warnings = [];
+  if (!shots.length) problems.push('no shots');
+  for (const s of shots) {
+    if (!s.data && (!s.scene || STOCK.has(s.scene) || s.scene === 'timeline' || !s.fallback)) problems.push(`shot ${s.id}: a custom shot needs its own scene id and a fallback`);
+    if (s.data && s.scene !== 'timeline') problems.push(`shot ${s.id}: a data shot plays on the "timeline" scene`);
+  }
+  problems.push(...textProblems(shots, { built, type }));
+  if (!shots.some((s) => s.hero === true)) warnings.push('no shot is marked "hero"');
+  return { problems, warnings, stats: { shots: shots.length, data: shots.filter((s) => s.data).length, custom: shots.filter((s) => !s.data).length, carries: shots.filter((s) => s.in && s.in.move !== 'stage').length, length_s: doc.length_s ?? shots.at(-1)?.end_s } };
+}
+
 /** The site's own motion (brand.json site_motion): a note when high-impact entries exist and no shot uses one;
  *  a problem when a shot names an entry that is not there. */
 export function siteMotion(doc, brand) {
@@ -224,7 +242,7 @@ export function castLint(doc, { cast = null, candidates = [], scenes = null } = 
 }
 
 /** One token per shot: what it is and how it arrives. */
-export const tokens = (shots) => (shots ?? []).map((s) => `${s.scene}|${s.carry ?? s.in?.carry ?? s.in?.move ?? s.in?.type ?? 'cut'}`);
+export const tokens = (shots) => (shots ?? []).map((s) => `${s.scene === 'timeline' ? `${s.place ?? ''}:${[...(s.kit ?? [])].sort().join('+')}` : s.scene}|${s.carry ?? s.in?.carry ?? s.in?.move ?? s.in?.type ?? 'cut'}`);
 const heroOf = (shots) => (shots ?? []).filter((s) => s.hero === true || s.signature === true);
 // another brand's hero only counts as reused when the scene is bespoke, or scene and carry both match
 /** Longest common subsequence length of two token lists. */

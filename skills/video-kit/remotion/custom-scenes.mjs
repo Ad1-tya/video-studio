@@ -34,7 +34,7 @@ export function importsOf(src) {
   return out;
 }
 /** The cast component names a scene imports (`import Device from "../cast/Device"`). */
-export const castImports = (src) => [...new Set(importsOf(src).map((s) => /(?:^|\/)cast\/([\w-]+)(?:\.(?:tsx|ts|jsx|js))?$/.exec(s)?.[1]).filter(Boolean))];
+export const castImports = (src) => [...new Set(importsOf(src).map((s) => /(?:^|\/)(?:cast|kit)\/([\w-]+)(?:\.(?:tsx|ts|jsx|js))?$/.exec(s)?.[1]).filter(Boolean))];
 const resolveFile = (from, spec) => {
   if (!spec.startsWith('.')) return null;
   const base = path.resolve(path.dirname(from), spec);
