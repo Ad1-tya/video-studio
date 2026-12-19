@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // check-cast.mjs <project> <Name> [--give-up] : does the cast component P/custom/cast/<Name>.tsx compile, type no words,
 // take the brand's colours from the tokens and describe itself? On a pass its entry goes into P/cast.json (under a lock:
-// several cast-builders finish at once, and none of them writes cast.json). --give-up moves a component that will not
+// several builders finish at once, and none of them writes cast.json). --give-up moves a component that will not
 // pass to P/logs/cast-<Name>.broken.tsx and takes it out of cast.json, so no scene can import it (scenes then draw
 // that object themselves). esbuild only, about a second; never bundles or renders.
 import fs from 'node:fs';

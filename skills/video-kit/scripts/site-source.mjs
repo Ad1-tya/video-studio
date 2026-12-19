@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // site-source.mjs <url> --brand-dir DIR [--project P] : the real source of the site's 3 to 6 most important visual objects
 // (the hero device or illustration, key UI cards, the logo lockup, the elements its site_motion moves), saved so a
-// cast-builder can rebuild each one faithfully as a React component. One scripted pass in a headless browser (the
+// a kit-builder can rebuild each one faithfully as a React component. One scripted pass in a headless browser (the
 // engine's headless shell, else Google Chrome) over the DevTools protocol; no model reads raw page CSS.
 // Per object, under <brand-dir>/refs/source/<id>/:
 //   element.html   the element's outerHTML, every node tagged data-cs="cN", asset URLs pointing at assets/
