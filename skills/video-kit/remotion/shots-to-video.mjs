@@ -141,7 +141,7 @@ const handoffList = (s) => (s.handoff == null ? [] : Array.isArray(s.handoff) ? 
   if (![el.x, el.y, el.w, el.h].every(Number.isFinite)) { warn(`shot ${s.id}: handoff "${el.id}" needs rect: [x, y, w, h] (frame px) or "full"; skipped`); return null; }
   return el;
 }).filter(Boolean);
-const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback', 'draw', 'hero', 'signature', 'layout', 'handoff']);
+const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback', 'draw', 'hero', 'signature', 'layout', 'handoff', 'site_motion']);
 
 // ---------- object-led transitions named on a shot: carry: "match-cut" | "screen-fill" | "pile-sweep" | "drop-flip" |
 // "team-pop" | "tagline-closeup" (ARCHITECTURE.md). Each becomes concrete settings here, so lint and build agree.
