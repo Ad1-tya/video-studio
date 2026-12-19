@@ -1,5 +1,6 @@
 import { h, getData, submit, bar, sentScreen, fail, fmt, fileUrl, toast, toastAction, addNote, icons, segmented, $ } from "./common.js";
-import { textFit, creeper, railTabs, openReviewNotes } from "./live.js";
+import { progressPanel } from "./page-preview.js";
+import { textFit, creeper, railTabs, openReviewNotes, commentChip } from "./live.js";
 
 /*
  * Review a render. The timeline has two lanes:
@@ -42,6 +43,9 @@ export async function mountFeedback(app, data, opts = {}) {
   let activeNote = null;
   // Text: what the shots say now, the user's edits not applied yet (`${shot}:${field}` -> value), the running job.
   let text = { fields: [], job: { running: false, error: null, at: 0 } };
+  // The revision made from notes already sent: shown in place (strip over the player, a chip on each note).
+  let rev = { active: false, bp: null, sent: [] };
+  let localSent = [];
   const pendingText = new Map();
   let textError = "", textErrorAt = 0, applying = false;
   let sel = null; // the moment or range the next comment is about: {t, t2?}
@@ -362,6 +366,9 @@ export async function mountFeedback(app, data, opts = {}) {
   const updFill = h("i");
   const updMsg = h("span", {}, "Updating the text");
   const updating = h("div", { class: "text-updating", role: "status", hidden: true }, updMsg, h("div", { class: "progress-bar alive", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Updating the text" }, updFill));
+  // While the notes are applied the player's box holds the revision's progress card instead (same card as Build).
+  const revPanel = progressPanel({ stills: true, build: true });
+  const revBox = h("div", { class: "player rev-card", hidden: true }, h("div", { class: "rev-inner" }, h("h2", { class: "card-title" }, "Applying your notes"), revPanel.el));
   const player = h("div", { class: "player", onclick: () => toggle() }, video, bigPlay, updating);
 
   // Sound and full screen sit at the right of the play row, like any player.
@@ -452,7 +459,14 @@ export async function mountFeedback(app, data, opts = {}) {
     if (showHistory) return drawHistory();
     if (tab === "claude") return drawReview();
     if (tab === "text") return drawText();
+    const chipEl = (c, sent) => { const x = commentChip(c, { bp: rev.active ? rev.bp : null, sent }); return x ? h("span", { class: `note-chip is-${x.state}`, title: x.title || null }, h("span", { class: "dot", "aria-hidden": "true" }), x.label) : null; };
+    const sentCards = rev.active ? (rev.sent || []).map((c, i) => h("div", { class: "comment sent" }, h("div", { class: "body" },
+      h("div", { class: "top" }, h("div", { class: "when" }, h("span", { class: "num" }, h("span", { class: "cap" }, String(c.n ?? i + 1))), h("span", { class: "time" }, span(c)),
+        c.shot_id != null ? h("span", { class: "beat-tag", title: c.shot || "" }, `Shot ${c.shot_id}`) : null), chipEl(c, true)),
+      h("div", { class: "text" }, c.text)))) : [];
     list.replaceChildren(
+      ...sentCards,
+      ...(rev.active && comments.length ? [h("p", { class: "hint queued-hint" }, "These go in the next round.")] : []),
       ...(comments.length ? comments.map((c, i) => {
         // Editing happens in place: the same text becomes editable, so nothing moves.
         const text = h("div", { class: "text", spellcheck: "true" }, c.text);
@@ -475,7 +489,7 @@ export async function mountFeedback(app, data, opts = {}) {
         const card = h("div", { class: `comment${c.id === enterId ? " enter" : ""}${c.id === activeId ? " active" : ""}${c.id === hoverId ? " hover" : ""}`, id: `c${c.id}` },
           h("div", { class: "body" },
           h("div", { class: "top" },
-            h("div", { class: "when" }, h("span", { class: "num" }, h("span", { class: "cap" }, String(number(c)))), h("span", { class: "time" }, span(c)), c.shot_id != null ? h("span", { class: "beat-tag", title: c.shot || "" }, `Shot ${c.shot_id}${c.shot ? ` · ${c.shot.split(" “")[0]}` : ""}`) : c.beat ? h("span", { class: "beat-tag" }, `Beat ${c.beat}`) : null),
+            h("div", { class: "when" }, h("span", { class: "num" }, h("span", { class: "cap" }, String(number(c)))), h("span", { class: "time" }, span(c)), c.shot_id != null ? h("span", { class: "beat-tag", title: c.shot || "" }, `Shot ${c.shot_id}${c.shot ? ` · ${c.shot.split(" “")[0]}` : ""}`) : c.beat ? h("span", { class: "beat-tag" }, `Beat ${c.beat}`) : null, chipEl(c, false)),
             h("div", { class: "tools" },
               h("button", { class: "tool", type: "button", title: "Edit", "aria-label": "Edit comment", onclick: (e) => { e.stopPropagation(); startEdit(); } }, icons.edit()),
               h("button", { class: "tool", type: "button", title: "Delete", "aria-label": "Delete comment", onclick: (e) => { e.stopPropagation(); deleteComment(c.id); } }, icons.trash()))),
@@ -484,7 +498,7 @@ export async function mountFeedback(app, data, opts = {}) {
         card.addEventListener("mouseenter", () => setHover(c.id));
         card.addEventListener("mouseleave", () => setHover(null));
         return card;
-      }) : [h("div", { class: "empty-state" },
+      }) : rev.active && rev.sent.length ? [] : [h("div", { class: "empty-state" },
         h("div", { class: "empty-icon" }, icons.comment()),
         // On a new version with earlier rounds, say so, and point at where the old notes are.
         h("p", { class: "empty-title" }, history.length ? `No comments on ${versionOf(data.video)} yet` : "No comments yet"),
@@ -603,6 +617,22 @@ export async function mountFeedback(app, data, opts = {}) {
   }
   const updTimer = setInterval(drawUpdating, 1000);
   signal?.addEventListener("abort", () => clearInterval(updTimer));
+  /** The revision under way: { active, snap, events, bp, sent: [comments sent] }. */
+  let revKey = "";
+  function setRevision(r) {
+    const k = JSON.stringify([r?.active, r?.bp?.steps, r?.bp?.scenes, r?.sent]);
+    rev = { active: !!r?.active, bp: r?.bp || null, sent: r?.sent || [] };
+    if (rev.active && !rev.sent.length) rev.sent = localSent;
+    if (rev.active && r.snap) revPanel.update(r.snap, r.events || []);
+    if (rev.active !== !revBox.hidden || (rev.active && !revBox.isConnected)) {
+      if (rev.active) { video.pause(); player.replaceWith(revBox); revBox.hidden = false; }
+      else { revBox.hidden = true; revBox.replaceWith(player); }
+    }
+    if (k === revKey) return;
+    revKey = k;
+    syncFoot();
+    if (tab === "comments" && !showHistory) drawList();
+  }
   /** The text fields and the text job: { fields: textFields(snap), job: textJob(events) }. */
   let textKey = "";
   function setText(t) {
@@ -775,7 +805,7 @@ export async function mountFeedback(app, data, opts = {}) {
     `Feedback on ${data.video}`,
     ...[...comments].sort((a, b) => a.id - b.id).map((c, i) => `${i + 1}. [${c.t == null ? "whole video" : c.t2 != null ? `${fmt(c.t)}-${fmt(c.t2)}` : fmt(c.t)}]${c.shot_id != null ? ` (shot ${c.shot_id})` : c.beat ? ` (beat ${c.beat})` : ""} ${c.text}`),
   ].filter(Boolean).join("\n");
-  const payload = () => ({ video: data.video, project: data.project, duration, comments: [...comments].sort((a, b) => a.id - b.id).map(({ id, ...c }, i) => ({ n: i + 1, ...c })), general: "" });
+  const payload = () => ({ video: data.video, project: data.project, duration, comments: [...comments].sort((a, b) => a.id - b.id).map((c, i) => ({ ...c, n: i + 1 })), general: "" });
   const sendBtn = h("button", { class: "btn primary", type: "button" }, "Send feedback");
   const finalBtn = h("button", { class: "btn", type: "button" }, "Make the final video");
   // Studio page: "Send notes" is the main button when there are comments; with none, "Make the final video" is.
@@ -784,15 +814,19 @@ export async function mountFeedback(app, data, opts = {}) {
     const has = comments.length > 0;
     sendBtn.textContent = "Send notes";
     sendBtn.className = `btn${has ? " primary" : " quiet-btn"}`;
-    sendBtn.disabled = !has;
+    sendBtn.disabled = !has || rev.active;
     finalBtn.className = `btn${has ? " quiet-btn" : " primary"}`;
+    finalBtn.disabled = rev.active;
   };
   const send = async (action) => {
     sendBtn.disabled = finalBtn.disabled = true;
     try {
       if (opts.onSend) {
-        await opts.onSend(action, payload());
+        const body = payload();
+        await opts.onSend(action, body);
         localStorage.removeItem(KEY);
+        // The notes are out: they move from the box to the "sent" group, and wait there for the revision's states.
+        if (action === "notes") { localSent = body.comments; comments = []; last = "[]"; activeId = null; drawPins(); drawList(); updateComposer(); }
       } else {
         await submit(payload());
         const text = asText();
@@ -845,7 +879,7 @@ export async function mountFeedback(app, data, opts = {}) {
   syncTabs();
   /** Open a tab from outside (the page remembers it across a new preview). Ignored when that tab has nothing. */
   const openTab = (id) => { if (seg && id !== tab && ["comments", "text", "claude"].includes(id) && !seg.el.querySelector(`[data-id="${id}"]`)?.hidden) setTab(id); };
-  return { video, setReview, setText, openTab, destroy() { video.pause(); clearInterval(updTimer); } };
+  return { video, setReview, setText, setRevision, openTab, refresh() { drawAll(); tick(); }, dataVideo: data.video, destroy() { video.pause(); clearInterval(updTimer); revPanel.destroy(); } };
 }
 
 if (document.body.dataset.mode === "feedback") {

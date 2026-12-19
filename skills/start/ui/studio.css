@@ -1184,3 +1184,30 @@ a.btn.primary { color: var(--fg-inverse); }
 .still { inset: 4%; }
 .still img { object-fit: contain; }
 @media (max-width: 40rem) { .still-stack { width: auto; max-width: 100%; } }
+
+/* Feedback while a revision is made: the progress card takes the player's box; each sent note shows a quiet state. */
+.player.rev-card { cursor: default; overflow: auto; place-items: stretch; background: transparent; border: 1px solid var(--border); }
+.rev-inner { padding: 1.25rem 1.5rem; display: grid; gap: 1rem; align-content: start; min-width: 0; }
+.rev-card .progress-panel { margin: 0; }
+.comment.sent { cursor: default; }
+.comment.sent .top { gap: 0.5rem; align-items: center; }
+.queued-hint { padding: 0 0.25rem 0.5rem; }
+.note-chip { display: inline-flex; align-items: center; gap: 0.3125rem; font-size: 0.75rem; line-height: 1rem; color: var(--fg-3); white-space: nowrap; margin-left: 0.5rem; }
+.note-chip .dot { width: 0.375rem; height: 0.375rem; border-radius: 999px; background: var(--fg-3); }
+.note-chip.is-working .dot { background: var(--fg); animation: breathe 1.6s ease-in-out infinite; }
+.note-chip.is-working { color: var(--fg-2); }
+.note-chip.is-done .dot { background: var(--fg-2); }
+@media (prefers-reduced-motion: reduce) { .note-chip.is-working .dot { animation: none; } }
+
+/* The Feedback skeleton: the real boxes, filled quietly. */
+.fb-skeleton .player { cursor: default; }
+.fbk-video { height: 100%; max-height: 100%; max-width: 100%; border-radius: var(--r); }
+.fbk-play { width: 2.5rem; height: 2.5rem; }
+.fbk-time { width: 4.5rem; height: 1rem; }
+.fbk-ctl { width: 2rem; height: 2rem; }
+.fb-skeleton .ctl-right { display: flex; gap: 0.5rem; margin-left: auto; }
+.fbk-strip { height: 3.5rem; }
+.fbk-lane { background: var(--bg-2); cursor: default; }
+.fbk-seg { width: 14rem; height: 1.75rem; }
+.fbk-compose { height: 1.75rem; width: 100%; }
+.fbk-btn { width: 8rem; height: 2.5rem; }

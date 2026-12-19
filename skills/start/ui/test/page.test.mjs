@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { currentStep, feedbackOpen, buildProgress, stepLabel, reviewNotes, reviewRunning, scriptTimeline, scriptText, running, norm, quietEvent, chatWait, creeper, sceneList, sceneBoundary, textFields } from "../live.js";
+import { currentStep, feedbackOpen, revisionActive, noteStatus, buildProgress, stepLabel, reviewNotes, reviewRunning, scriptTimeline, scriptText, running, norm, quietEvent, chatWait, creeper, sceneList, sceneBoundary, textFields } from "../live.js";
 import { activityLines } from "../page-preview.js";
 import { findBin } from "../serve.mjs";
 
@@ -30,10 +30,10 @@ test("Feedback opens the moment the stage is feedback", () => {
   assert.equal(currentStep(snap), "feedback");
 });
 
-test("notes sent: back on Build as a revision, before and after the director starts it; the stage stays feedback", () => {
+test("notes sent: the page stays on Feedback while the revision is built, before and after the director starts it", () => {
   const done = { kind: "first", percent: 100, steps: first(Array(7).fill("done")) };
   const sent = { answers: { ...answered, feedback: { action: "notes", at: iso(1000) } }, pending: [], preview: { mtime: Date.now() - 5e4 }, state: { stage: "feedback", updated: iso(60000), build: done } };
-  assert.equal(currentStep(sent), "preview");
+  assert.equal(currentStep(sent), "feedback");
   const early = buildProgress(sent, []);
   assert.equal(early.kind, "revision");
   assert.equal(early.title, "Applying your notes");
@@ -42,7 +42,8 @@ test("notes sent: back on Build as a revision, before and after the director sta
 
   const rev = { ...sent, state: { stage: "feedback", updated: iso(0), build: { kind: "revision", percent: 40, steps: [
     { id: "shots", label: "Your notes", status: "done" }, { id: "scenes", label: "Scenes", status: "active", n: 1, of: 3 }, { id: "cut", label: "New cut", status: "pending" }, { id: "preview", label: "Preview", status: "pending" }] } } };
-  assert.equal(currentStep(rev), "preview");
+  assert.equal(currentStep(rev), "feedback");
+  assert.equal(revisionActive(rev), true);
   const bp = buildProgress(rev, []);
   assert.equal(bp.title, "Applying your notes");
   assert.equal(bp.percent, 40);
@@ -168,7 +169,7 @@ test("fake project: each still state lands on the right page", { skip: !findBin(
     return { answers, pending, state: read(P, "state.json"), script: read(P, "script.json"), reviewNotes: read(P, "review.json"), brand: read(P, "brand.json"), directions: read(P, "directions.json"), track: read(P, "music/track.json"),
       preview: out.length ? { file: out[0], mtime: mt(path.join(P, "out", out[0])) } : null, stills: stills.map((name) => ({ name })) };
   };
-  const expect = { "brand-loading": "brand", build: "preview", "build-done": "preview", revision: "preview", feedback: "feedback" };
+  const expect = { "brand-loading": "brand", build: "preview", "build-done": "preview", revision: "feedback", feedback: "feedback" };
   for (const [state, page] of Object.entries(expect)) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-fake-"));
     execFileSync(process.execPath, [path.join(UI, "test/fake-project.mjs"), root, "--state", state], { stdio: "pipe" });
@@ -310,4 +311,14 @@ test("a render's 'done' never finishes the build: steps and stage decide, the ba
   bp = run(Array(7).fill("done"), evs, "feedback");
   assert.equal(bp.done, true);
   assert.equal(bp.percent, 100);
+});
+
+test("sent notes: each shows queued, working on its shot, or done from the revision's scenes", () => {
+  const mk = (scenes, stepStatus) => buildProgress({ answers: answered, preview: { mtime: 1 }, state: { stage: "feedback", updated: iso(0), build: { kind: "revision", scenes,
+    steps: [{ id: "shots", status: "done" }, { id: "scenes", status: stepStatus, n: 1, of: 2 }, { id: "cut", status: "pending" }, { id: "preview", status: "pending" }] } } }, []);
+  const bp = mk([{ id: 2, status: "writing" }, { id: 5, status: "waiting" }], "active");
+  assert.deepEqual(noteStatus({ shot_id: 2 }, bp), { state: "working", label: "Working on shot 2" });
+  assert.equal(noteStatus({ shot_id: 5 }, bp).state, "queued");
+  assert.equal(noteStatus({ t: null }, bp).label, "Working");
+  assert.equal(noteStatus({ shot_id: 2 }, mk([], "done")).state, "done");
 });

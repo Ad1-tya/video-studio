@@ -3,7 +3,7 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
- *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback> [--serve [--port n]]
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading> [--serve [--port n]]
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
  * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
@@ -15,6 +15,8 @@
  *   build          mid-build: script and shot list done, scenes 4 of 9, stills stacking, story + Timeline
  *   build-done     every step done, stage still "build": the bar waits at 97% on "Opening feedback"
  *   revision       after notes: "Applying your notes" with its own steps
+ *   feedback-revision  notes sent, the revision under way: stays on Feedback with the revision strip and per-note states
+ *   feedback-loading   stage "feedback" before the preview file exists: the Feedback skeleton
  *   feedback       stage "feedback": preview, Comments, the Text tab (shots.json `text` fields with limits) and
  *                  Claude review with the one note it could not fix
  * --serve also starts the page for that state with a pretend renderer, so "Apply changes" on the Text tab can be
@@ -156,16 +158,24 @@ if (only) {
       write("review.json", review);
       ev("build", "done", "Fixes rendered");
       step("preview", "done");
-    } else if (only === "revision") {
+    } else if (only === "feedback-loading") {
+      // Feedback is the stage but the preview file is not there yet: the page shows its skeleton.
+      for (let k = 1; k <= 9; k++) still(k);
+      startBuild("first");
+      step("preview", "active");
+      setStage("feedback");
+      ev("render", "progress", "Rendering the preview", { pct: 40 });
+    } else if (only === "revision" || only === "feedback-revision") {
       for (let k = 1; k <= 9; k++) still(k);
       preview("preview-v1.mp4");
       write("review.json", review);
-      write("answers/feedback.json", { action: "notes", comments: [{ n: 1, t: 2.4, text: "Hold this a beat longer" }], page: "feedback", at: ago(60) });
+      write("answers/feedback.json", { action: "notes", comments: [{ id: 101, n: 1, t: 2.4, shot_id: 2, shot: "custom-2", text: "Hold this a beat longer" }, { id: 102, n: 2, t: 5.1, shot_id: 4, shot: "custom-4", text: "Make the three words land one by one" }, { id: 103, n: 3, t: null, text: "Music a little lower" }], page: "feedback", at: ago(60) });
       ev("feedback", "answered", "You sent your notes", { who: "user" });
       stage = "feedback";
       startRevision();
       ev("build", "start", "Rebuilding the scenes you commented on");
       ev("build", "progress", "Rebuilding scene 1 of 3");
+      scene(2, "rendered"); scene(4, "writing"); scene(5, "reading");
       step("scenes", "active", 1, 3);
     } else if (only === "feedback") {
       for (let k = 1; k <= 9; k++) still(k);

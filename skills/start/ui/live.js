@@ -59,6 +59,37 @@ export function notesSent(snap) {
   return (Date.parse(a.at) || 0) > stateAt && !(snap.pending || []).includes("feedback");
 }
 
+/**
+ * Notes were sent and the revision is under way (or about to start) while the stage is still feedback and the
+ * preview they were written on is still there: the page stays on Feedback and shows the work in place.
+ */
+export function revisionActive(snap) {
+  if (stepOf(snap.state?.stage ?? snap.state?.step) !== "feedback" || !snap.preview) return false;
+  return revisionRunning(snap) || notesSent(snap);
+}
+
+/** Where one sent note is in the revision: { state: "queued" | "working" | "done", label }. `bp` is buildProgress(). */
+export function noteStatus(c, bp) {
+  const shot = c?.shot_id ?? null;
+  const step = (id) => bp.steps.find((x) => x.id === id);
+  const scenes = step("scenes");
+  const all = (state, label) => ({ state, label });
+  if (bp.done || (scenes && scenes.status === "done")) return all("done", "Done");
+  const cell = shot != null ? bp.scenes.find((x) => String(x.id) === String(shot)) : null;
+  if (cell) {
+    if (cell.pct >= 100) return all("done", "Done");
+    if (cell.pct > 0) return all("working", `Working on shot ${shot}`);
+    return all("queued", "Queued");
+  }
+  if (shot != null && step("shots")?.status === "active") return all("queued", "Queued");
+  return all("working", shot != null ? `Working on shot ${shot}` : "Working");
+}
+
+/** The quiet state chip of a note already sent, from the revision's own progress (build.scenes / steps). */
+export function commentChip(c, { bp = null, sent = false } = {}) {
+  return sent && bp ? { ...noteStatus(c, bp), title: "" } : null;
+}
+
 export function feedbackOpen(snap) {
   const s = snap.state;
   const a = snap.answers || {};
@@ -86,7 +117,7 @@ export function currentStep(snap) {
   if (i < 2) return order[i];
   const finalAsked = a.feedback?.action === "final" || !!a.final || !!snap.finals?.length;
   if (finalAsked || stage === "final" || (snap.pending || []).includes("final")) return "final";
-  return feedbackOpen(snap) ? "feedback" : "preview";
+  return feedbackOpen(snap) || revisionActive(snap) ? "feedback" : "preview";
 }
 
 /** Seconds a step usually takes: ~/.video-studio/timings.json, then this project's timeline.json, then defaults. */
