@@ -93,18 +93,21 @@ writes. You review and integrate what comes back; you never hand off a scene's d
 
 1. Append each job to `P/helpers.json`: `{ "requests": [ { "id": "pricing-card", "brief": "<exact spec: what to build,
    its props, its size, what it must match>", "reads": [abs paths], "writes": [abs paths] } ] }`.
-2. **If you have the Agent tool,** start each one yourself, in the background, as `general-purpose` on `sonnet`:
-   `node KIT/scripts/helpers.mjs P start <id> --model sonnet`, then the prompt `Follow SKILLS/start/workers/film-helper.md.
-   SKILLS=<abs>, P=<abs>. Request <id>.` **If you do not,** do nothing more: the director is waiting on
-   `helpers.json` and starts them.
+2. **If you have the Agent tool,** claim each one first: `node KIT/scripts/helpers.mjs P start <id> --model sonnet`.
+   Only when it prints `ok`, start the helper in the background as `general-purpose` on `sonnet` with the prompt
+   `Follow SKILLS/start/workers/film-helper.md. SKILLS=<abs>, P=<abs>. Request <id>.` (an `error: ... already
+   started` means the director has it). **If you do not have the Agent tool,** do nothing more: the director is
+   waiting on `helpers.json` and starts them.
 3. At each look, `node KIT/scripts/helpers.mjs P list` says which are done. Read and fix what came back before using it.
 
 ## Modes
 
 - **`build`** (default): the steps above.
 - **`notes`** (the user's notes, grouped by shot; you wrote this film and your context still holds it): change only
-  what the notes touch, keep every text field the user edited, `check-scene.mjs` each changed scene, then
-  `look.mjs P shots --scenes <ids>` once and fix what you see. Return the shot ids you changed.
+  what the notes touch, keep every text field the user edited. For each scene you change:
+  `node KIT/scripts/events.mjs build P scene <id> writing --model opus` before, `check-scene.mjs` after (the page's
+  bar follows it, and the render waits for it). Then `look.mjs P shots --scenes <ids>` once and fix what you see.
+  Return the shot ids you changed.
 - **`notes-fresh`** (the same, but you are a new author: the session that wrote the film is gone): first read
   `P/author-pack.md`, the shared files in `P/custom/` and the scenes the notes touch, so you change the film as its
   author would. Change as little as possible; match what is there.

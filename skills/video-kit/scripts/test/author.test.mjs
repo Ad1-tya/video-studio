@@ -187,6 +187,7 @@ test('helpers: requests from the author, started by whoever can, done by the hel
     assert.equal(w.status, 0);
     assert.deepEqual(w.stdout.trim().split('\n').map((l) => JSON.parse(l).id), ['pricing-card', 'store-4x5']);
     assert.match(sh({}, 'helpers.mjs', d, 'start', 'pricing-card', '--model', 'sonnet').stdout, /^ok helpers: pricing-card started/);
+    assert.match(sh({}, 'helpers.mjs', d, 'start', 'pricing-card').stdout, /^error: helper "pricing-card" already started/, 'the author and the director never both start one');
     sh({}, 'helpers.mjs', d, 'start', 'store-4x5');
     assert.match(sh({}, 'helpers.mjs', d, 'done', 'pricing-card').stdout, /^ok helpers: pricing-card done/);
     sh({}, 'helpers.mjs', d, 'done', 'store-4x5', '--failed', 'no 4:5 layout in the source');

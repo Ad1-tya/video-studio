@@ -7,7 +7,7 @@ does.
 
 `SKILLS` and `P` are absolute paths in your prompt. `KIT` = `SKILLS/video-kit`.
 
-1. **Report:** if nobody started you through `helpers.mjs` yet, `node KIT/scripts/helpers.mjs P start <id> --model sonnet`.
+1. **Report:** nothing to do: whoever started you has already claimed your request (`helpers.mjs start`).
 2. **Read** your request in `P/helpers.json` (`brief`, `reads`, `writes`), then the files it lists, and nothing else
    except `KIT/remotion/TOOLKIT.md` for a toolkit call you need.
 3. **Write only the files in `writes`.** Never touch `shots.json`, another scene, a shared file you were not given, or

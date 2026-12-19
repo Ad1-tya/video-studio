@@ -3,7 +3,8 @@
 // into a component, repetitive variants, a re-layout for another ratio), each done by a Sonnet helper.
 //   The author writes P/helpers.json: { "requests": [ { "id": "pricing-card", "brief": "exact spec", "reads": [paths],
 //   "writes": [paths] } ] } (append; never rename an id). Whoever starts a helper (the author when it has the Agent
-//   tool, else the director) runs `start <id>` first; the helper runs `done <id>` (or `done <id> --failed "why"`) last.
+//   tool, else the director) runs `start <id>` first and starts the helper only when it prints ok: a second start of
+//   the same id is refused, so a helper never runs twice. The helper runs `done <id>` (or `--failed "why"`) last.
 //   Statuses are appended to P/logs/helpers.jsonl, so the author and the director never write the same file.
 //   list   every request with its status: pending, started, done, failed (the author checks it at each look)
 //   wait   blocks until a request nobody has started exists (prints them, one JSON per line, exit 0), the author is
@@ -14,6 +15,7 @@ import { parseArgs, readJson, cli } from './lib/json.mjs';
 import { isMain, projectDir } from './lib/paths.mjs';
 import { mark } from './lib/timing.mjs';
 import { readState } from './lib/state.mjs';
+import { withLock } from './lib/events.mjs';
 
 const HELP = `usage: helpers.mjs <project> list | wait [--timeout 30] | start <id> [--model sonnet] | done <id> [--failed "why"]
   list: "ok helpers: 3 requests: pricing-card done, logo-row started, store-4x5 pending"
@@ -33,7 +35,11 @@ export function statuses(dir) {
 export function setStatus(dir, id, status, extra = {}) {
   if (!requests(dir).some((r) => r.id === id)) throw new Error(`no helper request "${id}" in helpers.json`);
   fs.mkdirSync(path.dirname(log(dir)), { recursive: true });
-  fs.appendFileSync(log(dir), JSON.stringify({ ts: new Date().toISOString(), id, status, ...extra }) + '\n');
+  // start is a claim: the author and the director may both see a new request; only the first start wins
+  withLock(log(dir), () => {
+    if (status === 'started' && statuses(dir)[id]) throw new Error(`helper "${id}" already started (${statuses(dir)[id].status}): do not start it again`);
+    fs.appendFileSync(log(dir), JSON.stringify({ ts: new Date().toISOString(), id, status, ...extra }) + '\n');
+  });
   if (status === 'started') mark(dir, 'helper', id, 'start', extra.model ? { model: extra.model } : {});
   else mark(dir, 'helper', id, 'end', status === 'failed' ? { error: true } : {});
 }
