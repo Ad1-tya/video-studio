@@ -12,18 +12,25 @@ export const STATUSES = ['pending', 'active', 'done'];
 export const KINDS = ['first', 'revision'];
 /** The build's steps in order: id, label for the page, weight in the overall percent. */
 export const STEPS = [
-  { id: 'script', label: 'Script', w: 8 },
+  { id: 'script', label: 'Script', w: 6 },
+  { id: 'board', label: 'Storyboard', w: 10 },
+  { id: 'kit', label: 'Kit', w: 14 },
+  { id: 'scenes', label: 'Shots', w: 30 },
+  { id: 'dailies', label: "Claude's look", w: 12 },
+  { id: 'fixes', label: 'Fixes', w: 16 },
+  { id: 'preview', label: 'Preview', w: 12 },
+];
+/** Steps of builds made before the storyboard (still accepted, so an older project carries on). Not in a new build. */
+export const LEGACY_STEPS = [
   { id: 'shots', label: 'Shot list', w: 7 },
-  { id: 'scenes', label: 'Scenes', w: 45 },
   { id: 'cut', label: 'First cut', w: 12 },
   { id: 'review', label: "Claude's review", w: 10 },
-  { id: 'fixes', label: 'Fixes', w: 13 },
-  { id: 'preview', label: 'Preview', w: 5 },
 ];
+const ALL_STEPS = [...STEPS, ...LEGACY_STEPS];
 /** A scene's status and how far along that is. */
 export const SCENE_PCT = { pending: 0, reading: 25, writing: 70, compiled: 90, rendered: 100 };
-const REVISION = { ids: ['shots', 'scenes', 'cut', 'preview'], labels: { shots: 'Your notes', cut: 'New cut' } };
-const weight = (id) => STEPS.find((s) => s.id === id)?.w ?? 0;
+const REVISION = { ids: ['board', 'scenes', 'preview'], labels: { board: 'Your notes', shots: 'Your notes', cut: 'New cut', preview: 'New cut' } };
+const weight = (id) => ALL_STEPS.find((s) => s.id === id)?.w ?? 0;
 const file = (project) => path.join(projectDir(project), 'state.json');
 
 export const readState = (project) => readJson(file(project), {});
@@ -62,14 +69,14 @@ function settle(build) {
   return build;
 }
 const fresh = (kind, ids) => ({ kind, percent: 0,
-  steps: STEPS.filter((s) => ids.includes(s.id)).map((s) => ({ id: s.id, label: (kind === 'revision' && REVISION.labels[s.id]) || s.label, status: 'pending' })) });
+  steps: ids.map((id) => ALL_STEPS.find((s) => s.id === id)).filter(Boolean).map((s) => ({ id: s.id, label: (kind === 'revision' && REVISION.labels[s.id]) || s.label, status: 'pending' })) });
 
 /** Start a build: every step pending. kind "first" has all seven steps; "revision" (after the user's notes) has
  *  shots, scenes, cut, preview unless `steps` names others. `scenes`: [{ id, label }] for the per-scene progress. */
 export function buildStart(project, kind = 'first', steps, scenes) {
   if (!KINDS.includes(kind)) throw new Error(`bad kind "${kind}" (use ${KINDS.join(', ')})`);
   const ids = steps?.length ? steps : kind === 'revision' ? REVISION.ids : STEPS.map((s) => s.id);
-  for (const id of ids) if (!STEPS.some((s) => s.id === id)) throw new Error(`bad step "${id}" (use ${STEPS.map((s) => s.id).join(', ')})`);
+  for (const id of ids) if (!ALL_STEPS.some((s) => s.id === id)) throw new Error(`bad step "${id}" (use ${STEPS.map((s) => s.id).join(', ')})`);
   mark(project, 'build', `${kind}`, 'start');
   return update(project, (state) => {
     state.build = fresh(kind, ids);
@@ -78,7 +85,7 @@ export function buildStart(project, kind = 'first', steps, scenes) {
 }
 
 /** Set one step's status (and n/of, pct). Steps before an active or done step become done, so the bar never runs backwards. */
-export function buildStep(project, id, status, { n, of, pct } = {}) {
+export function buildStep(project, id, status, { n, of, pct, model } = {}) {
   if (!STATUSES.includes(status)) throw new Error(`bad status "${status}" (use ${STATUSES.join(', ')})`);
   const marks = [];
   const out = update(project, (state) => {
@@ -96,7 +103,8 @@ export function buildStep(project, id, status, { n, of, pct } = {}) {
     set(steps[i], status);
     settle(state.build);
   });
-  for (const [sid, phase] of marks) mark(project, 'build', sid, phase);
+  // the model that does a step is logged on its start (who did the work: compare cost and quality per step)
+  for (const [sid, phase] of marks) mark(project, 'build', sid, phase, model && sid === id ? { model: String(model) } : {});
   return out;
 }
 
@@ -141,7 +149,7 @@ export function buildProgress(project, pct, renderedIds = []) {
     if (!fs.existsSync(file(project)) || !readState(project).build?.steps) return null;
     return update(project, (state) => {
       const b = state.build;
-      const step = b.steps.find((s) => s.status === 'active' && ['cut', 'fixes', 'preview'].includes(s.id));
+      const step = b.steps.find((s) => s.status === 'active' && ['kit', 'dailies', 'cut', 'fixes', 'preview'].includes(s.id));
       if (step && pct != null) step.pct = Math.max(step.pct ?? 0, Math.min(100, Math.round(pct)));
       for (const id of renderedIds) { const sc = (b.scenes ?? []).find((x) => x.id === String(id)); if (sc && sc.status === 'compiled') { sc.status = 'rendered'; sc.pct = 100; } }
       settle(b);

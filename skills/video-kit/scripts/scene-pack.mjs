@@ -82,9 +82,84 @@ export function castLine(shot, members) {
     missing.length ? `**Not built, draw ${missing.length > 1 ? 'these' : 'this'} yourself from the brand's tokens:** ${missing.map((n) => `\`${n}\``).join(', ')} (planned as cast, the component did not make it).` : ''].filter(Boolean).join('\n');
 }
 
+/** The kit section of a pack: every built part with its import, size, states and props. */
+export function kitSection(parts) {
+  if (!parts.length) return '';
+  const row = (p, d) => `| \`${p}\` | ${String(d.type).replace(/\|/g, '\\|')} | ${String(d.meaning ?? '').replace(/\|/g, '\\|')}${d.role ? ` (role ${d.role}, ${d.max_chars ?? '?'} chars${d.site_value != null ? `, on the site: "${d.site_value}"` : ''})` : ''} |`;
+  return ['## The kit: everything that recurs in this film, already built', '',
+    'Each part draws one moment from its props. Layers name a part, a state and props; the engine places it. Natural size is its size at scale 1 (a layer\'s `w` resizes it). Every part also receives `state`, `stateT`, `t` and what its behaviours drive (`draw`, `reveal`, a typed or counted prop).', '',
+    ...parts.flatMap((m) => [`### \`${m.name}\` (${m.kind ?? 'part'}): ${m.what}`, '', `Natural size ${m.size ? m.size.join(' x ') : '?'} px. States: ${Object.keys(m.states ?? {}).map((x) => `\`${x}\``).join(', ') || '-'}.${m.place ? ' **A place**: shots happen in it; it takes the camera.' : ''} \`${m.import}\``, '',
+      '| prop | type | meaning |', '|---|---|---|', ...Object.entries(m.props ?? {}).map(([p, d]) => row(p, d)), '']),
+  ].join('\n');
+}
+
+const ANIMATE = `1. **You change only your shot's \`camera\` and \`layers\`** (key poses, easing, behaviours, \`hold\`, \`z\`, props). Times, place, exit, words and facts are the storyboard's. Keep every layer and every key pose the storyboard gave; refine timing, easing and secondary motion around them.
+2. **Nothing still for more than 2 s**: every layer moves, changes state, or carries a behaviour (\`drift\` at the least) in every 2 s window, unless the storyboard marked it \`"hold": true\`.
+3. **Every frame shows the subject.** Frame 0 already has something on screen (never fade in from the bare place); nothing leaves the place by accident (\`"offstage": true\` on a key that enters or leaves on purpose); the camera never shows past the place's edge.
+4. **Words stay inside the safe area** of the film's ratio at every key pose where they are visible.
+5. **Moves land on the beats** listed for your shot; the big one on the hit. Use the brand's eases (\`enter\` for arrivals, \`exit\` for leaving, \`move\` for travel, \`drop\` for landing, \`spring\` sparingly), not \`linear\` except for a slow camera drift.
+6. **Continuity:** a layer that carries on from the shot before (same id, same place) starts where it was: never give it a \`t: 0\` key somewhere else. The camera carries on too.
+7. **One move at a time:** stagger arrivals 60 to 200 ms apart; let a move finish before the next begins; secondary motion small (drift 3 to 8 px).
+8. **Check:** \`board-shot.mjs\` (your shot file's last line). Fix what it says and run it again, twice at most; if it still fails, run it with \`--give-up\` (the storyboard's key poses stay) and say so.`;
+
+export function buildBoardPack(dir, { taste, type } = {}) {
+  const brand = readJson(path.join(dir, 'brand.json'), {});
+  const board = readJson(path.join(dir, 'board.json'));
+  const shotsDoc = readJson(path.join(dir, 'shots.json'));
+  const parts = readJson(path.join(dir, 'kit.json'), {}).parts ?? [];
+  const beats = readJson(path.join(dir, 'beats.json'), {});
+  const kind = type ?? board.template ?? readJson(path.join(dir, 'brief.json'), {}).type ?? 'launch';
+  const tokens = Object.fromEntries(['name', 'colors', 'roles', 'fonts', 'signature_motion', 'motion_tokens'].filter((k) => brand[k] != null).map((k) => [k, brand[k]]));
+  const tasteText = taste ? tasteRules(read(path.resolve(taste)), kind).replace(/^#{1,6}\s/gm, '### ') : '';
+  const pack = [
+    '# Shot pack', '',
+    'Everything you need for your shot: this file and your shot file, nothing else.', '',
+    '## Rules for a data shot (the animator)', '', ANIMATE, '',
+    '## Rules for a custom shot (code)', '', 'Only for a shot the storyboard marks `custom`. Your scene imports its place part and every kit part the shot names and draws them with `useBoardShot`, `useCamera`, `useLayer`, `<Placed>` (the toolkit cheat-sheet below); it never draws its own world or its own version of a part; it adds only the moment the storyboard gives as the reason. ' + HARD.split('\n').filter((l) => /never render|One file|never type words|Draw text at least/.test(l)).join(' '), '',
+    `## Text sizes\n\n${sizeRule(kind)}\n`,
+    '## The brand', '', '```json', oneLine(tokens), '```', '',
+    `## The film\n\nRatio ${board.ratio ?? '16x9'}, ${board.length_s ?? '?'} s. Places: ${(board.places ?? []).map((p) => `\`${p.id}\` (${p.what}${p.part ? `; part \`${p.part}\`` : ''}, ${(p.size ?? []).join(' x ') || 'the frame'})`).join('; ')}.\n`,
+    kitSection(parts),
+    '## Behaviours (a fixed set)', '', '`type-on { prop, t, dur | cps }`, `count-up { prop, from?, to?, t, dur }`, `draw-on { prop?: "draw", t, dur }`, `stagger { prop?: "reveal", t, dur }`, `drift { amp?, period?, rotate? }`, `pulse { amp?, decay? }`. Eases: `linear`, `enter`, `exit`, `move`, `drop`, `spring`, `hold`.', '',
+    tasteText ? `## The user's taste (wins over everything below; HARD rules are never broken)\n\n${tasteText}\n` : '',
+    `## The music\n\n${beats.bpm ? `${beats.bpm} BPM` : 'no tempo'}${beats.hits?.length ? `, hits at ${beats.hits.map((x) => (+x).toFixed(2)).join(', ')} s` : ''}.\n`,
+    read(path.join(kitDir(), '..', 'start', 'reference', 'toolkit-cheatsheet.md')).replace(/^# /, '## '), '',
+  ].filter((x) => x !== '').join('\n') + '\n';
+  fs.writeFileSync(path.join(dir, 'scene-pack.md'), pack);
+  const packDir = path.join(dir, 'pack');
+  fs.rmSync(packDir, { recursive: true, force: true });
+  fs.mkdirSync(packDir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'drafts', 'anim'), { recursive: true });
+  board.shots.forEach((s, i) => {
+    const prev = board.shots[i - 1], next = board.shots[i + 1];
+    const gen = shotsDoc.shots.find((x) => String(x.id) === String(s.id)) ?? {};
+    const inside = (beats.beats ?? []).filter((x) => x >= s.start_s - 1e-6 && x < s.end_s).map((x) => +(x - s.start_s).toFixed(2));
+    const hits = (beats.hits ?? []).filter((x) => x >= s.start_s - 1e-6 && x < s.end_s).map((x) => +(x - s.start_s).toFixed(2));
+    const carried = (gen.props?.board?.layers ?? []).filter((l) => (prev?.layers ?? []).some((p) => p.id === l.id)).map((l) => l.id);
+    const mine = path.join(dir, 'drafts', 'anim', `shot-${s.id}.json`);
+    const md = [
+      `# Shot ${s.id} of ${board.shots.length}${s.custom ? ` (custom: \`${s.custom.scene}\`)` : ' (data)'}`, '',
+      `**Time:** ${s.start_s} s to ${s.end_s} s (${+(s.end_s - s.start_s).toFixed(2)} s). **Place:** \`${s.place}\`. ${s.story ? `**Story:** ${s.story}` : ''}`,
+      s.custom ? `**Why custom:** ${s.custom.why}. **Your file:** \`${path.join(dir, 'custom', 'scenes', `${s.custom.scene}.tsx`)}\`.` : `**Your file:** \`${mine}\` (your shot as JSON: the storyboard's shot below, refined).`,
+      `**Words (the storyboard's, never change them):** ${Object.entries(gen.text ?? s.text ?? {}).map(([f, t]) => `\`${f}\` (${t.role}${t.max_chars ? `, ${t.max_chars} chars` : ''}): "${String(t.value).replace(/\n/g, '\\n')}"${t.edited ? ' (the user\'s)' : ''}`).join('; ') || 'none'}`,
+      `**Beats inside the shot** (s from its start): ${inside.join(', ') || 'none'}${hits.length ? `. **Hit at ${hits.join(', ')}**` : ''}`,
+      prev ? `**Cut in:** from shot ${prev.id} in \`${prev.place}\`, exit \`${prev.exit?.move ?? 'cut'}\`${prev.exit?.layer ? ` on \`${prev.exit.layer}\`` : ''}.${carried.length ? ` Carried on (they start where they were; no \`t: 0\` key of your own): ${carried.map((x) => `\`${x}\``).join(', ')}.` : ''}` : '**Cut in:** the first shot; frame 0 already shows the subject.',
+      next ? `**Cut out:** exit \`${s.exit?.move ?? '?'}\`${s.exit?.layer ? ` on \`${s.exit.layer}\`` : ''} into shot ${next.id} in \`${next.place}\`.` : '**Cut out:** the last shot: land the end on the music\'s end hit and keep it alive.',
+      s.hero ? '**The hero moment of the film.**' : '', '',
+      '## The storyboard\'s shot', '', '```json', JSON.stringify(s, null, 1), '```', '',
+      '## Where it starts after continuity (read only)', '', '```json', JSON.stringify({ camera: gen.props?.board?.camera?.[0] ?? null, layers: (gen.props?.board?.layers ?? []).map((l) => ({ id: l.id, first: l.keyframes?.[0] ?? null })) }), '```', '',
+      s.custom ? `**Check:** \`node ${path.join(kitDir(), 'scripts', 'check-scene.mjs')} ${dir} ${s.custom.scene}\`` : `**Check:** \`node ${path.join(kitDir(), 'scripts', 'board-shot.mjs')} ${dir} ${s.id} ${mine}\``, '',
+    ].filter((x) => x !== '').join('\n') + '\n';
+    fs.writeFileSync(path.join(packDir, `shot-${s.id}.md`), md);
+  });
+  buildScenes(dir, board.shots.map((s) => ({ id: s.id, label: String(s.story ?? `Shot ${s.id}`).split(/[.:;,]/)[0].slice(0, 48) })));
+  return { shots: board.shots.length, lines: pack.split('\n').length };
+}
+
 export function buildPack(dir, { taste, type } = {}) {
   const brand = readJson(path.join(dir, 'brand.json'), {});
   const shotsDoc = readJson(path.join(dir, 'shots.json'), null);
+  if (shotsDoc?.from_board && fs.existsSync(path.join(dir, 'board.json'))) return buildBoardPack(dir, { taste, type });
   if (!shotsDoc?.shots?.length) throw new Error(`scene-pack: no shots in ${path.join(dir, 'shots.json')}`);
   const script = readJson(path.join(dir, 'script.json'), {});
   const beats = readJson(path.join(dir, 'beats.json'), {});

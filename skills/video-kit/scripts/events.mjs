@@ -22,12 +22,14 @@ const HELP = `usage:
   events.mjs stage <project> <brief|brand|build|feedback|final> [--force]
                   only moves forward (a stage behind the current one is ignored, "kept", unless --force);
                   feedback is refused until every build step is done and review.json has a round
-  events.mjs build <project> start [--kind first|revision] [--steps shots,scenes,cut,preview]
-                  first: script, shots, scenes, cut, review, fixes, preview. revision: shots, scenes, cut, preview
-  events.mjs build <project> <script|shots|scenes|cut|review|fixes|preview> <pending|active|done> [--n 3] [--of 9] [--pct 40]
+  events.mjs build <project> start [--kind first|revision] [--steps board,scenes,preview]
+                  first: script, board, kit, scenes, dailies, fixes, preview. revision: board, scenes, preview
+                  (older builds: shots, cut, review are still accepted)
+  events.mjs build <project> <script|board|kit|scenes|dailies|fixes|preview> <pending|active|done> [--n 3] [--of 9] [--pct 40] [--model opus]
                   earlier steps become done; build.percent is recomputed and never runs backwards.
                   Refused (exit 1) while a scene or fix worker is still at work (a start in logs/timing.jsonl without
-                  its end): scenes done, fixes done, cut active, preview active|done. --force only if a worker died.
+                  its end): scenes done, fixes done, dailies active, preview active|done. --force only if a worker died.
+                  --model marks who does the step (logged on its start in logs/timing.jsonl).
   events.mjs build <project> scene <id> <reading|writing|compiled|rendered> [--label "The comb opens"] [--model sonnet]
                   one scene's progress (25, 70, 90, 100 %) in build.scenes; safe to call from parallel workers
   events.mjs script-request <project> <id> <sent|working|done|failed> [--text "..."] [--note "..."] [--shots 3,4]
@@ -93,8 +95,8 @@ if (isMain(import.meta.url)) {
       else {
         if (!kind) throw new Error('usage: events.mjs build <project> <step> <pending|active|done> [--n 3] [--of 9]');
         // a round ends only when all its workers are back: no "fixes done", "scenes done" or preview while one still writes
-        if (!a.force && ((['fixes', 'scenes'].includes(step) && kind === 'done') || (step === 'preview' && kind !== 'pending') || (step === 'cut' && kind === 'active'))) assertNoOpenWork(project, `build ${step} ${kind}`);
-        st = buildStep(project, step, kind, { n: a.n, of: a.of, pct: a.pct });
+        if (!a.force && ((['fixes', 'scenes'].includes(step) && kind === 'done') || (step === 'preview' && kind !== 'pending') || (['cut', 'dailies'].includes(step) && kind === 'active'))) assertNoOpenWork(project, `build ${step} ${kind}`);
+        st = buildStep(project, step, kind, { n: a.n, of: a.of, pct: a.pct, model: a.model });
       }
       console.log(`ok build: ${step}${kind && step !== 'start' ? ' ' + kind : ''}, ${st.build.kind}, ${st.build.percent}%`);
       return;
