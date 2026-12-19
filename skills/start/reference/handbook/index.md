@@ -20,7 +20,7 @@ Sources: numbers marked "official" come from Material 3, IBM Carbon and Atlassia
 | ui-in-motion.md | show product UI so it reads and looks real |
 | real-films.md | 15 signature moves from real films, plus 5 worked shot lists |
 | not-generic.md | big idea, motif, constraint, contrast; the anti-template list |
-| checklist.md | pre-preview check, also used by the taste-check worker |
+| checklist.md | pre-preview check, also used by the picture-check worker (dailies) |
 
 ## How to direct a video (12 steps)
 

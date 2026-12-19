@@ -1,4 +1,4 @@
-# Director's checklist (before building, and for the taste-check worker)
+# Director's checklist (before building, and for the picture-check worker)
 
 Run it on `shots.json` before building, then again on the preview contact sheet. Each item is checkable from the sheet (1 frame per second) plus `checks.json`. Mark each pass, fix, or must fix. Items marked (sheet) can be judged from the contact sheet alone.
 
@@ -25,6 +25,6 @@ Run it on `shots.json` before building, then again on the preview contact sheet.
 21. **Motif in every shot**, doing the job the treatment gives it; and no shot another brand could run with its logo swapped in.
 22. **The site's motion is used.** No shot is a flat static screenshot where the site itself moves; a shot cast with a `site_motion` shows it rebuilt with real elements.
 
-## Report format (taste-check)
+## Report format (picture-check)
 
 `must fix`: breaks 1, 2, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20, 21 or 22. `should fix`: pacing, contrast, motif, sound. `note`: taste only. Return a list of `{ item, shot id, what is wrong, what to change in numbers }`. Prefer a concrete change ("shot 4 hold 90 frames, not 40") over a feeling ("feels rushed").

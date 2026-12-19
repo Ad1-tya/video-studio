@@ -54,6 +54,8 @@ Finish with `node SKILLS/video-kit/scripts/events.mjs emit P brand-scout done "B
 
 **Kit version:** when you write a new kit, finish with `node SKILLS/video-kit/scripts/brand-kit.mjs stamp ROOT/brands/<slug>/brand.json P/brand.json`.
 
+**The brand's words.** `site-source.mjs` saves the page's visible text to `ROOT/brands/<slug>/refs/text/`. Also save the text of up to 3 other key pages you read (about, product or features, pricing) there as `<page>.md`, plain text: the film's facts are checked against these words. **A brand without a website** (a PDF guide, uploads): put the text of the PDF or documents in `refs/text/` (and copy it to `P/sources/`), so the film has real content to stand on.
+
 **Mode `top-up`** (an approved kit saved before site motion and the cast): run only the site-motion steps above and the `cast_candidates` steps above, write only `site_motion`, `signature_motion` (only if it is missing) and `cast_candidates` into every copy of `brand.json` (`ROOT/brands/<slug>/`, `~/.video-studio/brands/<slug>/` and `P/brand.json`), never change colours, fonts, logos, motion tokens or anything the user approved, then `brand-kit.mjs stamp` on all three. No page screenshots, no font downloads. Aim for 90 seconds.
 
 **Save:** once the director marks the brand approved it copies the folder to `~/.video-studio/brands/<slug>/` too; you only write `ROOT/brands/<slug>/` and `P/brand.json`.

@@ -214,3 +214,15 @@ test('board-edit: a keyframe change is checked, applied, and re-renders the shot
     assert.equal(k.board.shots[1].layers[1].keyframes[0].t, 0.2);
   });
 });
+
+test('the site\'s words saved by site-source ground the facts (refs/text in the brand folder)', async () => {
+  const { savePageText } = await import('../site-source.mjs');
+  withProject('saas', (d) => {
+    fs.rmSync(path.join(d, 'sources'), { recursive: true });
+    const brandDir = path.join(d, 'brandkit');
+    savePageText(path.join(brandDir, 'refs', 'source'), 'https://ledgerly.io/pricing', 'Plans from 49 dollars a month\n\nUnlimited invoices');
+    fs.writeFileSync(path.join(d, 'assets.json'), JSON.stringify({ brand: { dir: brandDir } }));
+    assert.ok(fs.existsSync(path.join(brandDir, 'refs', 'text', 'ledgerly.io-pricing.md')));
+    assert.ok(grounded('Plans from 49 dollars a month', corpus(d)).ok);
+  });
+});

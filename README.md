@@ -49,14 +49,22 @@ Prefer the terminal? Say so and Claude asks the same questions in chat.
 ## What happens behind it
 
 - A director (Claude) briefs workers that run in parallel: they read the site, search for music and build.
-- The site's own motion and its recurring objects are captured and rebuilt as shared components, so scenes reuse
-  them instead of redrawing them.
-- Every shot is a hand-written Remotion scene. Sonnet writes the scenes, Opus directs the shot list, checks each
-  scene and reviews the cut.
-- One review-and-fix round runs before you see the preview.
-- When you send notes, only the scenes that changed are re-rendered.
-- Every stage is timed in `Projects/<video>/logs/timing.jsonl`. Read it with
+- It works like a studio. Opus writes the storyboard: where each shot happens, which pieces are in it, where they
+  sit and how they move, with real facts from your site in every shot. It plans the film's kit: every place and
+  every thing that recurs (product screens, a device, the logo lockup, type, photos, brand shapes).
+- Sonnet workers build each kit piece once, in parallel, from the site's own code where there is one. Opus looks at
+  all of them on one sheet before any shot is made, and they get one round of fixes.
+- Most shots are data (layers and keyframes, like an editor's timeline) played by the engine, so recurring things
+  look the same everywhere and the camera moves within a place instead of slides swapping pictures. Code is written
+  only for a moment data cannot express.
+- Opus looks at three stills of every shot on one contact sheet, and one round of fixes runs before you see the
+  preview.
+- When you send notes, only the shots that changed are re-rendered. A change to one kit piece re-renders only the
+  shots that use it.
+- If a session stops halfway (a usage limit, a crash), `/start` carries on from the last finished step.
+- Every stage is timed, with the model that did it, in `Projects/<video>/logs/timing.jsonl`. Read it with
   `node skills/video-kit/scripts/timing.mjs <project>`.
+- HyperFrames (the fallback engine) does not play data shots yet; it draws their fallback.
 
 ## Taste
 

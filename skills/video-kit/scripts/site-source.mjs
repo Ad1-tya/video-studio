@@ -160,6 +160,19 @@ export function findChrome(explicit) {
   return c.find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) ?? null;
 }
 
+/** The visible words of the page, saved beside the source (refs/text/<host>.md): the facts' ground truth. */
+export function savePageText(outDir, url, text) {
+  const t = String(text ?? '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 200000);
+  if (!t) return null;
+  const dir = path.join(path.dirname(outDir), 'text');
+  fs.mkdirSync(dir, { recursive: true });
+  let name = 'page';
+  try { const u = new URL(url); name = (u.hostname + u.pathname).replace(/[^\w.-]+/g, '-').replace(/-+$/, ''); } catch {}
+  const f = path.join(dir, `${name}.md`);
+  fs.writeFileSync(f, `<!-- ${url} -->\n${t}\n`);
+  return f;
+}
+
 async function openBrowser(exe, deadline) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-site-source-'));
   const proc = spawn(exe, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', `--window-size=${VIEW.width},${VIEW.height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -433,6 +446,8 @@ async function scanBrowser(url, { exe, motion, picks, max, deadline, outDir, sch
     };
     // wake lazy images and scroll reveals, then back to the top; wait for fonts
     await ev(`(async () => { const h = Math.min(document.documentElement.scrollHeight, 9000); for (let y = 0; y < h; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 90)); } scrollTo(0, 0); await document.fonts?.ready; await new Promise((r) => setTimeout(r, 500)); })()`, true).catch(() => {});
+    // the page's words, for the film's facts (board-lint grounds every fact in the brand's own sources)
+    try { savePageText(outDir, url, await ev('document.body ? document.body.innerText : ""')); } catch {}
     const motionSel = motion.filter((m) => m.where?.selector).map((m) => [m.id, m.where.selector]);
     const { found } = await ev(`(${collectInPage})(${JSON.stringify(motionSel)}, ${JSON.stringify(picks)})`);
     const chosen = rankCandidates(found, { motion, max });
@@ -530,6 +545,7 @@ export function staticRules(css, elementHtml) {
 async function scanStatic(url, { motion, picks, max, deadline, outDir }) {
   const html = await get(url, deadline, 3_000_000);
   if (!html) throw new Error(`could not read ${url}`);
+  try { savePageText(outDir, url, html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, '\n').replace(/&[a-z]+;/gi, ' ').replace(/\n\s*\n+/g, '\n')); } catch {}
   const abs = (h) => { try { return new URL(h.replace(/&amp;/g, '&'), url).href; } catch { return null; } };
   const cssUrls = [...new Set([...html.matchAll(/<link\b[^>]*rel=["']?[^"'>]*stylesheet[^>]*>/gi)].map((m) => /href=["']?([^"'\s>]+)/i.exec(m[0])?.[1]).filter(Boolean).map(abs).filter(Boolean))].slice(0, 12);
   const css = [[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n'), ...(await Promise.all(cssUrls.map((u) => get(u, deadline))))].join('\n');
