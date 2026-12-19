@@ -64,7 +64,12 @@ Override the folder with `$VIDEO_STUDIO_HOME`.
 | `review.json` | taste-check; statuses by the director via `events.mjs review` | Claude's review of the cut, shown on the feedback page under "Claude review" (below) |
 | `directions.json` | story-writer | `[{ id, name, logline, hook, beats: [string], tone, why, risk, recommended: bool }]`, exactly 3, exactly one recommended |
 | `script.json` | story-writer | the script (below) |
-| `shots.json` | director | the shot list in handbook vocabulary (below) |
+| `board.json` | story-writer (mode `board`, Opus); key poses refined by animators; the page through `board-edit.mjs` | **the storyboard, the source of the film**: places, and per shot its place, layers of kit parts with keyframes, camera keyframes, words, facts and the exit to the next shot (below) |
+| `kit-spec.json` | kit-spec worker (Opus) | the plan of the film's kit: its places and every part that recurs, with states, text slots, sizes, colours and the source to copy from (below) |
+| `kit.json` | `check-kit.mjs` (never by hand) | the built kit: one entry per part in `custom/kit/` with its natural size, states, props and text props (below) |
+| `custom/kit/<Part>.tsx` | kit-builders (Sonnet) | **the kit**: every place and every recurring part as a shared component. Data shots draw nothing else; custom scenes import them. A kit file re-renders only the shots that use it |
+| `board-lint.json`, `script-lint.json` | `board-lint.mjs` | `{ pass, problems, notes, stats }`: the storyboard's checks and the content-density bar |
+| `shots.json` | `board-to-shots.mjs` from `board.json` (by script, never by a model); older projects: director | the engine's shot list (below) |
 | `music/track.json` | music-pick; `preview` by `music-fetch --options` | `{ id, title, artist, url, file, preview, content_id_checked, bpm, end_hit_s, duration_s, reason, fit, fits, moods_matched, alternatives: [{ id, title, artist, url, preview, bpm, duration_s, fit, moods_matched }] }`. `preview` is a playable file in the project (`music/<id>.mp3`) on the pick and on every alternative, or `null` with `preview_error` when it could not be fetched |
 | `beats.json` | beats / music-fit | `{ bpm, offset_s, beats: [s], bars: [s], hits: [s], end_hit_s, duration_s }` |
 | `sfx.json` | director | `[{ t_s: seconds, kind: tap\|tick\|pop\|whoosh\|hit, db?, pan? }]` for `mix.mjs` |
@@ -210,9 +215,136 @@ The brand skill's format, plus these keys the engines read:
 - `shapes`: the brand's own SVGs (paths in `public/`); `shape_colors`: colours (role, name or hex) shapes may take, default every brand colour that stands out against `bg`.
 - `tilt_deg`: the brand's resting tilt for stamped type and cards (0 = straight).
 
+## The storyboard: board.json, kit-spec.json, kit.json
+
+A film is built like a studio builds one: a **storyboard** (Opus decides what happens, where and with what), a
+**kit** of everything that recurs (Sonnet builds it once, in parallel, and it is looked at once on one sheet),
+**assembly** (shots are data placing kit parts; hand-written code only where data cannot say it) and **dailies**
+(three stills per shot on one contact sheet, looked at once). Nothing here assumes a kind of film: the places and
+parts are whatever this brand and this direction need.
+
+**Principles the checks enforce** (`board-lint.mjs`, `check-scene.mjs`, `check-kit.mjs`):
+- Anything that recurs looks identical everywhere because it is drawn by its kit part, never redrawn.
+- Within a place, a cut is the camera or the parts moving (`camera`, `parts`), or a plain cut to another framing.
+- Between places, the transition is designed and motivated: a layer carried across (`carry`), a `match-cut`, a
+  `zoom-through` a layer, a `mask-reveal` out of a layer. A whole picture sliding, pushing or wiping off for another
+  (`slide`, `push`, `wipe`, `swipe`, `whip`, `crossfade`, `fade`) only when the chosen direction says
+  `"hard_change_of_place": true`.
+- Every shot shows concrete content from this brand, and the film meets the density bar (below).
+- Nothing is empty, black, flat or still by accident: every frame shows a layer, the camera never shows past the edge
+  of a place, no layer is still for more than 2 s unless it says `"hold": true`, and every shot moves.
+
+**Why `shots.json` stays:** `shots-to-video.mjs`, the per-scene render cache, the page's Text editor,
+`logs/text-edits.jsonl` and the review's time-to-shot mapping all read it. `board-to-shots.mjs` writes it from the
+board by script (deterministic; continuity resolved; the user's edited words merged back), so no model ever writes
+the engine's input and nothing downstream changed.
+
+### `board.json`
+
+Two short examples, deliberately unlike each other. A product dashboard, one place the camera travels over:
+```json
+{ "version": 1, "brand": "ledgerly", "direction": "d2", "template": "launch", "ratio": "16x9", "fps": 30, "length_s": 24,
+  "facts": [ { "id": "f1", "text": "4,200 finance teams", "source": "site home, under the hero" },
+             { "id": "f2", "text": "Invoices match bank lines automatically", "source": "site /features" } ],
+  "places": [ { "id": "app", "part": "Workspace", "what": "the workspace on its paper ground", "size": [2400, 1350] } ],
+  "shots": [
+    { "id": 1, "start_s": 0, "end_s": 2.5, "place": "app", "story": "The revenue card fills in", "facts": ["f1"],
+      "text": { "mrr": { "value": "Monthly recurring revenue", "role": "ui" }, "v": { "value": "4,200", "role": "number" } },
+      "camera": [ { "t": 0, "x": 1200, "y": 675, "zoom": 0.9 }, { "t": 2.5, "x": 1100, "y": 600, "zoom": 1.1, "ease": "move" } ],
+      "layers": [ { "id": "chart", "part": "RevenueChart", "state": "empty", "bind": { "label": "mrr", "value": "v" }, "z": 2,
+                    "keyframes": [ { "t": 0, "x": 1100, "y": 600, "opacity": 0.3 }, { "t": 0.4, "opacity": 1, "ease": "enter" }, { "t": 1.2, "state": "filled" } ],
+                    "behaviours": [ { "kind": "count-up", "prop": "value", "t": 0.6, "dur": 1.2 } ] } ],
+      "exit": { "move": "camera" } } ] }
+```
+A consumer app in 9:16, two places, the phone carried from one to the other:
+```json
+{ "ratio": "9x16", "places": [ { "id": "sill", "part": "Sill", "what": "a sunny window sill" }, { "id": "screen", "what": "the app full frame on cream" } ],
+  "shots": [
+    { "id": 1, "start_s": 0, "end_s": 2.5, "place": "sill", "facts": ["f1"], "text": { "snap": { "value": "Snap a photo", "role": "headline" } },
+      "layers": [ { "id": "phone", "part": "Phone", "state": "camera", "keyframes": [ { "t": 0, "x": 540, "y": 1100, "rotate": -4 }, { "t": 1.2, "rotate": 0, "ease": "drop" } ] },
+                  { "id": "snap", "text": "snap", "box": [800, 160], "size": 96, "keyframes": [ { "t": 0.2, "x": 540, "y": 420, "opacity": 0 }, { "t": 0.7, "opacity": 1 } ] } ],
+      "exit": { "move": "carry", "layer": "phone" } },
+    { "id": 2, "start_s": 2.5, "end_s": 5.5, "place": "screen", "facts": ["f2"],
+      "layers": [ { "id": "phone", "part": "Phone", "state": "result", "keyframes": [ { "t": 1.0, "x": 540, "y": 960, "scale": 1.4 } ] } ] } ] }
+```
+- **Coordinates:** each place has its own coordinate system, `size` [w, h] in place px (default: the frame of the
+  ratio: 1920×1080, 1080×1350 for 4:5, 1080×1920 for 9:16). A layer's `x`, `y` is its **centre** in place px; `w` is
+  its width (default the part's natural width), `scale` multiplies it. The camera's `x`, `y` is the place point at
+  the frame's centre and `zoom` is frame px per place px (default: the whole place fitted in the frame). A place may
+  be bigger than the frame (the camera travels) and may be `"infinite": true` when its ground repeats.
+- **Places:** `{ id, what, part?, size?, infinite? }`. `part` is the kit part that draws it (kind `place`); without
+  one the engine draws the brand ground. One place is just the case of length one; a place can be as light as
+  "the brand colour and its type".
+- **Shots:** `id`, `start_s`/`end_s` (back to back from 0 to `length_s`), `place`, `story` (one plain sentence),
+  `facts` (ids), `text` (every word, as in shots.json: `{ field: { value, role } }`), `camera` (keyframes), `layers`,
+  `exit` (`{ move, layer?, why? }`, the cut to the next shot), and optionally `hero`, `signature`, `site_motion`,
+  `sound`. `custom: { scene, why }` makes the shot hand-written code (`custom/scenes/<scene>.tsx`); `why` is one line
+  on what data cannot express (a fluid, a particle field, a bespoke procedural effect). Data shots are the default.
+- **Layers:** `{ id, part | text, state?, props?, bind?, z?, keyframes, behaviours?, hold?, offstage? }`. `part` is a
+  kit part; `text` a text field drawn in the brand's type (with `box` [w, h] and `size` px at a 1080 frame);
+  `bind` maps a part's text props to the shot's text fields (`{ "label": "mrr" }`), so words stay editable; `props`
+  are the part's other props (numbers, `src` for media in `public/`). `z` orders layers (default their order).
+- **Keyframes:** `{ t, x?, y?, w?, scale?, rotate?, opacity?, state?, props?, ease?, offstage? }`, sparse: a key
+  keeps every field it does not set from the key before. `t` is seconds from the shot's start; `ease` is how the
+  move *into* this key goes: `linear`, `enter`, `exit`, `move`, `drop` (the brand's `motion_tokens.ease`),
+  `spring` (critically damped from the brand's stiffness) or `hold` (a jump on the key). `state` switches on its key
+  and the part receives `stateT` (seconds in that state) to animate the change itself. Numbers inside `props`
+  interpolate.
+- **Behaviours** (a fixed set, `remotion/src/lib/keyframes.mjs` → `behave`): `type-on { prop, t, dur | cps }`,
+  `count-up { prop, from?, to?, t, dur, decimals? }` (to: the bound field's number), `draw-on { prop?: "draw", t, dur }`,
+  `stagger { prop?: "reveal", t, dur }` (the part brings its children in one after another from that 0..1),
+  `drift { amp?, period?, rotate? }`, `pulse { amp?, decay? }` (on the music's beats).
+- **Continuity:** a layer with the same `id` in the next shot of the same place starts exactly where it ended
+  (position, size, state), and the camera carries on, unless the exit is a `cut`. Leave out its `t: 0` key to get
+  this; a `t: 0` key somewhere else is a jump and fails the lint. On a `carry` between places, the carried layer
+  keeps its place on the frame through both cameras. `board-to-shots.mjs` resolves this before the engine sees it.
+- **The engine:** a data shot renders with the built-in `timeline` scene: it mounts the place part with the camera,
+  then each layer's kit part at its sampled pose with its state, props and behaviours. The maths is one shared
+  module (`remotion/src/lib/keyframes.mjs`), used by the engine and by every script, so what the lint checks is what
+  renders. HyperFrames does not play data shots (it draws their fallback).
+- **Later:** every value a viewer can see is a field of a keyframe, so the page edits a keyframe or a layer's time
+  without Claude (`board-edit.mjs`, below), exactly like text edits.
+
+**The content-density bar** (`DENSITY` in `scripts/lib/board.mjs`; script.json and board.json both carry
+`facts: [{ id, text, source }]` and `shots[].facts`): a **fact** is one concrete thing from this brand (a product or
+feature named as the site names it, a number, a place, a date, a real line of its copy). A fact is **grounded** when
+every number in it and at least half of its other words (3 letters or more, not stop words) appear in the brand's own
+sources: `brand.json`, `brief.json`, `site-source.json`, the brand folder's `refs/` (saved site source and page
+text, PDF text), `P/sources/` (the user's uploads as text) and the file names in `public/`. The film needs at least
+`max(3, ceil(length_s / 3))` distinct grounded facts on screen (30 s → 10), and every shot shows concrete content
+(a grounded fact, a grounded text field, or a real media file). A brand with no website still passes from its kit
+and uploads. A drafted script is used only when it passes (`board-lint.mjs P --script <file>`).
+
+### `kit-spec.json` (Opus, short)
+
+```json
+{ "film": "sprout-launch", "direction": "d1",
+  "places": [ { "id": "sill", "part": "Sill", "what": "a sunny window sill where the phone rests" } ],
+  "parts": [ { "name": "Phone", "kind": "device", "what": "the phone with the app on screen", "size": [520, 1060],
+               "states": ["camera", "result"], "slots": [ { "prop": "plant", "role": "ui", "site_value": "Monstera", "max_chars": 22 } ],
+               "colours": ["Leaf", "Cream"], "source": "refs/source/app-screen", "from": "site", "used_in": [1, 2] } ] }
+```
+- `kind`: `place`, `ui`, `device`, `logo`, `illustration`, `type`, `shape`, `photo`, `background`, `chart`, `other`.
+  A place is a part of kind `place`; its component draws the world and takes the camera.
+- `states`: names the board uses (at least one). `slots`: the part's words, each a text prop with `role` and
+  `max_chars`. `colours`: brand colour names or roles. `source`: the saved site source to copy (`site-source.mjs`),
+  or null for a part drawn from the brand kit alone (a brand from a PDF or uploads). `from`: `site`, `brand`,
+  `upload` or `drawn`. 12 parts at most: only what recurs.
+
+### `kit.json` (written by `check-kit.mjs`)
+
+`{ parts: [ { name, kind, file, import, what, source, size: [w, h], place: bool, states: { <name>: { <prop>: value } },
+props: { <prop>: { type, meaning, default?, role?, site_value?, max_chars?, hard_max_chars?, max_lines? } },
+text_props: [ { prop, role, max_chars, hard_max_chars, max_lines, site_value? } ], site_motion: [ids] } ] }`, from
+each component's own `export const kit = { ... }` (older files: `export const cast`). `cast.json` from older
+projects is read as part of the kit.
+
 ## shots.json
 
-The director's shot list, written after `treatment.md` and checked by `shots-lint.mjs`; `remotion/shots-to-video.mjs` turns it into `video.json`. **Every shot is a custom scene and every cut a named transition with a shared hand-off element.**
+The engine's shot list, generated from `board.json` (`"from_board": true`). Data shots have `"scene": "timeline"`,
+`"data": true`, `kit` (the parts they use), `place`, `props.board` (the resolved place, camera and layers),
+`camera: { push: 1, drift: [0, 0] }` (the engine adds no camera of its own) and an explicit `in`: `stage` (a plain
+cut inside one place) or the board's designed move with its `handoff`. Older projects wrote it by hand: written after `treatment.md` and checked by `shots-lint.mjs`; `remotion/shots-to-video.mjs` turns it into `video.json`. **Every shot is a custom scene and every cut a named transition with a shared hand-off element.**
 ```json
 { "fps": 30, "ratio": "16x9", "template": "launch", "brand": "acme",
   "shots": [ { "id": 3, "scene": "acme-screen-opens", "fallback": "device", "start_s": 5.5, "end_s": 8.2,
@@ -280,6 +412,9 @@ Call them as `node SKILLS/video-kit/scripts/<name>.mjs ...`. Each has `--help`, 
 | `events.mjs` | `emit P <step> <kind> "<msg>" [--pct n] [--eta s] [--who claude\|user\|chat]`; `start P <step> [--who user]`; `end P <step>` | `events.jsonl`, `timeline.json` |
 | | `stage P <brief\|brand\|build\|feedback\|final>`; `build P start [--kind first\|revision] [--steps ids]`; `build P <step id> <pending\|active\|done> [--n 3 --of 9] [--pct 40]`; `build P scene <id> <reading\|writing\|compiled\|rendered> [--label ..]`; `state P key=value ...`; `time P <what> <id> <start\|end>` | `state.json` (above). `stage feedback` errors until the build and the review round are done |
 | | `review P <fixed\|open> <ids\|must\|all>`; `review P normalize` | `review.json` note statuses and shape |
+| `board-lint.mjs` | `P [--board file] [--script [file]] [--kit-spec] [--no-density]` | the storyboard's checks above (places, same-place and between-place cuts, layers through the camera, the ratio's safe area, motion, empty frames, custom shots with a reason, kit-spec) and the density bar; `--script` only the density bar on a script; `board-lint.json` / `script-lint.json` |
+| `board-to-shots.mjs` | `P [--board file] [--out file]` | `shots.json` from `board.json`: continuity resolved, every cut's engine move, text limits from the layer that draws the words, the user's edited words kept |
+| `board-edit.mjs` | `P --edits '<json>' \| --file f [--dry-run]` | the page's keyframe and layer edits: `[{ shot, layer? ("camera"), keyframe?: index, t?: s, field: x\|y\|w\|scale\|rotate\|opacity\|t\|ease\|state\|props.<name>\|zoom\|start, value }]`, validated and linted (nothing is written when one fails), then `board.json`, `shots.json` and `logs/board-edits.jsonl`; prints `ok board-edit: N edits, re-render <ids>` (shots that carry on from an edited one in the same place are included). The page's endpoint: `POST /api/board-edit { edits: [...] }` → `{ ok, rerender: [ids], errors: [string] }`, then the page re-renders those shots as it does for text edits |
 | `shots-lint.mjs` | `P` or `shots.json`, `[--built] [--type launch]` | the lint above (custom scenes, named cuts with hand-offs, variety, originality); `ok shots-lint: ...` or `error: shots-lint: N problems: ...`; `shots-lint.json` |
 | `music-pick.mjs` | `--type launch --length 30 --mood calm,warm [--genre funk] --brand x [--exclude ids] [--project P] [--reuse]`; `--query "<the user's words>" --project P [--max 3]` | `P/music/track.json`. `--query`: up to 3 library tracks that share words with the request (moods and genres weigh most; Content ID and tracks already offered left out) appended to `alternatives` with `source: "query"`; the pick is kept. Prints `fit 0.6, fits yes`. `fits: false` means no library track matches even one requested mood: then run music-search. Tracks that match a mood always rank above those that don't. `--genre` is a hard filter (the taste file's HARD music rules); nothing in that genre is an `error:`. |
 | `music-fetch.mjs` | `<track id> --project P`; `--options --project P` | cached MP3, copy in `P/music/`. `--options` fetches the pick and every alternative in `music/track.json` and writes `preview` on each, so every track offered can be played |
