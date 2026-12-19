@@ -3,7 +3,7 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
- *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill> [--serve [--port n]]
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill|build-cut> [--serve [--port n]]
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
  * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
@@ -168,6 +168,12 @@ if (only) {
       ev("build", "progress", "Scene 4 of 9 rendered");
       for (let k = 1; k <= 9; k++) scene(k, k <= 4 ? "rendered" : k <= 6 ? "compiled" : k <= 8 ? "writing" : "reading");
       step("scenes", "active", 4, 9);
+    } else if (only === "build-cut") {
+      // The first cut exists and Claude is reviewing it: the stills box is a small player for the cut.
+      startBuild("first");
+      for (let k = 1; k <= 9; k++) still(k);
+      preview("preview-v1.mp4");
+      step("review", "active");
     } else if (only === "script-requests") {
       // The build page with the script's change chat: one done, one being updated, one waiting, one that failed.
       startBuild("first");

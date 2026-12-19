@@ -339,3 +339,11 @@ test("script chat: requests carry id and ts, are kept in answers/script-requests
   assert.doesNotMatch(src, /Add note|Anything Claude should change/);
   assert.match(fs.readFileSync(path.join(UI, "serve.mjs"), "utf8"), /script-requests\.json/);
 });
+
+test("build page: the stills box becomes a player for the first cut only once the cut step is done and a preview exists", () => {
+  const src = fs.readFileSync(path.join(UI, "page-preview.js"), "utf8");
+  assert.match(src, /x\.id === "cut" && x\.status === "done"/);
+  assert.match(src, /!bp\.done && !readOnly && !!snap\?\.preview/);
+  assert.match(src, /"First cut"/);
+  assert.match(fs.readFileSync(path.join(UI, "studio.css"), "utf8"), /\.cut-player video/);
+});

@@ -2,7 +2,7 @@
 // beside it, the script (the story as prose, the on-screen titles behind "Timeline") and the look. Right: Claude's
 // activity in a narrow column of its own. The page moves on to Feedback only when state.json says the stage is
 // feedback, which is after Claude's own review and fixes.
-import { h, fileUrl, quiet, toast, fmt, stepsBar, paintLoader } from "./common.js";
+import { h, fileUrl, quiet, toast, icons, fmt, stepsBar, paintLoader } from "./common.js";
 import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, scriptText, creeper, sceneBoundary, expectedSeconds, learnDuration } from "./live.js";
 
 export { scriptText };
@@ -62,8 +62,50 @@ export function progressPanel({ stills = false, build = false } = {}) {
   let snap = null, events = [], readOnly = false;
   const mounted = Date.now();
   const shown = new Set();
-  const drawStills = () => {
+  // Once the first cut exists (the cut step is done and a preview file is on disk) the box is a small player: the
+  // still as poster, play and pause in place, a thin line along the bottom. Only something to watch meanwhile.
+  let cutEl = null, cutVideo = null, cutKey = "";
+  const drawCut = (on) => {
     if (!stack) return;
+    stack.classList.toggle("is-cut", on);
+    if (!on) { cutVideo?.pause(); cutEl?.remove(); cutEl = cutVideo = null; cutKey = ""; return; }
+    const p = snap.preview, key = p.file + p.mtime;
+    if (!cutEl) {
+      const poster = (snap.stills || [])[0];
+      cutVideo = h("video", { preload: "metadata", playsinline: true, poster: poster ? fileUrl(poster.file) : null });
+      const line = h("i");
+      const big = h("div", { class: "cut-play", "aria-hidden": "true" }, icons.play());
+      cutEl = h("figure", { class: "cut-player", role: "group", "aria-label": "The first cut" }, cutVideo, big, h("div", { class: "cut-line", "aria-hidden": "true" }, line),
+        h("figcaption", {}, h("span", { class: "cap" }, "First cut")));
+      const toggle = () => (cutVideo.paused ? cutVideo.play().catch(() => {}) : cutVideo.pause());
+      cutEl.addEventListener("click", (e) => { if (!e.target.closest(".cut-line")) toggle(); });
+      cutEl.tabIndex = 0;
+      cutEl.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } });
+      cutVideo.addEventListener("play", () => cutEl.classList.add("playing"));
+      cutVideo.addEventListener("pause", () => cutEl.classList.remove("playing"));
+      cutVideo.addEventListener("timeupdate", () => { line.style.width = `${(100 * cutVideo.currentTime) / (cutVideo.duration || 1)}%`; });
+      cutVideo.addEventListener("loadedmetadata", () => { if (cutVideo.videoWidth) stack.style.setProperty("--ar", `${cutVideo.videoWidth} / ${cutVideo.videoHeight}`); });
+      cutEl.querySelector(".cut-line").addEventListener("pointerdown", (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        const seek = (x) => { cutVideo.currentTime = Math.max(0, Math.min(1, (x - r.left) / r.width)) * (cutVideo.duration || 0); };
+        seek(e.clientX);
+        const move = (m) => seek(m.clientX), up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+        addEventListener("pointermove", move); addEventListener("pointerup", up);
+      });
+      stack.append(cutEl);
+    }
+    if (key !== cutKey) {
+      // A newer preview from the fixes: swap the source quietly, keeping the place and whether it was playing.
+      const at = cutVideo.currentTime, was = !cutVideo.paused && cutKey !== "";
+      cutKey = key;
+      cutVideo.src = fileUrl(p.file);
+      if (at > 0) cutVideo.addEventListener("loadedmetadata", () => { if (at < cutVideo.duration) cutVideo.currentTime = at; if (was) cutVideo.play().catch(() => {}); }, { once: true });
+    }
+  };
+  const drawStills = (bp) => {
+    if (!stack) return;
+    const cut = !!bp && !bp.done && !readOnly && !!snap?.preview && bp.steps.some((x) => x.id === "cut" && x.status === "done");
+    drawCut(cut);
     const list = snap?.stills || [];
     if (list.length) stack.setAttribute("aria-label", `${list.length} scenes built`);
     list.forEach((s, i) => {
@@ -77,13 +119,13 @@ export function progressPanel({ stills = false, build = false } = {}) {
         h("img", { src: fileUrl(s.file), alt: "", onload: (e) => { const { naturalWidth: w, naturalHeight: ht } = e.target; if (w && ht) stack.style.setProperty("--ar", `${w} / ${ht}`); } }), h("figcaption", {}, h("span", { class: "cap" }, `Scene ${s.scene ?? i + 1}`))));
     });
     stack.classList.toggle("empty", !list.length);
-    stack.hidden = !list.length;
+    stack.hidden = !list.length && !cut;
   };
   const draw = () => {
     const run = running(events);
     const last = events[events.length - 1];
     const work = [...events].reverse().find((e) => !quietEvent(e));
-    drawStills();
+    drawStills(build ? buildProgress(snap || {}, events, { readOnly }) : null);
     paintLoader(loader, snap?.brand);
     if (build) {
       const bp = buildProgress(snap || {}, events, { readOnly });
