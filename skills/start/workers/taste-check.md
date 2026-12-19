@@ -19,7 +19,15 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 
 **The user's own words stay.** A text field with `"edited": true` in `shots.json` was written by the user on the page: never note its wording, only how it sits (if it overflows or shrinks too far, say so and name the field).
 
-**`checks.json` errors and still warnings are must-fix.** Never dismiss one (a "black" or "empty" stretch on a dark brand background is usually text arriving late: the fix is to bring it in sooner). Only if you looked at the exact frames and they are fine, list the item under *Must fix* as "checked, fine" with the frame numbers and why.
+**`checks.json` errors are must-fix.** Never dismiss one (a "black" or "empty" stretch on a dark brand background is usually text arriving late: the fix is to bring it in sooner). Only if you looked at the exact frames and they are fine, list the item under *Must fix* as "checked, fine" with the frame numbers and why. A `checks.json` warning is must-fix only when it breaks a test below on its own terms (a near-static stretch over 2 s, a black frame after a cut).
+
+**What must-fix means (the bar, in mode `build`).** A must-fix note sends a scene back to a worker and costs the user a minute or two of waiting, so it is only for what a viewer would notice on the first watch and the user would reject:
+- a HARD taste rule broken; a `checks.json` error; a shot drawn as its stock fallback;
+- a cut whose shared element visibly jumps (outside the tolerances in test 2) or a named move that reads as a plain cut;
+- words that cannot be read: garbled, cropped, overflowing, or under the role's smallest size (headline 6%, sub 3.7%, label 2.6%, UI 2.2% of the frame height in a launch film);
+- **a recurring object that looks different from shot to shot** (a card labelled in one shot and blank in the next, a device with another shape), or a label, tab or button drawn as a blank bar where the site shows words;
+- a shot that fails the slideshow, motif, any-brand or screenshot test outright (not "could be stronger").
+Not must-fix (leave it out in mode `build`; mode `revision` may list it as a suggestion): a pause under 2 s, a freeze of under 2 s that `checks.json` lists as a warning, polish (a softer ease, a slightly different size, a nicer layout), anything about wording the user has not asked for. When in doubt, it is not must-fix. A cut where more than half the shots have must-fix notes usually means one cause: name it once in each note, with the same fix.
 
 You always run: once inside the first build, and after every revision. The director never skips you to save time.
 
@@ -51,7 +59,7 @@ To look closer at a cut, take the two frames around it from the preview file wit
 ```
 - `round`: 1 in mode `build`. In mode `revision`: the old file's `round` + 1; keep the old notes whose `status` is `fixed` (so the user still sees what was fixed), drop the old open ones and write this round's.
 - `id`: `r<round>-<n>`, unique. `t0`/`t1`: seconds on the cut (`t1` = `t0` for a single moment). `shot`: the shot id. `status`: always `open` when you write it; the director marks notes `fixed` after the fix round.
-- `kind`: `slideshow`, `transition`, `motif`, `generic`, `screenshot`, `taste`, `checklist` or `technical`. `must_fix`: true for the five tests, HARD taste rules, `checks.json` errors and the checklist's must-fix items.
+- `kind`: `slideshow`, `transition`, `motif`, `generic`, `screenshot`, `taste`, `checklist`, `consistency` or `technical`. `must_fix`: only by the bar above.
 - Every note is one concrete change with numbers, in handbook vocabulary, written so a scene-builder can act on it without seeing the film. Plain words: the user reads these too. **Mode `build`: must-fix notes only**, 8 at most, the most important first, at most 3 per shot (one scene-builder fixes each shot once). Leave out everything that is merely nicer. With nothing that must be fixed, write `"notes": []` and `"pass": true`: the film then goes straight to the user. Mode `revision`: up to 12 notes, must-fix or not.
 - Then `node SKILLS/video-kit/scripts/events.mjs review P normalize` (it checks the shape).
 

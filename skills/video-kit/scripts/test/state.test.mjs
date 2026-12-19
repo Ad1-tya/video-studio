@@ -238,3 +238,18 @@ test('timing log: stops are the user\'s time, workers and scripts log, timing.mj
     assert.ok(!JSON.stringify(saved[0]).includes(path.basename(d)), 'no project name');
   } finally { rm(d); rm(home); }
 });
+
+test('heartbeat: says who is still writing once the page has been quiet, nothing when all are back', async () => {
+  const { heartbeat } = await import('../events.mjs');
+  const d = tmpDir('heartbeat');
+  try {
+    sh('stage', d, 'build');
+    sh('build', d, 'scene', '3', 'reading');
+    assert.equal(heartbeat(d, 60), null, 'the page just heard from the worker');
+    assert.match(heartbeat(d, 0), /^Still writing scene 3 \(\d+ s\)$/);
+    assert.match(fs.readFileSync(path.join(d, 'events.jsonl'), 'utf8'), /"step":"build","kind":"progress","msg":"Still writing scene 3/);
+    sh('build', d, 'scene', '3', 'compiled');
+    assert.equal(heartbeat(d, 0), null);
+    assert.match(sh('heartbeat', d, '--watch', '--grace', '0').stdout, /^ok heartbeat: every worker is back/);
+  } finally { rm(d); }
+});

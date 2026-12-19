@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // events.mjs: emit | start | end write Projects/<slug>/events.jsonl and timeline.json;
 // stage | build | state | review write state.json and review.json (what the studio page reads). Also exports the functions.
+import fs from 'node:fs';
+import path from 'node:path';
 import { parseArgs, cli } from './lib/json.mjs';
 import { emit, start, end, readEvents } from './lib/events.mjs';
-import { isMain } from './lib/paths.mjs';
+import { isMain, projectDir } from './lib/paths.mjs';
 import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, readState, assertNoOpenWork, openWork } from './lib/state.mjs';
 import { mark } from './lib/timing.mjs';
 
@@ -31,13 +33,33 @@ const HELP = `usage:
   events.mjs state <project> key=value ...        other keys (engine, brand, direction_id, track_id, files.preview ...)
   logs/timing.jsonl (stages, build steps, stops, scenes and every kit script log themselves; workers add):
   events.mjs time <project> <what> <id> <start|end>   e.g. time P worker brand-scout start
+  events.mjs heartbeat <project> [--quiet 60] [--watch [--grace 120]]   while scene/fix workers are open and the page has been silent
+                  for --quiet s, emit "Still writing scene 3, 4 (1 min 20 s)"; --watch repeats every 15 s until all are back
   review.json:
   events.mjs review <project> <fixed|open> <ids,comma | must | all>   set note statuses
   events.mjs review <project> normalize           bring a hand-written review.json to { round, notes: [{ id, t0, t1, shot, text, status }] }`;
 
+/** When scene or fix workers are open and the page has heard nothing for `quiet` seconds, say who is still at work.
+ *  Returns the message emitted, or null. */
+export function heartbeat(project, quiet = 60) {
+  const open = openWork(project);
+  if (!open.length) return null;
+  // the page hears from events.jsonl and from state.json (per-scene status): silent since the later of the two
+  const last = readEvents(project).at(-1);
+  let stateAt = 0;
+  try { stateAt = fs.statSync(path.join(projectDir(project), 'state.json')).mtimeMs; } catch {}
+  const silent = (Date.now() - Math.max(last ? Date.parse(last.ts) : 0, stateAt)) / 1000;
+  if (silent < quiet) return null;
+  const since = Math.min(...open.map((w) => Date.parse(w.since)));
+  const m = Math.round((Date.now() - since) / 1000);
+  const msg = `Still writing ${open.length > 1 ? 'scenes' : 'scene'} ${open.map((w) => w.id).join(', ')} (${m >= 60 ? `${Math.floor(m / 60)} min ${m % 60} s` : `${m} s`})`;
+  emit(project, 'build', 'progress', msg);
+  return msg;
+}
+
 if (isMain(import.meta.url)) {
   cli(async (argv) => {
-    const a = parseArgs(argv, { bool: ['force'] });
+    const a = parseArgs(argv, { bool: ['force', 'watch'] });
     const [cmd, project, step, kind, msg] = a._;
     if (cmd === 'emit') {
       if (!project || !step || !kind) throw new Error('usage: events.mjs emit <project> <step> <kind> "<msg>"');
@@ -71,6 +93,22 @@ if (isMain(import.meta.url)) {
       }
       console.log(`ok build: ${step}${kind && step !== 'start' ? ' ' + kind : ''}, ${st.build.kind}, ${st.build.percent}%`);
       return;
+    } else if (cmd === 'heartbeat') {
+      if (!project) throw new Error('usage: events.mjs heartbeat <project> [--quiet 60] [--watch]');
+      const quiet = Number(a.quiet) || 60;
+      if (!a.watch) { const r = heartbeat(project, quiet); console.log(`ok heartbeat: ${r ?? 'nothing to say'}`); return; }
+      // --watch: every 15 s while scene or fix workers are open (gives up after 25 min); ends once they are all back
+      const t0 = Date.now();
+      let seen = false;
+      for (;;) {
+        const open = openWork(project);
+        if (open.length) seen = true;
+        if ((!open.length && (seen || Date.now() - t0 >= (a.grace != null ? Number(a.grace) : 120) * 1000)) || Date.now() - t0 > 25 * 60000) break;
+        heartbeat(project, quiet);
+        await new Promise((r) => setTimeout(r, 15000));
+      }
+      console.log('ok heartbeat: every worker is back');
+      return;
     } else if (cmd === 'time') {
       const phase = a._[4];
       if (!project || !step || !kind || !['start', 'end'].includes(phase)) throw new Error('usage: events.mjs time <project> <what> <id> <start|end>');
@@ -93,7 +131,7 @@ if (isMain(import.meta.url)) {
       const { review, changed } = reviewMark(project, step, String(kind).split(',').filter(Boolean));
       console.log(`ok review: ${changed} ${step}, ${review.notes.filter((x) => x.status === 'open').length} open`);
       return;
-    } else throw new Error('unknown command (emit|start|end|stage|build|state|review|time)');
+    } else throw new Error('unknown command (emit|start|end|stage|build|state|review|time|heartbeat)');
     console.log(`ok ${cmd}: ${step}`);
   }, HELP);
 }

@@ -31,6 +31,12 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 3. **Frames, when the browser tools allow, for the 2 to 4 `high` entries only:** 3 to 5 screenshots across the animation (start, middle, end; scroll or hover to trigger it), saved as `ROOT/brands/<slug>/refs/motion/<id>-<n>.png` and listed in the entry's `frames` (paths relative to the brand folder). No screen recording, no video download. Skip this without complaint if it would pass the budget.
 4. Write the list to `brand.json` → `site_motion` (format: `SKILLS/video-kit/ARCHITECTURE.md` → "site_motion"), and write `signature_motion` as its one-line summary. A site with no motion worth using gets `"site_motion": []`.
 
+**Save the site's key objects as source (`cast_candidates`)**, so the film's recurring objects are rebuilt once, faithfully, by cheaper workers while the user looks at the brand page. Budget: 60 seconds, a script does it:
+1. As soon as `site-motion.mjs` has finished and `brand.json` has its first version (colours, fonts, logo), run `node SKILLS/video-kit/scripts/site-source.mjs <site url> --brand-dir ROOT/brands/<slug> --project P` (in the background if you are still busy). It opens the page in a headless browser, picks the 3 to 6 most important visual objects (the elements `site_motion` animates, the hero device or illustration, the logo lockup, repeated cards), saves each one's real markup, its matched and computed CSS, its assets and a screenshot under `ROOT/brands/<slug>/refs/source/<id>/`, and writes `cast_candidates` into both `brand.json` files. Never read that CSS yourself.
+2. If the script missed the object that matters most (you can see it on the page), run it again with `--pick <id>=<css selector>` (repeatable) for that element. Canvas, WebGL and video objects get a screenshot and a note only; that is expected.
+3. Correct each candidate's `what` in plain words ("the handheld console", "the cartridge drawer"), and drop candidates that are not worth a component (a cookie banner, a footer link). Keep `cast_candidates` and `site_motion` whenever you rewrite `brand.json`.
+4. `node SKILLS/video-kit/scripts/events.mjs emit P brand-scout progress "Saved the site's console and cartridges"` (name the real objects).
+
 **Add `motion_tokens`** (format: `SKILLS/video-kit/ARCHITECTURE.md` → "motion_tokens"):
 1. **Read the personality** from the site: radius, illustration style, type, photography, any motion the site already has (`@keyframes`, loaders, easing variables), copy voice.
 2. **Map it** with the personality table in `SKILLS/start/reference/handbook/brand-motion.md`.
@@ -50,4 +56,4 @@ Finish with `node SKILLS/video-kit/scripts/events.mjs emit P brand-scout done "B
 
 **Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker brand-scout start` and your last is `... time P worker brand-scout end`. Chain them onto commands you run anyway.
 
-**Return:** 3 lines: brand name and status; the personality in 3 words and the `high` site motions by id; anything you couldn't find (and any font you replaced).
+**Return:** 3 lines: brand name and status; the personality in 3 words, the `high` site motions by id and the cast candidates by id; anything you couldn't find (and any font you replaced).

@@ -132,6 +132,7 @@ async function main() {
       if (!fs.existsSync(d)) return;
       for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
         const p = path.join(d, e.name);
+        if (e.name.startsWith('.')) continue; // custom/.backup (feedback comments being worked on) is not part of the film
         if (e.isDirectory()) walk(p);
         else {
           h.update(path.relative(dir, p));

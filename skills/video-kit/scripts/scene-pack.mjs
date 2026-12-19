@@ -55,7 +55,9 @@ const HARD = `1. **You never render and never bundle.** No \`render.mjs\`, no \`
 11. **Everything from the brand:** colours, fonts, easing, springs and durations through the toolkit. No hex values, no font names, nothing from the brand's \`dont\` list, no gradients unless the brand uses them, no tagline or helper text.
 12. **No empty frames:** the subject is on screen within 3 frames of the cut.
 13. **Could any brand run this shot?** If yes, rebuild it from this brand's product, shapes and signature motion.
-14. **The cast is drawn once.** An object listed under "The cast" is always its component (\`import X from "../cast/X"\`), never a copy you draw again: it must look identical in every shot. You never edit a cast file; if it lacks a state you need, say so in your return.`;
+14. **The cast is drawn once.** An object listed under "The cast" is always its component (\`import X from "../cast/X"\`), never a copy you draw again: it must look identical in every shot. You never edit a cast file; if it lacks a state you need, say so in your return.
+15. **No blank bars where words belong.** A tab, button, sticker, card title or label that shows words on the site shows them in your shot too, from a text field (role \`ui\` or \`label\`). If your shot has no field for one, leave that element out of the frame and name it in your return: never a blank or placeholder shape. The same object carries the same words in every shot it appears in.
+16. **Draw text at least the role's smallest size** ("Text sizes" above); \`size_px\` in \`export const text\` is the size you actually draw, and the check fails below the floor.`;
 
 /** The cast section of the pack: every built component with its import line and props. */
 export function castSection(members) {
