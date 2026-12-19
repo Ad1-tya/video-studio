@@ -3,7 +3,10 @@ import { h, chips, chipsCustom, field, icons, quiet } from "./common.js";
 
 /**
  * buildBrief(data, { onSend, onChat, readOnly, answer, projects, onContinue })
- * data: { brands: [{slug,name,status}], brief? } — brief pre-fills the fields (read-only view of a sent brief).
+ * data: { brands: [{slug,name,status}], brief?, prefill? } — brief pre-fills the fields (read-only view of a sent brief).
+ * data.prefill is answers/brief-prefill.json: { idea?, url?, brand?, type?, format?, length_s?, sound?, references?, footage? }.
+ * Every key present fills its field, which stays editable; one the user has already touched is left alone.
+ * Returns { el, focus, applyPrefill(p) }: call applyPrefill again when the file appears or changes later.
  */
 export function buildBrief(data, opts = {}) {
   const prev = opts.answer?.brief || data.brief || {};
@@ -59,6 +62,39 @@ export function buildBrief(data, opts = {}) {
   const toggle = h("button", { class: "add", type: "button", "aria-expanded": "false", hidden: !!hasMore }, icons.plus(), opts.projects ? "Add footage, references or a project name" : "Add footage or references");
   toggle.addEventListener("click", () => { more.hidden = false; toggle.hidden = true; footage.focus(); });
 
+  // The /start chat's words, filled in once the fields exist. A field the user has touched is never overwritten.
+  const touched = new Set();
+  const touch = (k) => () => touched.add(k);
+  what.addEventListener("input", touch("what"));
+  brandSel.addEventListener("change", touch("brand")); brandSrc.addEventListener("input", touch("brand"));
+  type.addEventListener("click", touch("type")); ratio.addEventListener("click", touch("format")); ratio.addEventListener("input", touch("format"));
+  length.addEventListener("click", touch("length")); voice.addEventListener("click", touch("sound"));
+  footage.addEventListener("input", touch("footage")); refs.addEventListener("input", touch("references"));
+  const fill = (k, fn) => { if (!touched.has(k)) fn(); };
+  let lastPrefill = "";
+  const applyPrefill = (p) => {
+    const key = JSON.stringify(p || null);
+    if (!p || key === lastPrefill) return;
+    lastPrefill = key;
+    const idea = String(p.idea || "").trim(), url = String(p.url || "").trim();
+    if (idea || url) fill("what", () => { what.value = idea && url && !idea.includes(url) ? `${idea} ${url}` : idea || url; what.dispatchEvent(new Event("input")); touched.delete("what"); });
+    if (p.brand || url) fill("brand", () => {
+      const b = String(p.brand || "").trim().toLowerCase();
+      const hit = b && brands.find((x) => x.slug.toLowerCase() === b || String(x.name).toLowerCase() === b);
+      if (hit) brandSel.value = hit.slug;
+      else if (b || !brands.length) { brandSel.value = "__new"; brandSrc.value = String(p.brand || url); }
+      syncBrand();
+    });
+    if (p.type) fill("type", () => type.set(String(p.type).toLowerCase()));
+    if (p.format) fill("format", () => ratio.set([].concat(p.format).map((x) => String(x).replace(":", "x"))));
+    if (Number(p.length_s) > 0) fill("length", () => { lengthTouched = true; fromBrief.hidden = true; length.set(String(Math.round(Number(p.length_s)))); });
+    if (p.sound) fill("sound", () => { voice.set(String(p.sound)); syncVoice(); });
+    if (p.footage) fill("footage", () => { footage.value = String(p.footage); });
+    if (p.references) fill("references", () => { refs.value = [].concat(p.references).join(", "); });
+    if ((p.footage || p.references) && !opts.readOnly) { more.hidden = false; toggle.hidden = true; }
+  };
+  if (!opts.readOnly && !opts.answer?.brief) applyPrefill(data.prefill);
+
   const go = h("button", { class: "btn primary", type: "button" }, "Start");
   go.addEventListener("click", async () => {
     if (!what.value.trim()) { what.focus(); return; }
@@ -101,7 +137,8 @@ export function buildBrief(data, opts = {}) {
         h("h1", { class: "type-display" }, "What are we making?"),
         h("p", { class: "type-lead" }, "You'll approve the brand and the script before anything is built.")),
       form),
-    focus: () => what.focus(),
+    focus: () => { what.focus(); what.setSelectionRange(what.value.length, what.value.length); },
+    applyPrefill,
   };
 }
 
@@ -116,8 +153,9 @@ export function lengthIn(text) {
 
 /** The studio page's brief step. */
 export function mountBrief(el, ctx) {
+  let b = null;
   const render = () => {
-    const b = buildBrief({ brands: ctx.snap.brands || [], brief: ctx.snap.brief }, {
+    b = buildBrief({ brands: ctx.snap.brands || [], brief: ctx.snap.brief, prefill: ctx.snap.briefPrefill }, {
       readOnly: ctx.readOnly,
       answer: ctx.snap.answers?.brief,
       onSend: async (brief) => { await ctx.send("brief", { brief }); },
@@ -127,5 +165,6 @@ export function mountBrief(el, ctx) {
     if (!ctx.readOnly) b.focus();
   };
   render();
-  return { update() {}, destroy() {} };
+  // The prefill file can arrive or change after the page opened: fill what the user has not typed in yet.
+  return { update(n) { if (!ctx.readOnly) b?.applyPrefill(n.snap?.briefPrefill); }, destroy() {} };
 }

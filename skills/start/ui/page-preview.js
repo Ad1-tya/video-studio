@@ -2,7 +2,7 @@
 // beside it, the script (the story as prose, the on-screen titles behind "Timeline") and the look. Right: Claude's
 // activity in a narrow column of its own. The page moves on to Feedback only when state.json says the stage is
 // feedback, which is after Claude's own review and fixes.
-import { h, fileUrl, quiet, toast, addNote, fmt, stepsBar, paintLoader } from "./common.js";
+import { h, fileUrl, quiet, toast, fmt, stepsBar, paintLoader } from "./common.js";
 import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, scriptText, creeper, sceneBoundary, expectedSeconds, learnDuration } from "./live.js";
 
 export { scriptText };
@@ -162,46 +162,52 @@ export function mountPreview(el, ctx) {
   const lead = h("p", { class: "type-lead" });
 
   /* The script: the story as prose. "Timeline" opens the on-screen titles shot by shot, with their times.
-     "Edit script" turns the titles into a box (one per line) with Save. Without a story it is the old line list. */
+     "Edit script" opens a small chat: say what should change, and watch each request go Sent, Claude is updating
+     the script, Updated (state.json script_requests). The story above refreshes in place when the script changes. */
   const story = h("div", { class: "script-story", tabindex: "0", "aria-label": "The story" });
   const text = h("pre", { class: "script-text", tabindex: "0", "aria-label": "The script" });
   const timeline = h("ol", { class: "script-timeline", id: "script-timeline", "aria-label": "On-screen titles", hidden: true });
-  const box = h("textarea", { class: "textarea script-edit", rows: 8, "aria-label": "Edit the on-screen titles, one per line", hidden: true });
   const timelineBtn = h("button", { class: "btn small", type: "button", "aria-expanded": "false", "aria-controls": "script-timeline", hidden: true }, "Timeline");
-  const edit = h("button", { class: "btn small", type: "button" }, "Edit script");
-  const save = h("button", { class: "btn small primary", type: "button", hidden: true }, "Save");
-  const cancel = quiet("Cancel", () => setEditing(false), { hidden: true });
-  let editing = false, open = false;
-  let edited = null; // what the user saved, shown until script.json catches up
+  const edit = h("button", { class: "btn small", type: "button", "aria-expanded": "false", "aria-controls": "script-chat" }, "Edit script");
+  let open = false, chatOpen = false;
+  const sentNow = []; // requests sent from this page that state.json does not list yet: { id, text, ts }
   timelineBtn.addEventListener("click", () => { open = !open; draw(); });
-  const setEditing = (on) => {
-    editing = on;
-    box.hidden = !on; edit.hidden = on; save.hidden = !on; cancel.hidden = !on;
-    if (on) { box.value = edited ?? scriptText(snap.script); box.rows = Math.max(4, box.value.split("\n").length + 1); }
-    draw();
-    if (on) box.focus();
-  };
-  edit.addEventListener("click", () => setEditing(true));
-  save.addEventListener("click", async () => {
-    const v = box.value.replace(/\r/g, "").split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).join("\n").trim();
-    const before = edited ?? scriptText(snap.script);
-    if (v === before) return setEditing(false);
-    save.disabled = true;
-    try { await ctx.send("script", { decision: "edit", text: v, previous: before }); toast("Saved. Claude rebuilds the scenes you changed"); edited = v; setEditing(false); }
+  const thread = h("ol", { class: "chat-thread", "aria-label": "Script changes asked for" });
+  const ask = h("textarea", { class: "textarea", rows: 1, placeholder: "What should change in the script?", "aria-label": "What should change in the script?" });
+  const sendAsk = h("button", { class: "btn small primary", type: "button" }, "Send");
+  const chat = h("div", { class: "script-chat", id: "script-chat", hidden: true }, thread, h("div", { class: "chat-input" }, ask, sendAsk));
+  const submitAsk = async () => {
+    const v = ask.value.trim();
+    if (!v) return ask.focus();
+    const r = { id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, text: v, ts: new Date().toISOString() };
+    sendAsk.disabled = true;
+    try { await ctx.send("script", { decision: "note", general: v, id: r.id, ts: r.ts }); sentNow.push(r); ask.value = ""; draw(); thread.lastElementChild?.scrollIntoView({ block: "nearest" }); }
     catch (e) { toast(String(e.message || e)); }
-    save.disabled = false;
-  });
-  const note = h("textarea", { class: "textarea", rows: 2, placeholder: "Anything Claude should change", "aria-label": "Note for Claude" });
-  const sendNote = h("button", { class: "btn small", type: "button", hidden: true }, "Send note");
-  note.addEventListener("focus", () => (sendNote.hidden = false));
-  sendNote.addEventListener("click", async () => {
-    if (!note.value.trim()) return note.focus();
-    try { await ctx.send("script", { decision: "note", general: note.value.trim() }); note.value = ""; toast("Note sent"); } catch (e) { toast(String(e.message || e)); }
-  });
+    sendAsk.disabled = false;
+    ask.focus();
+  };
+  sendAsk.addEventListener("click", submitAsk);
+  ask.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitAsk(); } });
+  edit.addEventListener("click", () => { chatOpen = !chatOpen; draw(); if (chatOpen) ask.focus(); });
+  const STATUS = { sent: "Sent", working: "Claude is updating the script", done: "Updated" };
+  let threadKey = "";
+  const drawThread = () => {
+    const listed = Array.isArray(snap.state?.script_requests) ? snap.state.script_requests : [];
+    for (let i = sentNow.length - 1; i >= 0; i--) if (listed.some((x) => x.id === sentNow[i].id)) sentNow.splice(i, 1);
+    const all = [...listed.map((x) => ({ id: x.id, text: x.text, status: x.status, note: x.note, ts: x.ts })), ...sentNow.map((x) => ({ ...x, status: "sent" }))]
+      .sort((a, b) => (Date.parse(a.ts) || 0) - (Date.parse(b.ts) || 0));
+    const k = JSON.stringify(all);
+    if (k === threadKey) return;
+    threadKey = k;
+    thread.hidden = !all.length;
+    thread.replaceChildren(...all.map((x) => h("li", { class: "chat-item" },
+      h("p", { class: "chat-ask" }, x.text),
+      h("p", { class: `chat-status is-${x.status}` }, h("span", { class: "dot", "aria-hidden": "true" }), x.status === "failed" ? `Could not${x.note ? `: ${x.note}` : ""}` : STATUS[x.status] || "Sent"))));
+  };
   const scriptCard = h("section", { class: "script-card", "aria-label": "The script" },
-    h("div", { class: "card-head" }, h("h2", { class: "card-title" }, "The script"), h("div", { class: "row card-actions" }, timelineBtn, ...(ctx.readOnly ? [] : [cancel, edit, save]))),
-    story, text, timeline, box,
-    ctx.readOnly ? null : h("div", { class: "note-row" }, addNote("Add note", note), sendNote));
+    h("div", { class: "card-head" }, h("h2", { class: "card-title" }, "The script"), h("div", { class: "row card-actions" }, timelineBtn, ...(ctx.readOnly ? [] : [edit]))),
+    story, text, timeline,
+    ctx.readOnly ? null : chat);
   const lookBox = h("div", {});
   const activityBox = h("div", { class: "activity-scroll" });
 
@@ -212,31 +218,34 @@ export function mountPreview(el, ctx) {
       h("aside", { class: "build-side", "aria-label": "Activity" }, h("h2", { class: "card-title" }, "Activity"), activityBox))));
 
   let lookKey = "", scriptKey = "", activityKey = "";
+  let prevParas = null;
   const drawScript = () => {
     const sc = snap.script;
     const current = scriptText(sc);
-    if (edited != null && current === edited) edited = null;
     const prose = String(sc?.story || "").trim();
     const shots = scriptTimeline(sc);
     const hasTimeline = !!prose && shots.length > 0;
-    const k = JSON.stringify([prose, shots, edited, editing, open]);
+    chat.hidden = !chatOpen;
+    edit.setAttribute("aria-expanded", String(chatOpen));
+    drawThread();
+    const k = JSON.stringify([prose, shots, open]);
     if (k === scriptKey) return;
     scriptKey = k;
-    story.hidden = editing || !prose;
-    text.hidden = editing || !!prose;
-    timelineBtn.hidden = editing || !hasTimeline;
+    story.hidden = !prose;
+    text.hidden = !!prose;
+    timelineBtn.hidden = !hasTimeline;
     timelineBtn.setAttribute("aria-expanded", String(open && hasTimeline));
-    timeline.hidden = editing || !hasTimeline || !open;
-    if (prose) story.replaceChildren(...prose.split(/\n\s*\n/).map((para) => h("p", {}, para.trim())));
-    text.textContent = edited ?? (current || "Claude is writing the script.");
-    // After an edit the timeline shows the saved words in order until script.json catches up.
-    const lines = edited != null ? edited.split("\n") : null;
-    let n = 0;
+    timeline.hidden = !hasTimeline || !open;
+    // When the story changes under the user's eyes, the sentences that are new fade in marked.
+    const paras = prose ? prose.split(/\n\s*\n/).map((x) => x.trim()) : [];
+    if (prose) story.replaceChildren(...paras.map((para) => h("p", { class: prevParas && !prevParas.includes(para) ? "just-changed" : "" }, para)));
+    prevParas = paras.length ? paras : prevParas;
+    text.textContent = current || "Claude is writing the script.";
     timeline.replaceChildren(...shots.map((s, i) => h("li", { class: "tl-shot" },
       h("span", { class: "tl-n", "aria-label": `Shot ${i + 1}` }, h("span", { class: "cap" }, String(i + 1))),
       h("div", { class: "tl-titles" }, ...s.titles.map((t) => h("p", { class: "tl-title" },
         h("span", { class: "tl-t mono" }, t.t_s == null ? "" : fmt(Number(t.t_s))),
-        h("span", { class: "tl-words" }, lines ? lines[n++] ?? t.text : (n++, t.text))))))));
+        h("span", { class: "tl-words" }, t.text)))))));
   };
   const draw = () => {
     const bp = buildProgress(snap, events, { readOnly: ctx.readOnly });

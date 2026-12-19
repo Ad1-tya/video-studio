@@ -3,7 +3,7 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
- *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results> [--serve [--port n]]
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill> [--serve [--port n]]
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
  * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
@@ -139,6 +139,11 @@ if (only) {
     ev("brand-scout", "progress", "Found 5 colours", { pct: 35 });
     ev("story-writer", "start", "Writing three directions");
     ev("story-writer", "progress", "Wrote direction 1 of 3", { pct: 33 });
+  } else if (only === "brief-prefill") {
+    // The /start chat's words, waiting for the Brief page to open: nothing sent yet.
+    fs.rmSync(path.join(P, "answers/brief.json"), { force: true }); fs.rmSync(path.join(P, "brief.json"), { force: true });
+    write("answers/brief-prefill.json", { idea: "A 30 second launch film for Preamb", url: "https://preamb.com", brand: "Preamb", type: "launch", format: ["16x9", "9x16"], length_s: 30, sound: "text", references: ["https://example.com/ref"] });
+    setStage("brief");
   } else if (only === "music-searching" || only === "music-results") {
     // The brand page ready for approval; the user asked for other music ("Find tracks").
     const req = { id: "m1", query: "slow lo-fi piano, no drums", ts: ago(20) };
@@ -163,6 +168,16 @@ if (only) {
       ev("build", "progress", "Scene 4 of 9 rendered");
       for (let k = 1; k <= 9; k++) scene(k, k <= 4 ? "rendered" : k <= 6 ? "compiled" : k <= 8 ? "writing" : "reading");
       step("scenes", "active", 4, 9);
+    } else if (only === "script-requests") {
+      // The build page with the script's change chat: one done, one being updated, one waiting, one that failed.
+      startBuild("first");
+      for (let k = 1; k <= 4; k++) still(k);
+      step("scenes", "active", 4, 9);
+      write("state.json", { stage, step: stage, choices: {}, build, updated: now(), script_requests: [
+        { id: "s1", text: "Make the opening shorter", status: "done", ts: ago(300) },
+        { id: "s2", text: "Say Preamb out loud in the last line", status: "working", ts: ago(120) },
+        { id: "s3", text: "Less about laptops, more about the product", status: "sent", ts: ago(60) },
+        { id: "s4", text: "Add a pricing line", status: "failed", note: "the script is locked after the shot list", ts: ago(30) }] });
     } else if (only === "build-done") {
       startBuild("first");
       for (let k = 1; k <= 9; k++) still(k);

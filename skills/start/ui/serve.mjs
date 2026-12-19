@@ -157,7 +157,7 @@ export function summarise(page, a, snap = {}) {
       L.push("# Script edited on the build page", "", "The on-screen words as the user left them (a beat's words were one line each; a beat may now span two lines). Rebuild only the shots whose words changed:", "", "```", a.text, "```");
       if (a.previous != null) L.push("", "Before:", "", "```", a.previous, "```");
     }
-    else L.push("# Note on the build");
+    else L.push("# Note on the build" + (a.id ? ` (script request ${a.id})` : ""));
     if (a.general?.trim()) L.push("", `Note: ${a.general.trim()}`);
     return L.join("\n");
   }
@@ -279,6 +279,8 @@ function makeSnapshotter(projectDir, root) {
       slug: path.basename(projectDir),
       project: path.relative(root, projectDir) || ".",
       brief: readJson("brief.json"),
+      // answers/brief-prefill.json, written by the director from the /start chat: { idea?, url?, brand?, type?, format?, length_s?, sound?, references?, footage? }
+      briefPrefill: readJson("answers/brief-prefill.json"),
       brand,
       directions,
       script: readJson("script.json"),
@@ -587,6 +589,16 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
           const base = `${path.basename(a.video || "preview").replace(/\.[^.]+$/, "")}-${stamp()}`;
           writeAtomic(path.join(PROJECT, "feedback", `${base}.json`), JSON.stringify(a, null, 2));
           writeAtomic(path.join(PROJECT, "feedback", `${base}.md`), summarise(page, a, snap) + "\n");
+        }
+        // Script requests ("Edit script" chat): answers/script.json holds the latest; every one is also kept in
+        // answers/script-requests.json [{ id, text, ts }] so a second request never overwrites an unread first.
+        if (page === "script" && a.decision === "note" && String(a.general || "").trim()) {
+          const f = path.join(PROJECT, "answers", "script-requests.json");
+          const list = (() => { try { const x = JSON.parse(fs.readFileSync(f, "utf8")); return Array.isArray(x) ? x : []; } catch { return []; } })();
+          a.id = String(a.id || `s${Date.now().toString(36)}`).slice(0, 40);
+          a.ts = a.ts || a.at;
+          list.push({ id: a.id, text: String(a.general).trim(), ts: a.ts });
+          writeAtomic(f, JSON.stringify(list, null, 2));
         }
         writeAtomic(path.join(PROJECT, "answers", `${page}.json`), JSON.stringify(a, null, 2));
         const words = { brief: "You sent the brief", brand: "You approved the brand, direction and music", script: "You approved the script", feedback: a.action === "final" ? "You asked for the final video" : "You sent your notes", final: "You asked for another format" };

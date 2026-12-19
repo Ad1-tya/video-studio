@@ -170,6 +170,13 @@ export function chipsCustom(options, { multi = false, value, placeholder = "", c
   wrap.style.alignItems = "center";
   // set("25") picks a matching chip, or "Custom" with the value in its box.
   wrap.set = (v) => {
+    if (multi) {
+      const list = [].concat(v), ok = list.filter((x) => options.some(([o]) => o === x)), extra = list.filter((x) => !ok.includes(x));
+      base.set(extra.length ? [...ok, "__custom"] : ok);
+      input.hidden = !extra.length;
+      input.value = extra[0] || "";
+      return;
+    }
     const known = options.some(([o]) => o === v);
     base.set(known ? v : "__custom");
     input.hidden = known;

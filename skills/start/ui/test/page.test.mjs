@@ -322,3 +322,20 @@ test("sent notes: each shows queued, working on its shot, or done from the revis
   assert.equal(noteStatus({ t: null }, bp).label, "Working");
   assert.equal(noteStatus({ shot_id: 2 }, mk([], "done")).state, "done");
 });
+
+test("brief page: prefill from answers/brief-prefill.json (keys, touched fields kept, served in the snapshot)", () => {
+  const src = fs.readFileSync(path.join(UI, "page-brief.js"), "utf8");
+  for (const k of ["idea", "url", "brand", "type", "format", "length_s", "sound", "references", "footage"]) assert.match(src, new RegExp(`p\\.${k}\\b`), k);
+  assert.match(src, /applyPrefill\(n\.snap\?\.briefPrefill\)/);
+  assert.match(src, /touched\.has\(k\)/);
+  assert.match(fs.readFileSync(path.join(UI, "serve.mjs"), "utf8"), /briefPrefill: readJson\("answers\/brief-prefill\.json"\)/);
+});
+
+test("script chat: requests carry id and ts, are kept in answers/script-requests.json, and read script_requests", () => {
+  const src = fs.readFileSync(path.join(UI, "page-preview.js"), "utf8");
+  assert.match(src, /decision: "note", general: v, id: r\.id, ts: r\.ts/);
+  assert.match(src, /snap\.state\?\.script_requests/);
+  assert.match(src, /Claude is updating the script/);
+  assert.doesNotMatch(src, /Add note|Anything Claude should change/);
+  assert.match(fs.readFileSync(path.join(UI, "serve.mjs"), "utf8"), /script-requests\.json/);
+});
