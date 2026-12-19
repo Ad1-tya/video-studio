@@ -3,7 +3,7 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
- *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading> [--serve [--port n]]
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results> [--serve [--port n]]
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
  * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
@@ -17,6 +17,7 @@
  *   revision       after notes: "Applying your notes" with its own steps
  *   feedback-revision  notes sent, the revision under way: stays on Feedback with the revision strip and per-note states
  *   feedback-loading   stage "feedback" before the preview file exists: the Feedback skeleton
+ *   music-searching / music-results  brand page ready, a "Find tracks" request sent: the Music loader / the found tracks
  *   feedback       stage "feedback": preview, Comments, the Text tab (shots.json `text` fields with limits) and
  *                  Claude review with the one note it could not fix
  * --serve also starts the page for that state with a pretend renderer, so "Apply changes" on the Text tab can be
@@ -138,6 +139,16 @@ if (only) {
     ev("brand-scout", "progress", "Found 5 colours", { pct: 35 });
     ev("story-writer", "start", "Writing three directions");
     ev("story-writer", "progress", "Wrote direction 1 of 3", { pct: 33 });
+  } else if (only === "music-searching" || only === "music-results") {
+    // The brand page ready for approval; the user asked for other music ("Find tracks").
+    const req = { id: "m1", query: "slow lo-fi piano, no drums", ts: ago(20) };
+    write("brand.json", fullBrand); write("directions.json", dirs); write("script.json", script);
+    const found = only === "music-results" ? [{ id: "w1", title: "Rainy Keys", artist: "Lofium", file: "music/calm.mp3", reason: "Soft piano, no drums" }, { id: "w2", title: "Late Hour", artist: "Pixelwave", file: "music/groove.mp3", reason: "Slow lo-fi, warm" }] : [];
+    write("music/track.json", { ...track, alternatives: [...track.alternatives, ...found] });
+    write("answers/music-request.json", req);
+    setStage("brand");
+    write("state.json", { stage: "brand", step: "brand", choices: {}, music_search: { id: "m1", query: req.query, status: only === "music-results" ? "done" : "searching", added: found.map((x) => x.id) }, updated: now() });
+    ask("brand");
   } else {
     write("brand.json", fullBrand); write("directions.json", dirs); write("music/track.json", track); write("script.json", script);
     write("shots.json", shotsJson); write("video.json", videoJson);

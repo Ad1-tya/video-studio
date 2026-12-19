@@ -86,3 +86,27 @@ test("wantsBanner", async () => {
   assert.equal(wantsBanner({}), false);
   assert.equal(wantsBanner({ message: "x", banner: true }), true);
 });
+
+test("POST /api/music-request: same Host/Origin rules, plain text up to 200 characters, written to answers/music-request.json", async () => {
+  const post = (b, headers = {}) => req("/api/music-request", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof b === "string" ? b : JSON.stringify(b) });
+  const file = path.join(P, "answers", "music-request.json");
+  assert.equal((await post({ query: "x" }, { Origin: "http://evil.example" })).code, 403);
+  assert.equal((await post({ query: "x" }, { Host: `evil.example:${port}` })).code, 403);
+  assert.ok(!fs.existsSync(file));
+  for (const bad of [{}, { query: "   " }, { query: 5 }, { query: "a".repeat(201) }, { query: "line\u0000break" }, "not json"]) assert.equal((await post(bad)).code, 400, JSON.stringify(bad));
+  assert.ok(!fs.existsSync(file));
+  const ok = await post({ query: "  slow   lo-fi piano " });
+  assert.equal(ok.code, 200);
+  const r = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(r.query, "slow lo-fi piano");
+  assert.equal(JSON.parse(ok.body).id, r.id);
+  assert.match(r.ts, /^\d{4}-/);
+  // The page's data carries the request, and tracks a search added come on top of Claude's four.
+  fs.mkdirSync(path.join(P, "music"), { recursive: true });
+  fs.writeFileSync(path.join(P, "music", "track.json"), JSON.stringify({ id: "t", title: "T", alternatives: ["a", "b", "c", "d", "e"].map((id) => ({ id, title: id })).concat([{ id: "f", title: "f", query: "slow lo-fi piano" }, { id: "g", title: "g" }]) }));
+  fs.writeFileSync(path.join(P, "state.json"), JSON.stringify({ music_search: { id: r.id, query: r.query, status: "done", added: ["g"] } }));
+  await new Promise((res) => setTimeout(res, 300));
+  const snap = JSON.parse((await req("/api/project")).body || "{}");
+  assert.equal(snap.musicRequest?.id, r.id);
+  assert.deepEqual(snap.alternatives.map((x) => x.id), ["a", "b", "c", "d", "f", "g"]);
+});

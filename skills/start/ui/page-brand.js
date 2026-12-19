@@ -1,6 +1,6 @@
 // Page 2: direction, music and brand on one page, in the order they arrive. Sections fill in as directions.json,
 // music/track.json and brand.json appear. Nothing to fill in: check it and press Approve.
-import { h, icons, quiet, assetUrl, thumbImage, skeleton, addNote, toast, fileUrl, stepsBar } from "./common.js";
+import { h, icons, quiet, assetUrl, thumbImage, skeleton, addNote, toast, fileUrl, stepsBar, paintLoader } from "./common.js";
 import { running, creeper, expectedSeconds, learnDuration } from "./live.js";
 
 const IMG = /\.(svg|png|jpe?g|webp|gif|avif)$/i;
@@ -233,10 +233,11 @@ export function mountBrand(el, ctx) {
       } }, on ? icons.pause() : icons.play());
   };
   let musicKey = "";
+  let sentReq = null, searchErr = null; // the "Find tracks" request just sent, until the page's data carries it
   function drawMusic() {
     const t = snap.track, alts = snap.alternatives || [];
     if (track == null && t) track = t.id;
-    const key = JSON.stringify([t, alts, track, playing]);
+    const key = JSON.stringify([t, alts, track, playing, snap.state?.music_search, snap.musicRequest?.id, sentReq, searchErr, !!snap.brand]);
     if (key === musicKey) return;
     musicKey = key;
     const head = h("div", { class: "section-head" }, h("h2", { class: "type-h3", id: "music-h" }, "Music"));
@@ -254,7 +255,41 @@ export function mountBrand(el, ctx) {
         one ? null : ro ? (on ? h("span", { class: "tag" }, "Chosen") : null)
           : h("button", { class: `btn small use${on ? " on" : ""}`, type: "button", "aria-pressed": String(on), onclick: () => { track = x.id; musicKey = ""; drawMusic(); syncApprove(); } }, on ? "✓ Chosen" : "Use this"));
     };
-    musicBox.replaceChildren(head, h("div", { class: "alts" }, ...(ro ? all.filter((x) => x.id === track || one) : all).map(row)));
+    // Tracks a "Find tracks" request added: one group per query, the newest on top, under a small divider.
+    const ms = snap.state?.music_search || null;
+    const added = new Set([].concat(ms?.added || []).map(String));
+    const groupOf = (x) => x.query || (added.has(String(x.id)) ? ms?.query : null);
+    const found = alts.filter((x) => groupOf(x));
+    const plain = [t, ...alts.filter((x) => !groupOf(x))];
+    const queries = [...new Set(found.map(groupOf))].reverse();
+    const req = snap.musicRequest || sentReq;
+    const waiting = !ro && req && (!ms || ms.id !== req.id || ms.status === "searching");
+    const outcome = !waiting && ms && req && ms.id === req.id ? ms.status : null;
+    const finding = () => { const l = h("div", { class: "loader", "aria-hidden": "true" }, ...[0, 1, 2, 3, 4].map((i) => h("i", { style: { animationDelay: `${i * 0.14}s` } }))); paintLoader(l, snap.brand); return h("div", { class: "music-finding", role: "status" }, l, h("span", {}, "Finding tracks")); };
+    const groups = [
+      waiting ? h("div", { class: "alts music-group" }, h("p", { class: "group-q" }, req.query), finding()) : null,
+      outcome === "none" ? h("div", { class: "alts music-group" }, h("p", { class: "group-q" }, ms.query || req.query), h("p", { class: "hint" }, "Nothing found for that. Try other words.")) : null,
+      outcome === "failed" ? h("div", { class: "alts music-group" }, h("p", { class: "group-q" }, ms.query || req.query), h("p", { class: "hint" }, ms.note || "The search didn't work. Try again.")) : null,
+      ...queries.map((q) => h("div", { class: "alts music-group" }, h("p", { class: "group-q" }, q), ...found.filter((x) => groupOf(x) === q).map(row))),
+    ].filter(Boolean);
+    const input = h("input", { class: "input", type: "text", maxlength: 200, placeholder: "Describe the music you want", "aria-label": "Describe the music you want", disabled: waiting });
+    const go = h("button", { class: "btn small", type: "button", disabled: waiting }, "Find tracks");
+    const submit = async () => {
+      const q = input.value.trim();
+      if (!q) return input.focus();
+      go.disabled = input.disabled = true;
+      try {
+        const r = await fetch("/api/music-request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || "Couldn't send that.");
+        sentReq = { id: j.id, query: q };
+      } catch (e) { go.disabled = input.disabled = false; toast(String(e.message || e)); return; }
+      musicKey = ""; drawMusic();
+    };
+    go.addEventListener("click", submit);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+    const list = ro ? all.filter((x) => x.id === track || one) : plain;
+    musicBox.replaceChildren(head, ...groups, h("div", { class: "alts" }, ...list.map(row)), ro ? null : h("div", { class: "music-find" }, input, go));
   }
 
   /* ---------- approve */

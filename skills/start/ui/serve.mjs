@@ -244,7 +244,12 @@ function makeSnapshotter(projectDir, root) {
     const track = readJson("music/track.json");
     let alternatives = track?.alternatives || readJson("music/alternatives.json") || readJson("music/candidates.json") || [];
     if (!Array.isArray(alternatives)) alternatives = alternatives.alternatives || alternatives.tracks || [];
-    alternatives = alternatives.filter((t) => t && (!track || String(t.id) !== String(track.id))).slice(0, 4);
+    alternatives = alternatives.filter((t) => t && (!track || String(t.id) !== String(track.id)));
+    // Claude's own options stay at four; tracks found by a "Find tracks" request (named by state.json music_search.added,
+    // or carrying their `query`) come on top of those.
+    const searched = new Set([].concat(readJson("state.json")?.music_search?.added || []).map(String));
+    const isFound = (t) => !!t.query || searched.has(String(t.id));
+    alternatives = [...alternatives.filter((t) => !isFound(t)).slice(0, 4), ...alternatives.filter(isFound)];
     // Every option should be playable on the page: when a track names no sound but its file is already in
     // music/ (<id>.mp3 and the like), point at it.
     const withSound = (t) => {
@@ -286,6 +291,7 @@ function makeSnapshotter(projectDir, root) {
       reviewNotes: readJson("review.json") || readJson("review-notes.json"),
       credits: readText("credits.txt") || readText("music/credits.txt"),
       answers,
+      musicRequest: readJson("answers/music-request.json"),
       pending,
       previews,
       // Still frames from render.mjs --stills, one per scene, as they appear (half-written files left out).
@@ -555,6 +561,19 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
         const r = textJobs.submit(Array.isArray(b?.edits) ? b.edits : b && b.shot != null ? [b] : []);
         return json(res, r.body, r.code);
       }
+      if (p === "/api/music-request" && req.method === "POST") {
+        let b;
+        try { b = JSON.parse((await body(req, 4096)) || "{}"); } catch { return json(res, { ok: false, error: "The request wasn't JSON." }, 400); }
+        const q = typeof b?.query === "string" ? b.query.replace(/\s+/g, " ").trim() : "";
+        if (!q) return json(res, { ok: false, error: "Say what kind of music you want." }, 400);
+        if (q.length > 200 || /[\u0000-\u001f\u007f]/.test(q)) return json(res, { ok: false, error: "Use plain words, up to 200 characters." }, 400);
+        const r = { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, query: q, ts: new Date().toISOString() };
+        writeAtomic(path.join(PROJECT, "answers", "music-request.json"), JSON.stringify(r, null, 2));
+        appendEvent(PROJECT, { step: "music", kind: "answered", who: "user", msg: `You asked for other music: ${q}` });
+        readEvents();
+        snap = snapper.build(); sig = snapper.signature(); broadcast("snap", snap);
+        return json(res, { ok: true, id: r.id });
+      }
       const m = p.match(/^\/api\/answer\/([a-z]+)$/);
       if (m && req.method === "POST") {
         const page = m[1];
@@ -646,6 +665,18 @@ export async function wait({ root, project, page, timeoutMin = 30, fresh = false
       const snapDirs = (() => { try { const d = JSON.parse(fs.readFileSync(path.join(PROJECT, "directions.json"), "utf8")); return Array.isArray(d) ? d : d.directions; } catch { return []; } })();
       process.stdout.write(summarise(page, a, { directions: snapDirs }) + `\n\nSaved: ${path.relative(root, ans)}\n`);
       process.exit(0);
+    }
+    // The user asked for other music on the brand page: hand it over at once (not an approval) so the director can
+    // search, then wait again. A request already in the file when the wait starts is returned immediately; each
+    // request id is handed over once (answers/music-request.seen), so the next wait re-arms for a newer one.
+    if (page === "brand") {
+      const mr = (() => { try { return JSON.parse(fs.readFileSync(path.join(PROJECT, "answers", "music-request.json"), "utf8")); } catch { return null; } })();
+      const seenId = (() => { try { return fs.readFileSync(path.join(PROJECT, "answers", "music-request.seen"), "utf8").trim(); } catch { return ""; } })();
+      if (mr?.id && mr.id !== seenId) {
+        writeAtomic(path.join(PROJECT, "answers", "music-request.seen"), mr.id + "\n");
+        process.stdout.write(`MUSIC REQUEST (not an approval; run the same wait again afterwards)\n${JSON.stringify({ event: "music-request", id: mr.id, query: mr.query })}\n`);
+        process.exit(0);
+      }
     }
     await new Promise((r) => setTimeout(r, 400));
   }

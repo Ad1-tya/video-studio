@@ -64,3 +64,28 @@ test("use chat instead", async () => {
   assert.equal(code, 0);
   assert.match(out, /chose chat/);
 });
+
+test("music request: wait brand returns it at once (not an approval), once per request id, and re-arms", async () => {
+  const root = tmp();
+  const d = path.join(root, "Projects/demo/answers");
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, "music-request.json"), JSON.stringify({ id: "m1", query: "slow lo-fi piano", ts: new Date().toISOString() }));
+  const t0 = Date.now();
+  const a = await runWait(root, "brand", ["--timeout", "0.1"]);
+  assert.equal(a.code, 0);
+  assert.ok(Date.now() - t0 < 3000);
+  const [first, second] = a.out.split("\n");
+  assert.match(first, /^MUSIC REQUEST \(not an approval/);
+  assert.deepEqual(JSON.parse(second), { event: "music-request", id: "m1", query: "slow lo-fi piano" });
+  assert.doesNotMatch(a.out, /APPROVED/);
+  // Handed over once: the same wait now just waits.
+  assert.equal((await runWait(root, "brand", ["--timeout", "0.02"])).code, 2);
+  // A newer request (sent while a wait is pending) ends that wait.
+  const w = runWait(root, "brand", ["--timeout", "0.2"]);
+  setTimeout(() => fs.writeFileSync(path.join(d, "music-request.json"), JSON.stringify({ id: "m2", query: "calmer, strings", ts: new Date().toISOString() })), 700);
+  const b = await w;
+  assert.equal(b.code, 0);
+  assert.equal(JSON.parse(b.out.split("\n")[1]).id, "m2");
+  // Other pages never return it.
+  assert.equal((await runWait(root, "script", ["--timeout", "0.02"])).code, 2);
+});
