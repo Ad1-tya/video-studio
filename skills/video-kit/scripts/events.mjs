@@ -28,13 +28,14 @@ const HELP = `usage:
                   earlier steps become done; build.percent is recomputed and never runs backwards.
                   Refused (exit 1) while a scene or fix worker is still at work (a start in logs/timing.jsonl without
                   its end): scenes done, fixes done, cut active, preview active|done. --force only if a worker died.
-  events.mjs build <project> scene <id> <reading|writing|compiled|rendered> [--label "The comb opens"]
+  events.mjs build <project> scene <id> <reading|writing|compiled|rendered> [--label "The comb opens"] [--model sonnet]
                   one scene's progress (25, 70, 90, 100 %) in build.scenes; safe to call from parallel workers
   events.mjs music-search <project> <request id> <searching|done|none|failed> [--query "..."] [--added id,id] [--note "..."]
                   state.json music_search { id, query, status, added, note? } for the user's own music request (brand page)
   events.mjs state <project> key=value ...        other keys (engine, brand, direction_id, track_id, files.preview ...)
   logs/timing.jsonl (stages, build steps, stops, scenes and every kit script log themselves; workers add):
-  events.mjs time <project> <what> <id> <start|end>   e.g. time P worker brand-scout start
+  events.mjs time <project> <what> <id> <start|end> [--model sonnet]   e.g. time P worker brand-scout start --model sonnet
+                  (--model on a start records which model the worker ran on, to compare cost and quality)
   events.mjs heartbeat <project> [--quiet 60] [--watch [--grace 120]]   while scene/fix workers are open and the page has been silent
                   for --quiet s, emit "Still writing scene 3, 4 (1 min 20 s)"; --watch repeats every 15 s until all are back
   review.json:
@@ -82,7 +83,7 @@ if (isMain(import.meta.url)) {
       if (step === 'scene') {
         const [, , , id, status] = a._;
         if (!id || !status) throw new Error('usage: events.mjs build <project> scene <id> <reading|writing|compiled|rendered>');
-        st = buildScene(project, id, status, { label: a.label });
+        st = buildScene(project, id, status, { label: a.label, model: a.model });
         console.log(`ok build: scene ${id} ${status}, ${st.build.percent}%`);
         return;
       }
@@ -120,7 +121,7 @@ if (isMain(import.meta.url)) {
     } else if (cmd === 'time') {
       const phase = a._[4];
       if (!project || !step || !kind || !['start', 'end'].includes(phase)) throw new Error('usage: events.mjs time <project> <what> <id> <start|end>');
-      mark(project, step, kind, phase);
+      mark(project, step, kind, phase, a.model ? { model: String(a.model) } : {});
       console.log(`ok time: ${step} ${kind} ${phase}`);
       return;
     } else if (cmd === 'state') {

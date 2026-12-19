@@ -30,7 +30,7 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   if (Object.keys(s.stages).length) console.log(`stages: ${Object.entries(s.stages).map(([k, v]) => `${k} ${fmt(v)}`).join(', ')}`);
   const w = Math.max(...s.tasks.map((r) => `${r.what} ${r.id}`.length), 10);
   console.log(`${'task'.padEnd(w)}  started   runs  time`);
-  for (const r of s.tasks) console.log(`${`${r.what} ${r.id}`.padEnd(w)}  ${String(r.first).slice(11, 19)}  ${String(r.runs).padStart(4)}  ${r.open ? 'running' : fmt(r.ms)}${r.who === 'user' ? '  (user)' : ''}${r.cached ? `  (${r.cached} from cache)` : ''}`);
+  for (const r of s.tasks) console.log(`${`${r.what} ${r.id}`.padEnd(w)}  ${String(r.first).slice(11, 19)}  ${String(r.runs).padStart(4)}  ${r.open ? 'running' : fmt(r.ms)}${r.who === 'user' ? '  (user)' : ''}${r.cached ? `  (${r.cached} from cache)` : ''}${r.models ? `  [${r.models.join(', ')}]` : ''}`);
   for (const r of s.repeats) console.log(`repeat: ${r}`);
   console.log(`ok timing: ${s.tasks.length} tasks, ${fmt(s.total_ms)}, ${s.repeats.length} repeat${s.repeats.length === 1 ? '' : 's'}`);
 }, HELP);

@@ -111,7 +111,7 @@ export function buildScenes(project, scenes) {
 }
 
 /** One scene's status: pending | reading | writing | compiled | rendered (pct 0, 25, 70, 90, 100). Workers call it. */
-export function buildScene(project, id, status, { label } = {}) {
+export function buildScene(project, id, status, { label, model } = {}) {
   if (!(status in SCENE_PCT)) throw new Error(`bad scene status "${status}" (use ${Object.keys(SCENE_PCT).join(', ')})`);
   let was, fix = false;
   const out = update(project, (state) => {
@@ -122,7 +122,7 @@ export function buildScene(project, id, status, { label } = {}) {
     was = sc.status;
     // a scene that was already compiled and is being written again is a fix: logged apart, so it is not a repeat
     if ((status === 'reading' || status === 'writing') && (was === 'compiled' || was === 'rendered')) sc.fixing = true;
-    fix = !!sc.fixing;
+    fix = !!sc.fixing || state.build.kind === 'revision'; // a revision's scene work is a fix, not a second first build
     if (status === 'compiled') delete sc.fixing;
     if (label) sc.label = label;
     sc.status = status;
@@ -130,7 +130,7 @@ export function buildScene(project, id, status, { label } = {}) {
     settle(state.build);
   });
   const what = fix ? 'fix' : 'scene';
-  if ((status === 'reading' && was !== 'reading') || (status === 'writing' && was !== 'reading' && was !== 'writing')) mark(project, what, id, 'start');
+  if ((status === 'reading' && was !== 'reading') || (status === 'writing' && was !== 'reading' && was !== 'writing')) mark(project, what, id, 'start', model ? { model: String(model) } : {});
   else if (status === 'compiled' && (was === 'reading' || was === 'writing')) mark(project, what, id, 'end');
   return out;
 }

@@ -81,7 +81,7 @@ export function summary(lines) {
     const k = `${e.what}\u0000${e.id}`;
     const r = rows.get(k) ?? { what: e.what, id: e.id, runs: 0, ms: 0, first: e.ts, open: false, cached: 0, ends: 0 };
     if (e.who === 'user') r.who = 'user';
-    if (e.phase === 'start') { r.runs++; r.open = true; }
+    if (e.phase === 'start') { r.runs++; r.open = true; if (e.model) r.models = [...new Set([...(r.models ?? []), e.model])]; }
     else { r.open = false; r.ends++; if (typeof e.ms === 'number') r.ms += e.ms; if (e.cached === true) r.cached++; }
     rows.set(k, r);
   }

@@ -45,6 +45,27 @@ export async function castMissing(src, shot, dir) {
   return want.filter((n) => built.has(n) && !imported.includes(n));
 }
 
+/** What the director reads instead of the scene's code (the advise step): which cast members, text fields, hand-offs
+ *  and beats the scene really uses, and the static problems a reviewer would send back. -> { line, problems: [string] } */
+export function sceneSummary(src, shot = {}, next = null, castNames = []) {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const cast = [...new Set([...code.matchAll(/from\s*['"][^'"]*cast\/([\w-]+)['"]/g)].map((m) => m[1]))];
+  const fields = Object.keys(shot?.text && typeof shot.text === 'object' ? shot.text : {});
+  const read = fields.filter((f) => new RegExp(`(useText\\(\\s*|field=\\{?\\s*)["'\`]${f}["'\`]`).test(code));
+  const handIn = !!shot?.in?.move, handOut = !!next?.in?.move;
+  // hand-offs and beats can be hit by hand (a rect, a time): only the toolkit's calls are certain, so they are noted, not failed
+  const usesIn = /useHandoff|useCarryIn|<Shared\b|handoff\??\.in|\bPinned\b|useFrameRect/.test(code);
+  const usesOut = /useHandoff|useCarryOut|<Shared\b|handoff\??\.out|\bPinned\b|useFrameRect/.test(code);
+  const beats = (code.match(/useBeats\(|\.at\(\s*\d|\bbeat/gi) ?? []).length;
+  const problems = [];
+  const unread = fields.filter((f) => !read.includes(f));
+  if (unread.length) problems.push(`text field${unread.length > 1 ? 's' : ''} ${unread.join(', ')} never drawn (useText("${unread[0]}") or <FitText field="${unread[0]}">)`);
+  const missingCast = [shot?.cast ?? []].flat().filter((n) => castNames.includes(n) && !cast.includes(n));
+  if (missingCast.length) problems.push(`cast ${missingCast.join(', ')} listed for the shot and not imported`);
+  const line = `cast ${cast.join(',') || '-'}; text ${read.length}/${fields.length}; hand-off in ${handIn ? (usesIn ? 'yes' : 'by hand?') : '-'}, out ${handOut ? (usesOut ? 'yes' : 'by hand?') : '-'}; beats ${beats || 'by hand?'}${shot?.site_motion ? `; site motion ${[shot.site_motion].flat().join(',')}` : ''}`;
+  return { line, problems };
+}
+
 /** The limits a scene declares for its text fields: `export const text = { headline: { max_chars: 22, hard_max_chars: 30, max_lines: 2 } }`.
  *  Returns the object, null when there is no such export, or throws when it is not a plain literal. */
 export function declaredLimits(src) {
@@ -147,6 +168,13 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   // the cast: a shot that lists cast members uses their components instead of redrawing those objects
   const castWarn = shot ? await castMissing(src, shot, dir) : [];
   if (castWarn.length) r.warnings.push(`the shot lists cast member${castWarn.length > 1 ? 's' : ''} ${castWarn.join(', ')} and the scene does not import ${castWarn.length > 1 ? 'them' : 'it'}: use ${castWarn.map((n) => `import ${n} from "../cast/${n}"`).join('; ')} instead of drawing ${castWarn.length > 1 ? 'them' : 'it'} again`);
+  let summary = null;
+  if (shot) {
+    const all = readJson(shotsFile, {}).shots ?? [];
+    const next = all[all.findIndex((x) => x.scene === name) + 1] ?? null;
+    summary = sceneSummary(src, shot, next, (readJson(path.join(dir, 'cast.json'), {}).members ?? []).map((m) => m.name));
+    if (summary.problems.length) r.warnings.push(...summary.problems.filter((p) => !(castWarn.length && p.startsWith('cast '))));
+  }
   if (!a['no-mark'] && shot) try { buildScene(dir, shot.id, 'compiled'); } catch {}
-  console.log(`ok check-scene: ${name} ${r.checked ? 'compiles' : 'has a default export (compile not checked: the engine is not installed yet)'} (${r.ms} ms)${limited ? `, limits for ${limited} text field${limited > 1 ? 's' : ''} written` : ''}${r.warnings.length ? `; warning: ${r.warnings.join('; ')}` : ''}`);
+  console.log(`ok check-scene: ${name} ${r.checked ? 'compiles' : 'has a default export (compile not checked: the engine is not installed yet)'} (${r.ms} ms)${limited ? `, limits for ${limited} text field${limited > 1 ? 's' : ''} written` : ''}${r.warnings.length ? `; warning: ${r.warnings.join('; ')}` : ''}${summary ? ` | summary: ${summary.line}` : ''}`);
 }, HELP);

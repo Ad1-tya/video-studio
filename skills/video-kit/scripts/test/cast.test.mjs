@@ -261,3 +261,15 @@ test('check-scene fails a text field drawn under the smallest size that reads fo
     assert.match(run(path.join(scripts, 'check-scene.mjs'), P, 's03', '--no-mark').stdout, /^ok check-scene: s03/);
   } finally { rm(P); }
 });
+
+test('check-scene summary: what the scene really uses, and the static problems the director sends back', async () => {
+  const { sceneSummary } = await import('../check-scene.mjs');
+  const shot = { id: 2, scene: 's02', text: { headline: { value: 'Open', role: 'headline' }, kicker: { value: 'New', role: 'label' } }, in: { move: 'object-carry' }, cast: ['Device'] };
+  const good = 'import Device from "../cast/Device";\nconst B = useBeats(); const h = useHandoff();\nconst t = useText("headline");\n<FitText field="kicker" />';
+  const r = sceneSummary(good, shot, { in: { move: 'match-cut' } }, ['Device']);
+  assert.equal(r.line, 'cast Device; text 2/2; hand-off in yes, out yes; beats 1');
+  assert.deepEqual(r.problems, []);
+  const bad = sceneSummary('const t = useText("headline");', shot, { in: { move: 'match-cut' } }, ['Device']);
+  assert.match(bad.line, /text 1\/2; hand-off in by hand\?, out by hand\?; beats by hand\?/);
+  assert.deepEqual(bad.problems.map((p) => p.split(' ').slice(0, 3).join(' ')), ['text field kicker', 'cast Device listed']);
+});
