@@ -63,7 +63,8 @@ may use. None is an obligation.
 
 1. **Report:** `node KIT/scripts/events.mjs time P worker film-author start --model opus` and
    `node KIT/scripts/events.mjs build P scenes active --model opus`.
-2. **Read the storyboard as a film** (two minutes, no code): the cuts against the bar times, what carries across
+2. **Say what you are doing while no scene is being written** (the page is quiet otherwise): one plain line each time, `node KIT/scripts/events.mjs emit P build progress "Looking at the pricing section of the site"` (then "Setting up the type and colours", "Checking the first two scenes").
+   **Read the storyboard as a film** (two minutes, no code): the cuts against the bar times, what carries across
    each, the one moment it builds to. Adjust the times in `shots.json` now if the cuts want other beats.
 3. **Shared code stays small:** one file for what truly recurs in this brand (its type styles, colours, easing, and
    an object only if the storyboard brings it back in several shots). No "world" to build first, no background or

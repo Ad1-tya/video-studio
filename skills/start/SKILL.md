@@ -113,6 +113,7 @@ normal build. Use it only when the user asks for it by name.
 - **The author stops early** (a usage limit, a crash, it returns without `check` done): `resume.mjs P` says which scenes are left. Resume it (SendMessage) when its agent is still there; otherwise a fresh `film-author` in mode `build` reads the code first and writes only what is left. Say "Picking the film up where it stopped".
 - **A scene will not compile:** the film still renders and that shot draws its fallback; the author's `review.json` holds an open note for it.
 - **A look cannot render** (the stills fail): the author carries on with `check-scene.mjs` alone and says so in its return and in an open note.
+- **Music cannot be downloaded** (`music-fetch` errors; a blocked network): try the next option once; if none downloads, say so on the page within a minute (`emit P music progress "Couldn't download the music, so this cut has none. Add a track on the Feedback page or in notes"`) and build without music. **Never ask the user to download a file, and never wait on it.** `music-search` (new tracks from Pixabay) needs a browser Claude can drive; in a plain terminal skip it and say the library's picks are the options.
 - **A helper fails:** the author does the job itself or leaves it out; never wait on a helper more than 5 minutes.
 - **The preview render fails:** read the one `error:` line, fix the cause (usually a scene that throws: hand it to the author), render once more.
 

@@ -52,7 +52,8 @@ export function progressPanel({ stills = false, build = false, video: extVideo =
       const v = c.pct >= 100 ? 100 : c.status === "waiting" || c.status === "pending" ? c.pct : sceneCreep.get(c.id).next(c.pct, sceneBoundary(c.pct), expectedSeconds("scene") / 2, elapsed, bp.key);
       li.classList.toggle("is-done", c.pct >= 100);
       li.classList.toggle("is-idle", v <= 0);
-      li.querySelector(".scene-pct").textContent = `${Math.floor(v)}%`;
+      // A scene nobody has started says so in words; a row of 0% reads as a stuck build.
+      li.querySelector(".scene-pct").textContent = v < 1 ? "Next up" : v >= 100 ? "Done" : `${Math.floor(v)}%`;
       li.querySelector("i").style.width = `${v.toFixed(2)}%`;
       const bar = li.querySelector(".progress-bar");
       bar.setAttribute("aria-valuenow", String(Math.floor(v)));
