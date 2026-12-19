@@ -311,3 +311,19 @@ export function segmented(options, value, onChange, label = "View") {
   };
   return { el, set, setHidden, get: () => value, setCount(id, n) { const c = counts[id]; if (!c) return; c.hidden = !n; c.firstChild.textContent = n ? String(n) : ""; } };
 }
+
+// The small loader's bars take the project's brand colours, skipping any too close to the page background.
+// Grey (the stylesheet's default) until a brand exists.
+export function loaderInks(brand) {
+  const lum = (hex) => { const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(String(hex || "").trim()); if (!m) return null; let x = m[1]; if (x.length === 3) x = [...x].map((c) => c + c).join(""); const n = parseInt(x, 16); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
+  const bg = typeof document !== "undefined" ? getComputedStyle(document.body).backgroundColor.match(/\d+/g) : null;
+  const bgL = bg ? lum("#" + bg.slice(0, 3).map((v) => (+v).toString(16).padStart(2, "0")).join("")) : 0.02;
+  return (brand?.colors || []).map((c) => c.hex).filter((hex) => { const l = lum(hex); return l != null && (Math.max(l, bgL) + 0.05) / (Math.min(l, bgL) + 0.05) >= 1.8; });
+}
+export function paintLoader(loader, brand) {
+  const inks = loaderInks(brand);
+  const key = inks.join();
+  if (loader.dataset.inks === key) return;
+  loader.dataset.inks = key;
+  [...loader.children].forEach((bar, i) => { bar.style.background = inks.length ? inks[i % inks.length] : ""; });
+}

@@ -259,9 +259,19 @@ test("activity: the same line several times in a row shows once, newest first", 
 
 test("brand page: Direction, Music, Brand in that order; every playable track has a play button", () => {
   const src = fs.readFileSync(path.join(UI, "page-brand.js"), "utf8");
-  assert.match(src, /finding\.el, dirBox, musicBox, brandBox/);
+  assert.match(src, /finding\.el, h\("div", \{ class: "brand-grid" \}, h\("div", \{ class: "brand-main" \}, dirBox, musicBox\), h\("div", \{ class: "brand-side" \}, brandBox\)\)/);
+  const css = fs.readFileSync(path.join(UI, "studio.css"), "utf8");
+  assert.match(css, /@media \(min-width: 68\.75rem\) \{[^@]*\.brand-grid \{ grid-template-columns: minmax\(0, 1\.6fr\) minmax\(0, 1fr\)[^@]*\.brand-side \{ position: sticky/);
   assert.match(src, /"Directions"[\s\S]*"Music"[\s\S]*"Brand"/);
   assert.match(src, /preview_url/);
   assert.doesNotMatch(src, /Not downloaded yet|Change track/);
   for (const f of ["app.js", "live.js", "page-preview.js", "page-brand.js", "test/fake-project.mjs"]) assert.doesNotMatch(fs.readFileSync(path.join(UI, f), "utf8").replace(/replace\(\/This is the slow part\/gi/, ""), /This is the slow part/, f);
+});
+
+test("build page: no empty stills placeholder; loader bars take brand colours", () => {
+  const css = fs.readFileSync(path.join(UI, "studio.css"), "utf8");
+  assert.doesNotMatch(css, /still-stack\.empty::after/);
+  assert.match(fs.readFileSync(path.join(UI, "page-preview.js"), "utf8"), /stack\.hidden = !list\.length/);
+  assert.match(fs.readFileSync(path.join(UI, "page-preview.js"), "utf8"), /paintLoader\(loader, snap\?\.brand\)/);
+  assert.match(fs.readFileSync(path.join(UI, "common.js"), "utf8"), /export function paintLoader/);
 });

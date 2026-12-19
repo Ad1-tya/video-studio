@@ -41,9 +41,10 @@ export function mountBrand(el, ctx) {
   finding.el.classList.add("finding");
   finding.el.hidden = true;
 
-  el.replaceChildren(h("div", { class: "page" },
+  // Wide screens: Direction and Music on the left, Brand on the right (CSS); narrow: one column in this order.
+  el.replaceChildren(h("div", { class: "page brand-page" },
     h("div", { class: "head" }, h("h1", { class: "type-display" }, "Direction, music and brand"), lead),
-    finding.el, dirBox, musicBox, brandBox), ro ? null : footer);
+    finding.el, h("div", { class: "brand-grid" }, h("div", { class: "brand-main" }, dirBox, musicBox), h("div", { class: "brand-side" }, brandBox))), ro ? null : footer);
 
   const busy = (...steps) => { const r = running(events); return r && steps.includes(r.step); };
   const brandBusy = () => !!snap.brand && (snap.brand.partial === true || snap.brand.status === "partial" || busy("brand", "brand-scout"));

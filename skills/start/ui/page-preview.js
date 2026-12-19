@@ -2,7 +2,7 @@
 // beside it, the script (the story as prose, the on-screen titles behind "Timeline") and the look. Right: Claude's
 // activity in a narrow column of its own. The page moves on to Feedback only when state.json says the stage is
 // feedback, which is after Claude's own review and fixes.
-import { h, fileUrl, quiet, toast, addNote, fmt, stepsBar } from "./common.js";
+import { h, fileUrl, quiet, toast, addNote, fmt, stepsBar, paintLoader } from "./common.js";
 import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, scriptText, creeper, sceneBoundary, expectedSeconds, learnDuration } from "./live.js";
 
 export { scriptText };
@@ -20,7 +20,7 @@ export function progressPanel({ stills = false, build = false } = {}) {
   const fill = h("i");
   const barEl = steps ? steps.bar : h("div", { class: "progress-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Progress" }, fill);
   const sceneGrid = h("ol", { class: "scene-grid", "aria-label": "Scenes", hidden: true });
-  const stack = stills ? h("div", { class: "still-stack empty", role: "img", "aria-label": "Scenes appear here as they are built" }) : null;
+  const stack = stills ? h("div", { class: "still-stack empty", hidden: true, role: "img", "aria-label": "Scenes appear here as they are built" }) : null;
   const el = h("div", { class: "progress-panel" },
     h("div", { class: "progress-main" }, h("div", { class: "progress-top" }, loader, h("div", { class: "progress-text" }, now, age), pctEl), steps ? steps.el : barEl, sceneGrid),
     stack);
@@ -77,12 +77,14 @@ export function progressPanel({ stills = false, build = false } = {}) {
         h("img", { src: fileUrl(s.file), alt: "" }), h("figcaption", {}, h("span", { class: "cap" }, `Scene ${s.scene ?? i + 1}`))));
     });
     stack.classList.toggle("empty", !list.length);
+    stack.hidden = !list.length;
   };
   const draw = () => {
     const run = running(events);
     const last = events[events.length - 1];
     const work = [...events].reverse().find((e) => !quietEvent(e));
     drawStills();
+    paintLoader(loader, snap?.brand);
     if (build) {
       const bp = buildProgress(snap || {}, events, { readOnly });
       el.classList.toggle("done", bp.done);
