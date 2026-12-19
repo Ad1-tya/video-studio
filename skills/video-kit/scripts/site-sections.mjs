@@ -16,7 +16,7 @@ import { isMain } from './lib/paths.mjs';
 import { withLock } from './lib/events.mjs';
 import { findChrome, openBrowser, extractInPage, matchedCss, download, rewriteUrls } from './site-source.mjs';
 
-const HELP = `usage: site-sections.mjs <url> [--project P] [--brand-dir DIR] [--max 12] [--budget 60] [--chrome path]
+const HELP = `usage: site-sections.mjs <url> [--project P] [--brand-dir DIR] [--max 12] [--budget 90] [--chrome path]
                          [--scheme light|dark] [--force] [--append]
   captures the page section by section: sections/<id>/{shot.png, text.md, element.html, computed.css, styles.css,
   assets/, notes.md} and an index of { id, n, kind, heading, words, text_file, shot, source_dir, ground, size, images,
@@ -27,7 +27,7 @@ const HELP = `usage: site-sections.mjs <url> [--project P] [--brand-dir DIR] [--
   --force captures again. --append captures a second page (e.g. /work, /pricing) into the same index: the sections
   already there stay, the new ones are numbered after them, get the page's path as "page" and the page slug in their id
   (s9-work-case-studies); the first section of an appended page is never the hero.
-  Budget: --budget seconds in all (default 60); what is done is kept. Prints "ok site-sections: N sections (kinds) -> dir"
+  Budget: --budget seconds in all (default 90); what is done is kept. Prints "ok site-sections: N sections (kinds) -> dir"
   or "ok site-sections: skipped (why)".`;
 const VIEW = { width: 1440, height: 900 };
 export const KINDS = ['hero', 'problem', 'solution', 'process', 'features', 'proof', 'testimonials', 'logos', 'pricing', 'faq', 'cta', 'footer', 'other'];
@@ -95,17 +95,51 @@ export function notesFor(e, { fonts = [], skipped = [], truncated = false, url =
   return [
     `# ${e.id}: ${e.kind}${e.heading ? `, "${e.heading}"` : ''}`,
     `A ${e.kind} section of ${url || 'the page'}${e.page && e.page !== '/' ? ` (${e.page})` : ''}, ${e.size[0]} x ${e.size[1]} px at a ${VIEW.width} px window, on ${e.ground ?? 'an unknown ground'}. ${e.words} words, ${e.images.length} saved image${e.images.length === 1 ? '' : 's'}, ${e.cards} repeated card${e.cards === 1 ? '' : 's'}${e.motion.length ? `, the site motion ${e.motion.map((m) => `\`${m}\``).join(', ')}` : ''}.${fonts.length ? ` Fonts: ${fonts.join(', ')}.` : ''}`,
-    e.pinned ? 'The section pins one scene while the page scrolls: shot.png is that scene, not the whole scroll track.' : '',
+    e.pinned ? `The section pins one scene while the page scrolls: shot.png is that scene${e.shots?.length > 1 ? ` (${e.shots.slice(1).map((x) => '`' + x + '`').join(', ')} are later moments of the scroll)` : ''}, not the whole scroll track.` : '',
+    e.unsettled ? 'Unsettled: the numbers or words on this section were still changing when it was photographed, so shot.png may not match text.md exactly.' : '',
     'Files: `shot.png` (the section as shown), `text.md`, `element.html` (nodes tagged `data-cs`), `computed.css`, `styles.css`, `assets/`.',
     truncated ? 'element.html is long: computed.css covers only its first 400 nodes.' : '',
     ...skipped.map((s) => `Skipped: ${s}.`), '',
   ].filter((x) => x !== '').join('\n\n') + '\n';
 }
 
+/** True when the last `need` readings (strings) are all the same: the section has stopped changing. */
+export const isSettled = (readings, need = 3) => readings.length >= need && readings.slice(-need).every((r) => r === readings[readings.length - 1]);
+
+/** Lines of several text.md readings joined, each line once, in the order first seen (text that fades in at some scroll positions). */
+export const unionText = (texts) => { const seen = new Set(), out = []; for (const t of texts) for (const l of String(t ?? '').split('\n')) if (l.trim() && !seen.has(l)) { seen.add(l); out.push(l); } return out.join('\n'); };
+
+/** Order shot indexes of settled stills [{ f, legible }] (legible = words fully readable, not clipped or faded): the first is the
+ *  one with most readable words (within 10% of the best, nearest `target`; when every still reads the same, the latest one, the scene
+ *  has finished revealing), the rest follow by scroll position. */
+export function orderStills(items, target = 0.4) {
+  const top = Math.max(0, ...items.map((i) => i.legible ?? 0));
+  const best = items.map((it, i) => ({ ...it, i })).filter((it) => (it.legible ?? 0) >= top * 0.9);
+  const allTied = best.length === items.length && best.every((x) => x.legible === best[0].legible);
+  const rep = allTied ? best.reduce((a, b) => (b.f > a.f ? b : a)) : best.reduce((a, b) => (Math.abs(b.f - target) < Math.abs(a.f - target) ? b : a));
+  return [rep.i, ...items.map((_, i) => i).filter((i) => i !== rep.i).sort((a, b) => items[a].f - items[b].f)];
+}
+/** Scroll fractions (0..1 of a pin's scroll range) probed to find where the pinned scene is in view. */
+export const PIN_PROBES = [0.005, 0.04, 0.08, 0.14, 0.25, 0.32, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+/** Of probed positions [{ f, cover }] (cover = share of the viewport the section's own scene fills), the stills to shoot:
+ *  the first is the representative one (good cover, nearest `target`), then up to max-1 more at least `gap` apart. [] if none is good. */
+export function pickStills(probes, { min = 0.7, target = 0.4, max = 3, gap = 0.15 } = {}) {
+  const good = probes.filter((p) => p.cover >= min);
+  if (!good.length) return [];
+  const rep = good.reduce((a, b) => (Math.abs(b.f - target) < Math.abs(a.f - target) ? b : a));
+  const out = [rep];
+  while (out.length < max) {
+    const next = good.filter((p) => !out.includes(p) && out.every((o) => Math.abs(o.f - p.f) >= gap)).sort((a, b) => Math.min(...out.map((o) => Math.abs(b.f - o.f))) - Math.min(...out.map((o) => Math.abs(a.f - o.f))))[0];
+    if (!next) break;
+    out.push(next);
+  }
+  return [out[0], ...out.slice(1).sort((a, b) => a.f - b.f)].map((p) => p.f);
+}
+
 /** Index paths (relative to the folder holding sections/) made absolute against `base`. */
-export const absolutize = (list, base) => list.map((e) => ({ ...e, text_file: e.text_file && path.join(base, e.text_file), shot: e.shot && path.join(base, e.shot), source_dir: e.source_dir && path.join(base, e.source_dir), images: (e.images ?? []).map((i) => path.join(base, i)) }));
+export const absolutize = (list, base) => list.map((e) => ({ ...e, text_file: e.text_file && path.join(base, e.text_file), shot: e.shot && path.join(base, e.shot), ...(e.shots ? { shots: e.shots.map((x) => path.join(base, x)) } : {}), source_dir: e.source_dir && path.join(base, e.source_dir), images: (e.images ?? []).map((i) => path.join(base, i)) }));
 /** The same list with a prefix on every path ("refs/": relative to the brand folder, as brand.json keeps them). */
-export const prefixed = (list, prefix) => list.map((e) => ({ ...e, text_file: e.text_file && prefix + e.text_file, shot: e.shot && prefix + e.shot, source_dir: e.source_dir && prefix + e.source_dir, images: (e.images ?? []).map((i) => prefix + i) }));
+export const prefixed = (list, prefix) => list.map((e) => ({ ...e, text_file: e.text_file && prefix + e.text_file, shot: e.shot && prefix + e.shot, ...(e.shots ? { shots: e.shots.map((x) => prefix + x) } : {}), source_dir: e.source_dir && prefix + e.source_dir, images: (e.images ?? []).map((i) => prefix + i) }));
 /** A sections file's list, whether it is a bare array or { sections }. */
 export const listOf = (j) => (Array.isArray(j) ? j : Array.isArray(j?.sections) ? j.sections : []);
 const samePage = (a, b) => { try { const x = new URL(a), y = new URL(b); return x.host === y.host && x.pathname.replace(/\/$/, '') === y.pathname.replace(/\/$/, ''); } catch { return true; } };
@@ -153,8 +187,8 @@ function discoverInPage(motionSel, maxN) {
   const clean = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
   const INL = new Set(['a', 'span', 'strong', 'em', 'b', 'i', 'br', 'small', 'mark', 'code', 'sup', 'sub', 'u', 'abbr', 'time', 'cite', 's', 'wbr', 'label']);
   const pathOf = (el) => { const bits = []; for (let p = el; p && p !== document.body; p = p.parentElement) bits.unshift(`${p.localName}:nth-child(${[...p.parentElement.children].indexOf(p) + 1})`); return 'body > ' + bits.join(' > '); };
-  return list.map(({ el, g }, i) => {
-    el.dataset.vsCand = String(i);
+  // the words of one section as the page shows them right now (read again later, once the section has settled)
+  const read = (el) => {
     const lines = [], seen = new Set();
     const emit = (t, li) => { if (!t || !/\p{L}|\d/u.test(t)) return; const l = li ? `- ${t}` : t; if (seen.has(l)) return; seen.add(l); lines.push(l); };
     const walk = (e) => {
@@ -167,9 +201,17 @@ function discoverInPage(motionSel, maxN) {
       emit(clean(e.innerText ?? e.textContent), e.localName === 'li');
     };
     walk(el);
-    const text = lines.join('\n');
     const headEl = el.querySelector('h1, h2, h3');
     const heading = clean(headEl?.innerText) || clean(lines.find((l) => !l.startsWith('#') && l.length < 90)?.replace(/^- /, '')) || '';
+    // finite animations still running inside the section (a count-up, a reveal): a change here means "not settled yet"
+    let anim = 0;
+    try { for (const a of el.getAnimations({ subtree: true })) { const t = a.effect?.getComputedTiming?.(); if (a.playState === 'running' && t && Number.isFinite(t.endTime)) anim++; } } catch {}
+    return { lines, text: lines.join('\n'), heading, anim };
+  };
+  window.__vsRead = (i) => { const r = read(list[i].el); return { text: r.text, heading: r.heading, anim: r.anim }; };
+  return list.map(({ el, g }, i) => {
+    el.dataset.vsCand = String(i);
+    const { lines, text, heading } = read(el);
     // counts
     const vis = (e, w, h) => { const r = e.getBoundingClientRect(); return r.width >= w && r.height >= h && live(e); };
     const imgs = [...el.querySelectorAll('img, picture img')].filter((e) => vis(e, 24, 12));
@@ -220,7 +262,14 @@ async function capture(url, { exe, motion, max, deadline, secDir, scheme, pageUr
       return r.result.value;
     };
     // scroll slowly to the bottom once (lazy content, scroll reveals), then back to the top and let it settle
-    await ev(`(async () => { for (let y = 0, k = 0; k < 40; k++) { const h = Math.min(document.documentElement.scrollHeight, 24000); if (y >= h) break; y += 500; scrollTo(0, y); await new Promise((r) => setTimeout(r, 140)); } await new Promise((r) => setTimeout(r, 400)); scrollTo(0, 0); await document.fonts?.ready; await new Promise((r) => setTimeout(r, 700)); })()`, true).catch(() => {});
+    await ev(`(async () => { for (let y = 0, k = 0; k < 40; k++) { const h = Math.min(document.documentElement.scrollHeight, 24000); if (y >= h) break; y += 500; scrollTo(0, y); await new Promise((r) => setTimeout(r, 140)); } await new Promise((r) => setTimeout(r, 400)); scrollTo(0, 3); await new Promise((r) => setTimeout(r, 200)); scrollTo(0, 0); await document.fonts?.ready; await new Promise((r) => setTimeout(r, 700)); })()`, true).catch(() => {});
+    // the sweep leaves scroll-driven scenes in their "already scrolled past" state (a later section stays slid over a pinned hero):
+    // load the page again (lazy files are cached now) so every section is photographed as a visitor meets it, top to bottom.
+    const again = b.once('Page.loadEventFired', Math.max(1000, Math.min(15000, deadline - Date.now() - 25000)));
+    await b.send('Page.reload', {}, sid).catch(() => {});
+    await again.catch(() => {});
+    await ev('document.fonts?.ready.then(() => 1)', true).catch(() => {});
+    await sleep(1200);
     const motionSel = motion.filter((m) => m.where?.selector).map((m) => [m.id, String(m.where.selector).replace(/::?(before|after|hover|focus|focus-visible|active|first-line|first-letter|placeholder|marker)\b/g, '').trim()]).filter(([, s]) => s);
     const found = await ev(`(${discoverInPage})(${JSON.stringify(motionSel)}, ${Math.max(1, max)})`);
     if (!found?.length) throw new Error('no sections found on the page');
@@ -235,6 +284,73 @@ async function capture(url, { exe, motion, max, deadline, secDir, scheme, pageUr
     for (const f of found) {
       if (Date.now() > t1 && out.length) { note = `the time ran out after ${out.length} of ${found.length} sections`; break; }
       const [rx, ry, rw, rh] = f.rect;
+      // as a visitor sees it: scrolled to (so scroll reveals fire), then waited on until the words and the running
+      // animations stop changing (a count-up, a fade-in), at most ~4 s; the words are read at that same moment as the picture.
+      const scrollTo_ = (y) => ev(`scrollTo(0, ${Math.max(0, Math.round(y))})`).catch(() => {});
+      const settle = async () => {
+        const t0 = Date.now(), sigs = [];
+        let read = null;
+        for (;;) {
+          read = await ev(`window.__vsRead(${f.idx})`).catch(() => null);
+          if (!read) return { read: { text: f.text, heading: f.heading }, sig: '', unsettled: false };
+          sigs.push(`${read.text}|${read.anim}`);
+          if (isSettled(sigs, 3)) return { read, sig: sigs[sigs.length - 1], unsettled: false };
+          if (Date.now() - t0 > 4000 || Date.now() > deadline - 3000) return { read, sig: sigs[sigs.length - 1], unsettled: sigs.length < 2 || sigs[sigs.length - 1] !== sigs[sigs.length - 2] };
+          await sleep(300);
+        }
+      };
+      const shoot = async (name, clip, beyond) => {
+        try {
+          const shot = await b.send('Page.captureScreenshot', { format: 'png', ...(beyond ? { captureBeyondViewport: true } : {}), clip: { ...clip, scale: 1 } }, sid);
+          shots.push([name, Buffer.from(shot.data, 'base64')]);
+          return true;
+        } catch (e) { note = `a screenshot failed (${e.message})`; return false; }
+      };
+      const shots = [], reads = [];
+      let unsettled = false;
+      // a pinned scene (a sticky stage the page scrolls through) is found by looking: scroll across its range and keep the
+      // positions where the section's own scene fills the viewport (a later section can slide over it); canvases are in a
+      // viewport screenshot, so the still is taken of the viewport itself, never of an element.
+      const stills = [];
+      if (f.pin) {
+        const range = Math.max(0, rh - f.pin);
+        const probes = [];
+        for (const fr of PIN_PROBES) {
+          await scrollTo_(ry + fr * range);
+          await sleep(200);
+          const m = await ev(`(() => { const el = document.querySelector('[data-vs-cand="${f.idx}"]'); if (!el) return { cover: 0, legible: 0 }; let hit = 0, tot = 0; for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.15, 0.4, 0.65, 0.9]) { tot++; const e = document.elementFromPoint(innerWidth * fx, innerHeight * fy); if (e && el.contains(e)) hit++; } let legible = 0; for (const t of el.querySelectorAll('h1, h2, h3, p, a, span, li, div')) { if (t.children.length || !(t.textContent || '').trim()) continue; const r = t.getBoundingClientRect(); if (r.width < 4 || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) continue; let o = 1; for (let q = t; q && q !== document.body; q = q.parentElement) o *= +getComputedStyle(q).opacity; if (o < 0.9) continue; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (h && (t === h || t.contains(h))) legible += (t.textContent || '').trim().split(/\\s+/).length; } return { cover: hit / tot, legible }; })()`).catch(() => ({ cover: 0, legible: 0 }));
+          probes.push({ f: fr, cover: m.cover });
+        }
+        stills.push(...(pickStills(probes).length ? pickStills(probes) : [0.4]).map((fr) => ({ f: fr, y: ry + fr * range })));
+      }
+      if (stills.length) {
+        const got = [];
+        for (let k = 0; k < stills.length; k++) {
+          if (k > 0 && Date.now() > t1) break;
+          await scrollTo_(stills[k].y);
+          await sleep(200);
+          const st = await settle();
+          const y = await ev('scrollY').catch(() => stills[k].y);
+          const n0 = shots.length;
+          const ok = await shoot('x', { x: 0, y, width: VIEW.width, height: VIEW.height }, false);
+          const after = await ev(`window.__vsRead(${f.idx})`).catch(() => null);
+          const legible = await ev(`(() => { const el = document.querySelector('[data-vs-cand="${f.idx}"]'); let n = 0; for (const t of el.querySelectorAll('*')) { if (t.children.length || !(t.textContent || '').trim()) continue; const r = t.getBoundingClientRect(); if (r.width < 4 || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) continue; let o = 1; for (let q = t; q && q !== document.body; q = q.parentElement) o *= +getComputedStyle(q).opacity; if (o < 0.9) continue; let okp = true; if (okp) n += (t.textContent || '').trim().split(/\\s+/).length; } return n; })()`).catch(() => 0);
+          if (ok && shots.length > n0) got.push({ f: stills[k].f, legible, buf: shots.pop()[1], read: st.read, unsettled: st.unsettled || (after ? `${after.text}|${after.anim}` !== st.sig : false) });
+        }
+        const order = got.length ? orderStills(got) : [];
+        order.forEach((gi, k) => { shots.push([k === 0 ? 'shot.png' : `shot-${k + 1}.png`, got[gi].buf]); });
+        if (order.length) { unsettled = got[order[0]].unsettled; reads.push(got[order[0]].read, ...order.slice(1).map((gi) => got[gi].read)); }
+      } else {
+        await scrollTo_(ry - 80);
+        await sleep(150);
+        const st = await settle();
+        await shoot('shot.png', { x: Math.max(0, rx), y: Math.max(0, ry), width: Math.max(1, Math.min(rw, 1440)), height: Math.max(1, Math.min(rh, 1800)) }, true);
+        const after = await ev(`window.__vsRead(${f.idx})`).catch(() => null);
+        reads.push(st.read);
+        unsettled = st.unsettled || (after ? `${after.text}|${after.anim}` !== st.sig : false);
+      }
+      // the words and the heading as they were at the moment of the picture (a pinned scene: all moments, each line once)
+      if (reads.length) { f.text = unionText(reads.map((r) => r.text)) || f.text; f.heading = reads.map((r) => r.heading).find(Boolean) || f.heading; }
       const kind = kindFor({ n, heading: f.heading, text: f.text, tag: f.tag, counts: { ...f.counts, last: f === found[found.length - 1] }, allowHero: !appendMode });
       let id = sectionId(n, { idAttr: f.idAttr, heading: f.heading, kind, pageSlug: appendMode ? pageSlug(page) : '' });
       while (existingIds.has(id)) id += '-b';
@@ -242,14 +358,7 @@ async function capture(url, { exe, motion, max, deadline, secDir, scheme, pageUr
       const dir = path.join(secDir, id);
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
-      // as the page shows it: scrolled to, its reveal given a moment
-      // a section that pins one scene while the page scrolls is shown as that scene (the pane), not its empty scroll track
-      await ev(`scrollTo(0, ${Math.max(0, Math.round(f.pin ? ry : ry - 80))})`).catch(() => {});
-      await sleep(650);
-      try {
-        const shot = await b.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: Math.max(0, rx), y: Math.max(0, ry), width: Math.max(1, Math.min(rw, 1440)), height: Math.max(1, Math.min(f.pin || rh, 1800)), scale: 1 } }, sid);
-        fs.writeFileSync(path.join(dir, 'shot.png'), Buffer.from(shot.data, 'base64'));
-      } catch (e) { note = `a screenshot failed (${e.message})`; }
+      for (const [name, buf] of shots) fs.writeFileSync(path.join(dir, name), buf);
       fs.writeFileSync(path.join(dir, 'text.md'), f.text + '\n');
       const skipped = [];
       let x = null, assets = [];
@@ -264,7 +373,7 @@ async function capture(url, { exe, motion, max, deadline, secDir, scheme, pageUr
       const rel = `sections/${id}`;
       const heading = f.heading.slice(0, 120);
       const entry = { id, n, kind, heading, words: wordCount(f.text), text_file: `${rel}/text.md`, shot: `${rel}/shot.png`, source_dir: rel, ground: f.ground,
-        size: [Math.round(rw), Math.round(rh)], images: assets.map((a) => `${rel}/${a}`), cards: f.counts.cards, motion: f.motion, clip: null, ...(f.pin ? { pinned: true } : {}), page, url: pageUrl, top: Math.round(ry), selector: f.selector };
+        size: [Math.round(rw), Math.round(rh)], images: assets.map((a) => `${rel}/${a}`), cards: f.counts.cards, motion: f.motion, clip: null, ...(f.pin ? { pinned: true } : {}), ...(shots.length > 1 || f.pin ? { shots: shots.map(([nm]) => `${rel}/${nm}`) } : {}), ...(unsettled ? { unsettled: true } : {}), page, url: pageUrl, top: Math.round(ry), selector: f.selector };
       out.push({ entry, f, dir, skipped, truncated: !!x?.truncated, idx: f.idx, dl: x ? true : false });
       n++;
     }
@@ -337,7 +446,7 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   const kept = append ? existing : [];
   let r;
   try {
-    r = await capture(url, { exe, motion, max: Number(a.max) || 12, deadline: Date.now() + (Number(a.budget) || 60) * 1000, secDir, scheme: a.scheme === 'dark' ? 'dark' : 'light', pageUrl: url, start: nextNumber(kept), appendMode: append, page, existingIds: new Set(kept.map((e) => e.id)) });
+    r = await capture(url, { exe, motion, max: Number(a.max) || 12, deadline: Date.now() + (Number(a.budget) || 90) * 1000, secDir, scheme: a.scheme === 'dark' ? 'dark' : 'light', pageUrl: url, start: nextNumber(kept), appendMode: append, page, existingIds: new Set(kept.map((e) => e.id)) });
   } catch (e) { return skip(e.message || e); }
   done([...kept, ...r.entries], '', r.note ? `; ${r.note}` : '');
 }, HELP);

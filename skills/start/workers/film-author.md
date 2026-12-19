@@ -79,7 +79,8 @@ may use. None is an obligation.
    change later simply renders again, so never hold back a fix for that.
 7. **Look 3, the whole film:** `node KIT/scripts/look.mjs P full` (one still a second, shot numbers on each). Read it
    as a viewer: empty or flat stretches, tiny or crowded text, something off brand, a cut that does not join, a
-   stretch that looks like a slideshow, **neighbouring shots with the same composition, or a run of shots with no real
+   stretch that looks like a slideshow, **a frame that is empty or nearly empty at a cut (step through each cut: the
+   outgoing or the incoming subject is always on screen)**, **neighbouring shots with the same composition, or a run of shots with no real
    material in them** (compare against the storyboard). Fix what you find, then look only at what you changed
    (`look.mjs P shots --scenes <ids>`). Two rounds of fixes at most.
 8. **Close:** write `P/review.json` as `{ "round": 1, "version": "author", "notes": [...] }` with one note per thing you

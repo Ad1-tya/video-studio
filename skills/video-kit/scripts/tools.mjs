@@ -141,6 +141,12 @@ async function install(a) {
     const c = npmSpawn('npx', ['remotion', 'browser', 'ensure']);
     const r = spawnSync(c.file, c.args, { cwd: engineDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...c.options });
     say(r.status === 0 ? 'browser: ready' : 'browser: could not ensure, Remotion will try again at render time');
+    // The studio only ever uses the copy in node_modules/.remotion. A second copy beside it (about 460 MB, left by an
+    // earlier download from another folder) is dead weight: remove it.
+    const stray = path.join(engineDir, '.remotion');
+    if (fs.existsSync(path.join(engineDir, 'node_modules', '.remotion', 'chrome-headless-shell')) && fs.existsSync(stray)) {
+      try { fs.rmSync(stray, { recursive: true, force: true }); say('browser: removed a duplicate copy'); } catch {}
+    }
   }
   // extras
   if (need.includes('captions') || need.includes('footage')) {
