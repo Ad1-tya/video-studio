@@ -13,6 +13,7 @@
  *         timed out (exit 2) can simply run again and still sees an answer sent in between.
  *
  * Endpoints: GET /api/project (snapshot), GET /api/stream (SSE: snap, history, ev), POST /api/answer/<page>,
+ * POST /api/text { edits: [{ shot, field, value }] } (change on-screen words and re-render those scenes; text-edit.mjs),
  * POST /api/notify (Claude Code Notification hook), GET /api/probe?p= (ffprobe), GET /api/thumbs?p=,
  * POST /api/upload?name=, GET /file?p=, GET /asset?p= (brand files), GET /api/ping.
  * Never requires npm packages. Listens on 127.0.0.1 only.
@@ -25,6 +26,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { createTextJobs } from "./text-edit.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PAGES = ["brief", "brand", "script", "feedback", "final"];
@@ -398,7 +400,7 @@ export async function probe(file) {
 
 /* ------------------------------------------------------------ serve */
 
-export async function serve({ root, project, port = 4321, noOpen = false, hours = 12 }) {
+export async function serve({ root, project, port = 4321, noOpen = false, hours = 12, textRunner, exitOnStop = true }) {
   const PROJECT = path.resolve(root, project);
   if (!exists(PROJECT)) fs.mkdirSync(PROJECT, { recursive: true });
   const discovery = path.join(PROJECT, ".studio.json");
@@ -469,6 +471,12 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
     const own = (() => { try { const j = JSON.parse(fs.readFileSync(path.join(root, "Brand", "brand.json"), "utf8")); return j.slug === s || (j.name && j.name === snap.brand?.name); } catch { return false; } })();
     return [PROJECT, path.join(PROJECT, "public"), snap.brand?.dir && path.resolve(root, snap.brand.dir), s && path.join(root, "brands", s), own && path.join(root, "Brand")].filter(Boolean);
   };
+
+  // Text edits from the Feedback page: one job at a time, the commands from argv arrays (text-edit.mjs).
+  const textJobs = createTextJobs({
+    projectDir: PROJECT, ...(textRunner ? { runner: textRunner } : {}),
+    emit: (kind, msg, extra = {}) => { appendEvent(PROJECT, { step: "text", kind, msg, ...extra }); readEvents(); },
+  });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -541,6 +549,12 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
         await fsp.writeFile(file, Buffer.concat(chunks));
         return json(res, { ok: true, file: path.relative(PROJECT, file) });
       }
+      if (p === "/api/text" && req.method === "POST") {
+        let b;
+        try { b = JSON.parse((await body(req, 1 << 20)) || "{}"); } catch { return json(res, { ok: false, errors: [{ error: "The request wasn't JSON." }] }, 400); }
+        const r = textJobs.submit(Array.isArray(b?.edits) ? b.edits : b && b.shot != null ? [b] : []);
+        return json(res, r.body, r.code);
+      }
       const m = p.match(/^\/api\/answer\/([a-z]+)$/);
       if (m && req.method === "POST") {
         const page = m[1];
@@ -574,8 +588,12 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
     try { const d = JSON.parse(fs.readFileSync(discovery, "utf8")); if (d.pid === process.pid) fs.rmSync(discovery); } catch {}
     cleanThumbs();
   };
-  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { cleanup(); process.exit(0); });
-  setTimeout(() => { cleanup(); process.exit(0); }, hours * 3600 * 1000).unref();
+  if (exitOnStop) {
+    for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { cleanup(); process.exit(0); });
+    setTimeout(() => { cleanup(); process.exit(0); }, hours * 3600 * 1000).unref();
+  }
+  let ready;
+  const listening = new Promise((r) => (ready = r));
 
   server.on("listening", () => {
     const url = `http://127.0.0.1:${server.address().port}/`;
@@ -583,6 +601,7 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
     // The /start skill's Notification hook reads this to reach the open page from any folder.
     try { const h = process.env.VIDEO_STUDIO_HOME || path.join(os.homedir(), ".video-studio"); fs.mkdirSync(h, { recursive: true }); fs.writeFileSync(path.join(h, "studio-port"), String(server.address().port)); } catch {}
     console.log(`Studio page: ${url}`);
+    ready({ port: server.address().port, url, textJobs, close: async () => { await textJobs.idle(); cleanup(); for (const c of clients) c.end(); await new Promise((r) => server.close(r)); } });
     if (!noOpen) {
       const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
       try { spawn(opener, [url], { stdio: "ignore", detached: true }).unref(); } catch {}
@@ -593,6 +612,7 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
     server.listen(port, "127.0.0.1");
   };
   listen(port);
+  return listening;
 }
 
 /* ------------------------------------------------------------ wait */

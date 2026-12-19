@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { currentStep, feedbackOpen, buildProgress, stepLabel, reviewNotes, reviewRunning, scriptTimeline, scriptText, running, norm, quietEvent, chatWait, creeper, sceneList, sceneBoundary } from "../live.js";
+import { currentStep, feedbackOpen, buildProgress, stepLabel, reviewNotes, reviewRunning, scriptTimeline, scriptText, running, norm, quietEvent, chatWait, creeper, sceneList, sceneBoundary, textFields } from "../live.js";
 import { activityLines } from "../page-preview.js";
 import { findBin } from "../serve.mjs";
 
@@ -153,7 +153,6 @@ test("stylesheet and pages: cap-height trimming with a fallback, no Preview read
   const src = (f) => fs.readFileSync(path.join(UI, f), "utf8");
   for (const f of ["app.js", "live.js", "page-preview.js", "page-feedback.js", "feedback.js", "serve.mjs", "test/fake-project.mjs"]) assert.doesNotMatch(src(f), /preview ready/i, f);
   assert.doesNotMatch(src("feedback.js"), /addClaudeNotes|by: "claude"/);
-  assert.match(src("feedback.js"), /"Comments"\], \["claude", "Claude review"\]/);
   assert.match(src("feedback.js"), /Claude is reviewing/);
 });
 
@@ -179,7 +178,7 @@ test("fake project: each still state lands on the right page", { skip: !findBin(
     if (state === "build") { assert.equal(sceneList(snap).length, 9); assert.equal(bp.done, false); assert.equal(stepLabel(bp.steps[2]), "Scenes 4 of 9"); assert.ok(snap.script.story); assert.equal(snap.stills.length, 4); }
     if (state === "build-done") { assert.equal(bp.done, true); assert.equal(bp.percent, 100); }
     if (state === "revision") { assert.equal(bp.title, "Applying your notes"); assert.equal(bp.done, false); assert.equal(bp.steps.length, 4); }
-    if (state === "feedback") { assert.equal(bp.done, true); assert.deepEqual(reviewNotes(snap).map((n) => n.status), ["fixed", "fixed", "open"]); }
+    if (state === "feedback") { assert.equal(textFields({ shots: read(path.join(root, "Projects/demo"), "shots.json"), video: read(path.join(root, "Projects/demo"), "video.json") }).length, 8); assert.equal(bp.done, true); assert.deepEqual(reviewNotes(snap).map((n) => n.status), ["fixed", "fixed", "open"]); }
     if (state === "brand-loading") { assert.equal(snap.brand.partial, true); assert.equal(snap.track.id, "groove"); assert.equal(snap.directions.length, 1); }
     fs.rmSync(root, { recursive: true, force: true });
   }

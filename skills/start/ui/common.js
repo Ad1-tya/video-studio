@@ -296,10 +296,18 @@ export function segmented(options, value, onChange, label = "View") {
   const set = (id) => { value = id; for (const b of btns) { const on = b.dataset.id === id; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; } };
   el.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    const i = options.findIndex(([id]) => id === value);
-    const next = options[(i + (e.key === "ArrowRight" ? 1 : options.length - 1)) % options.length][0];
+    const open = options.filter(([id]) => !btns.find((b) => b.dataset.id === id).hidden);
+    if (open.length < 2) return;
+    const i = Math.max(0, open.findIndex(([id]) => id === value));
+    const next = open[(i + (e.key === "ArrowRight" ? 1 : open.length - 1)) % open.length][0];
     set(next); onChange(next); btns.find((b) => b.dataset.id === next)?.focus();
   });
   set(value);
-  return { el, set, get: () => value, setCount(id, n) { const c = counts[id]; if (!c) return; c.hidden = !n; c.firstChild.textContent = n ? String(n) : ""; } };
+  // A tab that has nothing to show is hidden; with one tab left there is nothing to switch, so the switch goes too.
+  const setHidden = (id, off) => {
+    const b = btns.find((x) => x.dataset.id === id);
+    if (b) b.hidden = !!off;
+    el.classList.toggle("single", btns.filter((x) => !x.hidden).length < 2);
+  };
+  return { el, set, setHidden, get: () => value, setCount(id, n) { const c = counts[id]; if (!c) return; c.hidden = !n; c.firstChild.textContent = n ? String(n) : ""; } };
 }

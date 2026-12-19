@@ -1,12 +1,19 @@
 import { h, getData, submit, bar, sentScreen, fail, fmt, fileUrl, toast, toastAction, addNote, icons, segmented, $ } from "./common.js";
+import { textFit, creeper, railTabs, openReviewNotes } from "./live.js";
 
 /*
  * Review a render. The timeline has two lanes:
  *   Video     the thumbnails. Click or drag to move through the video. It never creates a comment.
  *   Comments  click to comment on a moment, drag for a range. Every comment sits here as a pin or a block;
  *             clicking one selects it in the list on the right, and hovering a comment in the list lights it here.
- * On the studio page the rail has a switch: "Comments" (only the user's notes) and "Claude review" (review.json:
- * what Claude fixed and what is left). Claude's notes show on the Comments lane only while that tab is selected.
+ * On the studio page the rail has a switch:
+ *   Comments       only the user's notes
+ *   Text           every on-screen text field, shot by shot: click to see it, type to change it, "Apply changes"
+ *                  re-renders just those scenes through the page's own server (no Claude). Hidden when the shots
+ *                  carry no editable text.
+ *   Claude review  only when review.json has notes Claude could not fix (status open), with their count. Fixed
+ *                  notes are not listed anywhere. Its notes show on the Comments lane only while it is selected.
+ * With one tab left there is no switch, just the "Comments" title.
  * Keys: Space play/pause, ←/→ 1 s (Shift: 1 frame), C comment at the playhead, I / O mark a range, Esc clear.
  * Comments are kept in localStorage until sent, so a refresh loses nothing.
  */
@@ -16,7 +23,9 @@ const FPS = 30;
  * mountFeedback(app, data, opts): the review page inside `app`.
  * data: { video, name, project, duration, thumbs, beats, history }
  * opts (studio page): { embedded: true, signal, quality: "preview", onSend(action: "notes"|"final", body) }
- * Returns { video, setReview({ notes: [{ id, t0, t1, shot, text, status }], reviewing }), destroy }.
+ *   also: onTab(id), text: { apply(edits: [{ shot, field, value }]) -> { ok, errors?, error? } }
+ * Returns { video, setReview({ notes: [{ id, t0, t1, shot, text, status }], reviewing }),
+ *           setText({ fields: textFields(snap), job: textJob(events) }), destroy }.
  * Without opts it is the one-shot page: its own bar and one "Send feedback" button.
  */
 export async function mountFeedback(app, data, opts = {}) {
@@ -28,9 +37,13 @@ export async function mountFeedback(app, data, opts = {}) {
   let showHistory = false;
   // Only the user's notes live here. (Older pages mixed Claude's review notes in; those are left out.)
   let comments = JSON.parse(localStorage.getItem(KEY) || "[]").filter((c) => c.by !== "claude");
-  let tab = "comments"; // or "claude": Claude's review
+  let tab = "comments"; // or "text": the video's words, or "claude": what Claude could not fix
   let review = { notes: [], reviewing: false };
   let activeNote = null;
+  // Text: what the shots say now, the user's edits not applied yet (`${shot}:${field}` -> value), the running job.
+  let text = { fields: [], job: { running: false, error: null, at: 0 } };
+  const pendingText = new Map();
+  let textError = "", textErrorAt = 0, applying = false;
   let sel = null; // the moment or range the next comment is about: {t, t2?}
   let activeId = null;
   let hoverId = null;
@@ -268,6 +281,8 @@ export async function mountFeedback(app, data, opts = {}) {
       if (id != null) focusNote(id, true); else video.currentTime = timeAt(e.clientX, lane);
       return;
     }
+    // Text: the lane keeps showing the comments, but a press only moves the playhead.
+    if (tab === "text") { video.pause(); video.currentTime = timeAt(e.clientX, lane); return; }
     lane.setPointerCapture(e.pointerId);
     // Pulling an edge of the range you just drew adjusts it; pressing anywhere else starts a new one.
     const selEdge = e.target.dataset?.selEdge;
@@ -343,7 +358,11 @@ export async function mountFeedback(app, data, opts = {}) {
     const id = hit?.id ?? null;
     if (id !== activeId) { activeId = id; drawPins(); drawList(); }
   });
-  const player = h("div", { class: "player", onclick: () => toggle() }, video, bigPlay);
+  // While changed text is re-rendered: a quiet line and a bar over the player. The new preview swaps in when done.
+  const updFill = h("i");
+  const updMsg = h("span", {}, "Updating the text");
+  const updating = h("div", { class: "text-updating", role: "status", hidden: true }, updMsg, h("div", { class: "progress-bar alive", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Updating the text" }, updFill));
+  const player = h("div", { class: "player", onclick: () => toggle() }, video, bigPlay, updating);
 
   // Sound and full screen sit at the right of the play row, like any player.
   const muteBtn = h("button", { class: "icon-ctl", type: "button", title: "Mute (M)", "aria-label": "Mute" }, icons.sound());
@@ -383,17 +402,37 @@ export async function mountFeedback(app, data, opts = {}) {
     drawList();
   };
   // The switch above the rail. With history open the title takes its place.
-  const seg = opts.embedded ? segmented([["comments", "Comments"], ["claude", "Claude review"]], tab, (id) => setTab(id), "Notes") : null;
+  const seg = opts.embedded ? segmented([["comments", "Comments"], ["text", "Text"], ["claude", "Claude review"]], tab, (id) => setTab(id), "Notes") : null;
   const composerEl = h("div", { class: "composer" });
+  const applyBtn = h("button", { class: "btn primary", type: "button", disabled: true }, "Apply changes");
+  const textFoot = h("div", { class: "composer text-apply", hidden: true }, applyBtn);
+  // Text shows when the shots carry editable text; Claude review only when it left something open.
+  function syncTabs() {
+    if (!seg) return;
+    const tabs = railTabs({ fields: text.fields, notes: review.notes, reviewing: review.reviewing, canEdit: !!opts.text });
+    const noText = !tabs.includes("text"), noClaude = !tabs.includes("claude");
+    seg.setHidden("text", noText);
+    seg.setHidden("claude", noClaude);
+    if ((tab === "text" && noText) || (tab === "claude" && noClaude)) return setTab("comments");
+    syncSide();
+  }
   function syncSide() {
-    if (seg) { seg.el.hidden = showHistory; sideTitle.hidden = !showHistory; }
-    historyBtn.hidden = !history.length || tab === "claude";
-    composerEl.hidden = showHistory || tab === "claude";
+    if (seg) {
+      const single = seg.el.classList.contains("single");
+      seg.el.hidden = showHistory || single;
+      sideTitle.hidden = !(showHistory || single);
+      count.hidden = showHistory || !single;
+    }
+    historyBtn.hidden = !history.length || tab !== "comments";
+    composerEl.hidden = showHistory || tab !== "comments";
+    textFoot.hidden = showHistory || tab !== "text";
     list.classList.toggle("review", tab === "claude" && !showHistory);
+    list.classList.toggle("texts", tab === "text" && !showHistory);
   }
   function setTab(id) {
     tab = id;
     seg?.set(id);
+    opts.onTab?.(id);
     sel = null; activeId = null; activeNote = null;
     syncSide(); drawSelection(); drawPins(); drawList(); updateComposer();
   }
@@ -412,6 +451,7 @@ export async function mountFeedback(app, data, opts = {}) {
     seg?.setCount("claude", review.notes.length);
     if (showHistory) return drawHistory();
     if (tab === "claude") return drawReview();
+    if (tab === "text") return drawText();
     list.replaceChildren(
       ...(comments.length ? comments.map((c, i) => {
         // Editing happens in place: the same text becomes editable, so nothing moves.
@@ -453,7 +493,135 @@ export async function mountFeedback(app, data, opts = {}) {
         h("p", { class: "empty-line" }, "Or drag across the Comments lane to comment on a stretch."))]),
     );
   }
-  // Claude review: what Claude noted on this cut. Fixed notes say so; a quiet row shows while a review runs.
+  /* ---------- Text: the video's words as a list. Type to change, Apply re-renders those scenes. */
+  const keyOf = (f) => `${f.shot}:${f.field}`;
+  // The typed text's real width in the brand font (opts.text.font(role) -> { family, weight }), on a canvas.
+  let measureCtx = null;
+  const measureFor = (f) => {
+    if (!f.box || !f.size || !opts.text?.font) return null;
+    const font = opts.text.font(f.role);
+    if (!font?.family) return null;
+    try { measureCtx ||= document.createElement("canvas").getContext("2d"); } catch { return null; }
+    if (!measureCtx) return null;
+    return (line, size) => { measureCtx.font = `${font.weight || 400} ${size}px "${font.family}", "Familjen Grotesk", sans-serif`; return measureCtx.measureText(line).width; };
+  };
+  const fitOf = (f, v) => textFit(v, f, measureFor(f));
+  const valueOf = (f) => (pendingText.has(keyOf(f)) ? pendingText.get(keyOf(f)) : f.value);
+  const clean = (v) => v.replace(/\r/g, "").split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).join("\n").trim();
+  const seekTo = (f) => { if (f.t == null) return; video.pause(); video.currentTime = Math.min(duration || Infinity, f.t + Math.max(0, ((f.end ?? f.t) - f.t) * 0.6)); };
+  // The counter ("21 of 28"), the warning between the two limits, and what is blocked above the ceiling.
+  function paintRow(row, f) {
+    const v = valueOf(f);
+    const n = [...v].length;
+    const fit = fitOf(f, v);
+    const changed = pendingText.has(keyOf(f));
+    row.classList.toggle("changed", changed);
+    row.classList.toggle("shrink", fit === "shrink");
+    row.classList.toggle("over", fit === "over");
+    row.querySelector(".text-count").textContent = f.max != null ? `${n} of ${f.max}` : String(n);
+    const warn = row.querySelector(".text-warn");
+    warn.textContent = fit === "shrink" ? "will shrink" : fit === "over" ? `too long, ${f.hard} at most` : "";
+    warn.hidden = fit === "ok";
+    row.querySelector(".text-refit").hidden = fit !== "over";
+    const undo = row.querySelector(".text-undo");
+    undo.hidden = !(changed || (f.edited && f.original != null));
+    undo.title = changed ? "Discard this change" : "Back to the original";
+    undo.setAttribute("aria-label", undo.title);
+  }
+  function syncTextFoot() {
+    const over = text.fields.some((f) => pendingText.has(keyOf(f)) && fitOf(f, valueOf(f)) === "over");
+    const busy = applying || text.job.running;
+    applyBtn.disabled = busy || !pendingText.size || over;
+    applyBtn.textContent = busy ? "Updating the text" : "Apply changes";
+  }
+  function drawText() {
+    const groups = [];
+    for (const f of text.fields) { const g = groups[groups.length - 1]; if (g && String(g[0].shot) === String(f.shot)) g.push(f); else groups.push([f]); }
+    list.replaceChildren(...[
+      textError ? h("p", { class: "text-error", role: "alert" }, textError) : null,
+      ...groups.map((g) => h("section", { class: "text-shot", "aria-label": `Shot ${g[0].n}` },
+        h("button", { class: "text-shot-head", type: "button", title: "Show this shot", onclick: () => seekTo(g[0]) },
+          h("span", { class: "num" }, h("span", { class: "cap" }, String(g[0].n))), h("span", { class: "time" }, g[0].t == null ? "" : fmt(g[0].t))),
+        ...g.map((f) => {
+          const key = keyOf(f);
+          const box = h("div", { class: "text-value", contenteditable: "plaintext-only", role: "textbox", spellcheck: "true", "aria-multiline": String(f.lines > 1), "aria-label": `Shot ${f.n} ${f.field}` }, valueOf(f));
+          const undo = h("button", { class: "tool text-undo", type: "button", hidden: true }, icons.again());
+          const refit = h("button", { class: "quiet text-refit", type: "button", hidden: true }, "Ask Claude to refit this shot");
+          const row = h("div", { class: "text-row", "data-key": key },
+            box,
+            h("div", { class: "text-meta" }, h("span", { class: "text-count mono" }), h("span", { class: "text-warn", hidden: true }), refit, undo));
+          box.addEventListener("focus", () => seekTo(f));
+          box.addEventListener("keydown", (e) => { if (e.key === "Enter" && (f.lines <= 1 || !e.shiftKey)) { e.preventDefault(); box.blur(); } if (e.key === "Escape") box.blur(); });
+          box.addEventListener("input", () => {
+            const v = clean(box.innerText);
+            if (v === f.value || !v) pendingText.delete(key); else pendingText.set(key, v);
+            textError = "";
+            list.querySelector(".text-error")?.remove();
+            paintRow(row, f); syncTextFoot();
+          });
+          box.addEventListener("blur", () => { box.textContent = valueOf(f); });
+          undo.addEventListener("click", () => {
+            if (pendingText.has(key)) pendingText.delete(key); else if (f.original != null) pendingText.set(key, f.original);
+            box.textContent = valueOf(f);
+            paintRow(row, f); syncTextFoot();
+          });
+          // Too long to fit: hand it to Claude as an ordinary note on this shot, and leave the text as it is.
+          refit.addEventListener("click", () => {
+            const c = { id: Date.now(), t: f.t == null ? null : +f.t.toFixed(2), text: `Refit shot ${f.n} so this text fits: “${valueOf(f)}”`, ...(f.t == null ? {} : place(f.t)) };
+            comments.push(c);
+            save();
+            pendingText.delete(key);
+            activeId = c.id;
+            setTab("comments");
+          });
+          paintRow(row, f);
+          return row;
+        }))),
+    ].filter(Boolean));
+    syncTextFoot();
+  }
+  applyBtn.addEventListener("click", async () => {
+    const edits = text.fields.filter((f) => pendingText.has(keyOf(f))).map((f) => ({ shot: f.shot, field: f.field, value: pendingText.get(keyOf(f)) }));
+    if (!edits.length || !opts.text) return;
+    applying = true; textError = ""; textErrorAt = Date.now();
+    syncTextFoot();
+    let r;
+    try { r = await opts.text.apply(edits); } catch (e) { r = { ok: false, error: String(e.message || e) }; }
+    applying = false;
+    if (!r?.ok) textError = r?.error || (r?.errors || []).map((x) => x.error).filter(Boolean).join(" ") || "The text couldn't be changed.";
+    if (tab === "text") drawText(); else syncTextFoot();
+  });
+  // The bar over the player creeps while the scenes render, like the build's.
+  const updCreep = creeper();
+  function drawUpdating() {
+    const j = text.job;
+    updating.hidden = !j.running;
+    if (!j.running) return;
+    updMsg.textContent = j.msg || "Updating the text";
+    const real = Math.max(2, Math.min(99, j.pct ?? 2));
+    updFill.style.width = `${updCreep.next(real, Math.min(99, real + 30), 25, (Date.now() - j.at) / 1000, String(j.at)).toFixed(2)}%`;
+  }
+  const updTimer = setInterval(drawUpdating, 1000);
+  signal?.addEventListener("abort", () => clearInterval(updTimer));
+  /** The text fields and the text job: { fields: textFields(snap), job: textJob(events) }. */
+  let textKey = "";
+  function setText(t) {
+    const job = t?.job || { running: false, error: null, at: 0 };
+    const fields = t?.fields || [];
+    const k = JSON.stringify([fields, job.running, job.error, job.at]);
+    text = { fields, job };
+    drawUpdating();
+    if (k === textKey) return;
+    textKey = k;
+    // An edit that is now what the shot says has been applied.
+    for (const f of fields) if (pendingText.get(keyOf(f)) === f.value) pendingText.delete(keyOf(f));
+    // A job that failed after the last Apply: say why, plainly. The words typed are still in their boxes.
+    if (job.error && job.at >= textErrorAt) { textError = job.error; textErrorAt = job.at; }
+    syncTabs();
+    if (tab === "text" && !list.contains(document.activeElement)) drawText(); else syncTextFoot();
+  }
+
+  // Claude review: what Claude could not fix on this cut. A quiet row shows while a review runs.
   function drawReview() {
     const notes = review.notes;
     list.replaceChildren(...[
@@ -466,7 +634,7 @@ export async function mountFeedback(app, data, opts = {}) {
               h("div", { class: "when" }, h("span", { class: "num" }, h("span", { class: "cap" }, String(i + 1))),
                 h("span", { class: "time" }, x.t0 == null ? "Whole video" : x.t1 != null ? `${fmt(x.t0)} – ${fmt(x.t1)}` : fmt(x.t0)),
                 x.shot != null && x.shot !== "" ? h("span", { class: "beat-tag" }, `Shot ${x.shot}`) : null),
-              fixed ? h("span", { class: "fixed-tag" }, h("span", { class: "cap" }, "Fixed")) : null),
+              null),
             h("div", { class: "text" }, x.text)));
         card.addEventListener("click", () => focusNote(x.id, false));
         return card;
@@ -589,7 +757,7 @@ export async function mountFeedback(app, data, opts = {}) {
     }
     if ((e.metaKey || e.ctrlKey) && (e.key === "y" || e.key === "Y")) { e.preventDefault(); restore(redoStack, undoStack); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (tab === "claude" && /^[cCiIoO]$/.test(e.key)) setTab("comments");
+    if (tab !== "comments" && /^[cCiIoO]$/.test(e.key)) setTab("comments");
     if ((e.key === "Delete" || e.key === "Backspace") && activeId != null) { e.preventDefault(); deleteComment(activeId); return; }
     if (e.key === " ") { e.preventDefault(); toggle(); }
     else if (e.key === "ArrowRight") { video.currentTime = Math.min(duration, video.currentTime + (e.shiftKey ? 1 / FPS : 1)); }
@@ -655,9 +823,9 @@ export async function mountFeedback(app, data, opts = {}) {
             h("div", { class: "controls" }, playBtn, time, h("div", { class: "ctl-right" }, opts.quality === "preview" ? h("span", { class: "badge", title: "Fast render for checking. The final video is full quality." }, h("span", { class: "cap" }, "Preview quality")) : null, keysBtn, muteBtn, opts.embedded ? volume : null, fullBtn)),
             tracks)),
         h("aside", { class: "side" },
-          h("div", { class: "side-head" }, h("div", { class: "row", style: { gap: ".5rem" } }, ...(seg ? [seg.el, sideTitle] : [sideTitle, count])), historyBtn),
+          h("div", { class: "side-head" }, h("div", { class: "row", style: { gap: ".5rem" } }, ...(seg ? [seg.el, sideTitle, count] : [sideTitle, count])), historyBtn),
           list,
-          (composerEl.append(composeBox), composerEl))),
+          (composerEl.append(composeBox), composerEl), textFoot)),
       h("footer", { class: "fb-foot" }, h("p", { class: "hint grow" }, "Notes without a time are about the whole video."), ...(opts.embedded ? [opts.chatLink, finalBtn, sendBtn] : [sendBtn]))),
   );
   drawAll(); tick();
@@ -667,13 +835,17 @@ export async function mountFeedback(app, data, opts = {}) {
     const k = JSON.stringify(r);
     if (k === reviewKey) return;
     reviewKey = k;
-    review = { notes: (r?.notes || []).map((n) => ({ ...n, id: String(n.id) })), reviewing: !!r?.reviewing };
+    // Only what is still open: Claude fixed the rest before this page opened, so it is not listed anywhere.
+    review = { notes: openReviewNotes(r?.notes || []).map((n) => ({ ...n, id: String(n.id) })), reviewing: !!r?.reviewing };
     if (!review.notes.some((n) => n.id === activeNote)) activeNote = null;
+    syncTabs();
     if (tab === "claude") drawPins();
     drawList();
   }
-  syncSide();
-  return { video, setReview, destroy() { video.pause(); } };
+  syncTabs();
+  /** Open a tab from outside (the page remembers it across a new preview). Ignored when that tab has nothing. */
+  const openTab = (id) => { if (seg && id !== tab && ["comments", "text", "claude"].includes(id) && !seg.el.querySelector(`[data-id="${id}"]`)?.hidden) setTab(id); };
+  return { video, setReview, setText, openTab, destroy() { video.pause(); clearInterval(updTimer); } };
 }
 
 if (document.body.dataset.mode === "feedback") {

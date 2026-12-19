@@ -3,7 +3,7 @@
 // state.json's stage is feedback, so the cut on it has already been through Claude's review.
 import { h, quiet, toast } from "./common.js";
 import { mountFeedback } from "./feedback.js";
-import { reviewNotes, reviewRunning } from "./live.js";
+import { reviewNotes, reviewRunning, textFields, textJob } from "./live.js";
 
 /** Shots from shots.json placed in time with video.json's scenes (same ids, frames), so notes name the shot. */
 export function shotTimes(snap) {
@@ -13,16 +13,34 @@ export function shotTimes(snap) {
   return list.map((s) => {
     const sc = scenes.find((x) => x.id === s.id);
     if (!sc) return null;
-    const words = s.text ? ` “${String(s.text).split("\n")[0].slice(0, 28)}”` : "";
+    // `text` is a string in older projects, and { field: { value } } once the text is editable.
+    const first = typeof s.text === "string" ? s.text : s.text && typeof s.text === "object" ? Object.values(s.text).find((f) => typeof f?.value === "string")?.value : "";
+    const words = first ? ` “${String(first).split("\n")[0].slice(0, 28)}”` : "";
     return { id: s.id, name: `${s.scene || "shot"}${words}`, start: sc.from / fps, end: (sc.from + sc.dur) / fps };
   }).filter(Boolean);
 }
 
 export function mountFeedbackStep(el, ctx) {
   let snap = ctx.snap, events = ctx.events;
-  const ac = new AbortController();
+  let mountAc = null;
   // Claude's review (review.json) sits behind the "Claude review" tab of the rail.
-  const syncReview = () => inner?.setReview?.({ notes: reviewNotes(snap, events), reviewing: reviewRunning(snap, events) });
+  // The video's own words sit behind "Text": edits go to this page's server, which re-renders those scenes.
+  const syncReview = () => {
+    inner?.setReview?.({ notes: reviewNotes(snap, events), reviewing: reviewRunning(snap, events) });
+    inner?.setText?.({ fields: textFields(snap), job: textJob(events) });
+  };
+  const applyText = async (edits) => {
+    const r = await fetch("/api/text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ edits }) });
+    return r.json().catch(() => ({ ok: false, error: "The studio didn't answer." }));
+  };
+  // The brand font a role is set in: headlines and numbers in the first font, the rest in the second.
+  const brandFont = (role) => {
+    const fonts = snap.brand?.fonts || [];
+    const f = /headline|number/.test(role || "") ? fonts[0] : fonts[1] || fonts[0];
+    return f ? { family: f.family, weight: (f.weights || [400])[0] } : null;
+  };
+  let tab = "comments"; // the rail's tab, kept when a new preview swaps in
+  let lastVideo = null;
   let inner = null;
   let shownFor = "";
   let openRun = 0;
@@ -42,6 +60,19 @@ export function mountFeedbackStep(el, ctx) {
     if (key === shownFor) return;
     shownFor = key;
     const mine = ++openRun; // a newer preview while this one is still being checked wins
+    // Each preview gets its own listeners; the ones of the preview before are let go.
+    mountAc?.abort();
+    mountAc = new AbortController();
+    // A preview made by a text edit is the same cut with new words: the comments written so far come along.
+    const job = textJob(events);
+    if (lastVideo && lastVideo !== p.file && !job.running && !job.error && job.at) {
+      try {
+        const from = localStorage.getItem(`studio-feedback:${lastVideo}`);
+        if (from && !localStorage.getItem(`studio-feedback:${p.file}`)) localStorage.setItem(`studio-feedback:${p.file}`, from);
+      } catch {}
+    }
+    lastVideo = p.file;
+    const wantTab = tab;
     inner?.destroy?.();
     message("Checking the preview", "", h("div", { class: "skeleton player-sk", role: "status", "aria-label": "Checking the preview" }));
     // The sound check and the timeline frames run side by side.
@@ -60,16 +91,18 @@ export function mountFeedbackStep(el, ctx) {
     el.replaceChildren(box);
     const quality = /preview/i.test(p.name) || snap.video?.quality === "preview" ? "preview" : null;
     inner = await mountFeedback(box, data, {
-      embedded: true, signal: ac.signal, quality,
+      embedded: true, signal: mountAc.signal, quality,
+      text: { apply: applyText, font: brandFont }, onTab: (id) => { tab = id; },
       chatLink: quiet("Use chat instead", () => ctx.useChat("feedback")),
       onSend: async (action, body) => { await ctx.send("feedback", { action, ...body }); toast(action === "final" ? "Making the final video" : "Notes sent. Claude starts the next round"); },
     });
     if (!probe.checked) toast(probe.reason || "Couldn't check the sound");
     syncReview();
+    inner?.openTab?.(wantTab);
   }
   open();
   return {
     update(n) { snap = n.snap; events = n.events || events; open(); syncReview(); },
-    destroy() { ac.abort(); inner?.destroy?.(); },
+    destroy() { mountAc?.abort(); inner?.destroy?.(); },
   };
 }

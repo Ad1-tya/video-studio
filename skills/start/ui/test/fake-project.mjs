@@ -3,7 +3,7 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
- *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback>
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback> [--serve [--port n]]
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
  * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
@@ -15,13 +15,17 @@
  *   build          mid-build: script and shot list done, scenes 4 of 9, stills stacking, story + Timeline
  *   build-done     every step done, stage still "build": the bar and loader have stopped
  *   revision       after notes: "Applying your notes" with its own steps
- *   feedback       stage "feedback": preview, the Comments tab and Claude review (fixed and open notes)
+ *   feedback       stage "feedback": preview, Comments, the Text tab (shots.json `text` fields with limits) and
+ *                  Claude review with the one note it could not fix
+ * --serve also starts the page for that state with a pretend renderer, so "Apply changes" on the Text tab can be
+ * tried without rendering anything: it waits a few seconds and copies the preview to a new version. A text that
+ * contains the word "fail" makes the pretend render fail, to see the error and that nothing was changed.
  * Needs ffmpeg for the media files.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { findBin, appendEvent } from "../serve.mjs";
+import { findBin, appendEvent, serve } from "../serve.mjs";
 
 const root = path.resolve(process.argv[2] || "/tmp/studio-demo");
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -93,6 +97,13 @@ const script = {
   story: "Software got easy to make, and the screen fills with paper laptops to prove it. A hand sweeps the pile away and one is left: the point is no longer making it, but making it worth using.\n\nThat one laptop opens on Preamb itself. Three things it does land one per bar, plan, build, ship, and the wordmark draws on as the music hits its end.",
   shots: shotWords.map((titles, i) => ({ id: i + 1, titles: titles.map((text, k) => ({ text, t_s: +(i * 1.6 + k * 0.5).toFixed(1) })) })),
 };
+/* shots.json + video.json: the text of each shot as data, with the scene-builder's limits (Plan 5). */
+const ROLE = ["headline", "headline", "headline", "label", "url"];
+const shotsJson = { fps: 30, shots: shotWords.map((words, i) => ({
+  id: i + 1, scene: `custom-${i + 1}`, dur_s: 1.6,
+  text: Object.fromEntries(words.map((value, k) => [words.length === 1 ? "title" : `line${k + 1}`, { value, role: ROLE[i], max_chars: Math.max(12, value.length + 6), hard_max_chars: Math.max(18, value.length + 14), max_lines: 1 }])),
+})) };
+const videoJson = { fps: 30, quality: "preview", scenes: shotWords.map((_, i) => ({ id: i + 1, from: i * 48, dur: 48 })) };
 const still = (k) => { fs.mkdirSync(path.join(P, "out/stills"), { recursive: true }); ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=1:d=1", "-vf", `hue=h=${k * 40}`, "-frames:v", "1", path.join(P, `out/stills/scene-${String(k).padStart(2, "0")}.png`)); };
 const preview = (name, src = "testsrc2") => {
   fs.mkdirSync(path.join(P, "out"), { recursive: true });
@@ -123,6 +134,7 @@ if (only) {
     ev("story-writer", "progress", "Wrote direction 1 of 3", { pct: 33 });
   } else {
     write("brand.json", fullBrand); write("directions.json", dirs); write("music/track.json", track); write("script.json", script);
+    write("shots.json", shotsJson); write("video.json", videoJson);
     write("answers/brand.json", { decision: "approve", direction: "a", track: { id: "groove", title: "Sunday Groove" }, page: "brand", at: ago(500) });
     ev("story-writer", "done", "Script ready");
     stage = "build";
@@ -161,8 +173,22 @@ if (only) {
       ask("feedback");
     } else { console.error(`unknown --state ${only}`); process.exit(1); }
   }
-  console.log(`Fake project at ${P} in state "${only}". Run: node studio.mjs serve --root ${root} --project Projects/demo`);
-  process.exit(0);
+  if (!process.argv.includes("--serve")) {
+    console.log(`Fake project at ${P} in state "${only}". Run: node studio.mjs serve --root ${root} --project Projects/demo`);
+    process.exit(0);
+  }
+  // The page with a pretend renderer: no Remotion, no real work. render.mjs "renders" by copying the preview.
+  const pretend = async (argv) => {
+    if (!/render\.mjs$/.test(argv[1])) return { code: 0, out: "ok" };
+    const shots = JSON.parse(fs.readFileSync(path.join(P, "shots.json"), "utf8")).shots;
+    for (const pct of [8, 35, 70, 96]) { await sleep(1); appendEvent(P, { step: "render", kind: "progress", msg: pct === 96 ? "Joining scenes" : "Rendering", pct }); }
+    if (shots.some((x) => Object.values(x.text).some((f) => /\bfail\b/i.test(f.value)))) return { code: 1, out: "error: scene custom-2 did not compile" };
+    const n = fs.readdirSync(path.join(P, "out")).filter((f) => /^preview-v\d+\.mp4$/.test(f)).length + 1;
+    fs.copyFileSync(path.join(P, "out/preview-v1.mp4"), path.join(P, `out/preview-v${n}.mp4`));
+    return { code: 0, out: `ok render: out/preview-v${n}.mp4` };
+  };
+  await serve({ root, project: "Projects/demo", port: Number(arg("--port")) || 4321, noOpen: true, textRunner: pretend });
+  await new Promise(() => {});
 }
 
 /* ---------- the whole run */
@@ -205,6 +231,7 @@ ev("story-writer", "start", "Writing the script");
 await sleep(2.5);
 write("script.json", script);
 ev("story-writer", "done", "Script ready");
+write("shots.json", shotsJson); write("video.json", videoJson);
 step("shots", "active");
 ev("build", "start", "Writing the shot list");
 await sleep(2);

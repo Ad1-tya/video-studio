@@ -31,7 +31,7 @@ const ALIAS = {
   script: "preview", storyboard: "preview", story: "preview", "story-writer": "preview",
   preview: "preview", build: "preview", render: "preview", assets: "preview", mix: "preview", checks: "preview", "scene-builder": "preview",
   review: "preview", "taste-check": "preview", fixes: "preview", cut: "preview", shots: "preview", scenes: "preview",
-  feedback: "feedback",
+  feedback: "feedback", text: "feedback",
   final: "final", deliver: "final", qc: "final", "final-render": "final",
 };
 export const stepOf = (s) => ALIAS[String(s || "").toLowerCase()] || null;
@@ -437,3 +437,77 @@ export function scriptTimeline(script) {
 
 /** The script as plain text for editing: one on-screen title per line. */
 export const scriptText = (script) => scriptTimeline(script).flatMap((s) => s.titles.map((t) => t.text.trim())).join("\n");
+
+/* ------------------------------------------------------------ the video's text (edited on the Feedback page) */
+
+/**
+ * Every on-screen text field, shot by shot: shots.json `text: { <field>: { value, role, max_chars, hard_max_chars,
+ * max_lines, original?, edited? } }`, timed with video.json's scenes.
+ *   [{ shot, n, t, end, field, value, role, max, hard, lines, original, edited }]
+ * Shots whose `text` is a plain string (older projects) have nothing to edit: the list is empty and the tab hides.
+ */
+export function textFields(snap) {
+  const list = snap.shots?.shots || (Array.isArray(snap.shots) ? snap.shots : []);
+  const scenes = snap.video?.scenes || [];
+  const fps = snap.video?.fps || snap.shots?.fps || 30;
+  const out = [];
+  list.forEach((s, i) => {
+    if (!s || !s.text || typeof s.text !== "object" || Array.isArray(s.text)) return;
+    const sc = scenes.find((x) => String(x.id) === String(s.id));
+    const t = sc ? sc.from / fps : null;
+    const end = sc ? (sc.from + sc.dur) / fps : null;
+    for (const [field, f] of Object.entries(s.text)) {
+      if (!f || typeof f !== "object" || typeof f.value !== "string") continue;
+      const max = Number(f.max_chars) > 0 ? Number(f.max_chars) : null;
+      const hard = Number(f.hard_max_chars) > 0 ? Number(f.hard_max_chars) : max ?? 200;
+      out.push({ shot: s.id, n: i + 1, t, end, field, value: f.value, role: f.role || "", max, hard, lines: Number(f.max_lines) > 0 ? Number(f.max_lines) : 1, original: typeof f.original === "string" ? f.original : null, edited: f.edited === true,
+        // The box the scene laid the text out in and its designed size, when the scene exported them: [w, h] px, px.
+        box: Array.isArray(f.box_px) && Number(f.box_px[0]) > 0 ? [Number(f.box_px[0]), Number(f.box_px[1]) || 0] : null, size: Number(f.size_px) > 0 ? Number(f.size_px) : null });
+    }
+  });
+  return out;
+}
+
+/**
+ * How a typed value sits against a field's limits: "ok", "shrink" (it still fits, smaller) or "over" (blocked).
+ * Characters decide "over" (the server checks the same number). "shrink" is over max_chars, or, when the scene
+ * exported its box and size and `measure(text, sizePx)` can give the real width in the brand font, wider than the
+ * box at the designed size: wide letters warn earlier than narrow ones.
+ */
+export function textFit(value, f, measure) {
+  const v = String(value);
+  const n = [...v].length;
+  if (n > f.hard) return "over";
+  if (f.max != null && n > f.max) return "shrink";
+  if (measure && f.box && f.size) {
+    const lines = v.split("\n");
+    const widest = Math.max(...lines.map((l) => Number(measure(l, f.size)) || 0));
+    // One line must fit the box; a field with more lines may wrap, so the whole text has that many box widths.
+    const room = f.box[0] * (lines.length > 1 ? 1 : Math.max(1, f.lines || 1));
+    if (widest > room * 1.01) return "shrink";
+  }
+  return "ok";
+}
+
+/** The text job, from the events on step "text": { running, msg, pct, error, at }. */
+export function textJob(events = []) {
+  let i = events.length - 1;
+  while (i >= 0 && !(events[i].step === "text" && ["start", "done", "error", "failed"].includes(events[i].kind))) i--;
+  if (i < 0) return { running: false, msg: "", pct: null, error: null, at: 0 };
+  const e = events[i];
+  if (e.kind !== "start") return { running: false, msg: "", pct: null, error: e.kind === "done" ? null : e.msg || "The text wasn't changed.", at: e.t };
+  const later = events.slice(i + 1);
+  const pct = [...later].reverse().find((x) => x.step === "render" && x.pct != null)?.pct ?? null;
+  return { running: true, msg: [...later].reverse().find((x) => x.step === "text")?.msg || e.msg || "Updating the text", pct, error: null, at: e.t };
+}
+
+/** Claude's notes that are still open. Fixed ones were dealt with before Feedback opened and are not shown. */
+export const openReviewNotes = (notes = []) => notes.filter((n) => n.status !== "fixed");
+
+/**
+ * The tabs of the Feedback rail: always Comments; Text when the shots carry editable text; Claude review only when
+ * it left notes open (or a review is running right now). One tab means no switch at all.
+ */
+export function railTabs({ fields = [], notes = [], reviewing = false, canEdit = true } = {}) {
+  return ["comments", ...(canEdit && fields.length ? ["text"] : []), ...(openReviewNotes(notes).length || reviewing ? ["claude"] : [])];
+}
