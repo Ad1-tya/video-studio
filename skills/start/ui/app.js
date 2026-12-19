@@ -19,7 +19,7 @@ let connected = true;
 
 const app = $("#app");
 const activity = h("div", { class: "activity", role: "status", "aria-live": "polite" }, h("span", { class: "dot", "aria-hidden": "true" }), h("span", { class: "activity-msg" }, "Connecting"), h("span", { class: "activity-age" }));
-const title = h("span", { class: "name" }, "");
+const title = { textContent: "" }; // the project title only names the browser tab
 const rail = h("nav", { class: "rail", "aria-label": "Steps" });
 const bannerMsg = h("p", { class: "banner-msg" });
 const banner = h("div", { class: "banner", role: "alert", hidden: true },
@@ -32,8 +32,8 @@ const view = h("main", { class: "view", id: "view", tabindex: "-1" });
 const readBar = h("div", { class: "readonly-bar", hidden: true });
 
 app.replaceChildren(h("div", { class: "studio" },
-  h("header", { class: "bar" }, h("div", { class: "left" }, h("span", { class: "type-label" }, "Studio"), title), h("div", { class: "bar-right" }, activity, themeToggle())),
-  rail, banner, readBar, view, pageAddress()));
+  h("header", { class: "bar" }, rail, h("div", { class: "bar-right" }, activity, themeToggle())),
+  banner, readBar, view, pageAddress()));
 
 /* ---------- a short name for the bar: "Preamb launch", not the first 80 characters of the brief */
 export function shortTitle(s) {
@@ -117,13 +117,14 @@ function chatNotice(el, id) {
 function drawActivity() {
   const msg = activity.querySelector(".activity-msg");
   const age = activity.querySelector(".activity-age");
-  if (!connected) { activity.className = "activity lost"; msg.textContent = "Reconnecting to the studio"; age.textContent = ""; return; }
+  if (!connected) { activity.className = "activity lost"; msg.textContent = "Reconnecting to the studio"; age.textContent = ""; activity.title = msg.textContent; return; }
   const run = running(events);
   activity.className = `activity${run ? " busy" : ""}`;
   // Hook notifications speak through the banner; the activity line keeps showing the work.
   const lastWork = [...events].reverse().find((e) => !quietEvent(e));
   msg.textContent = lastWork ? lastWork.msg || "Working" : "Ready";
   age.textContent = lastWork ? ago(Date.now() - lastWork.t) : "";
+  activity.title = [msg.textContent, age.textContent].filter(Boolean).join(" · ");
   // The banner is only for a real prompt in chat (a permission or question notification); any newer event lowers it.
   const wait = chatWait(events);
   banner.hidden = !wait;

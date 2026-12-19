@@ -27,6 +27,10 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { findBin, appendEvent, serve } from "../serve.mjs";
 
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  console.log(fs.readFileSync(new URL(import.meta.url), "utf8").match(/\/\*\*([\s\S]*?)\*\//)[1].replace(/^ \* ?/gm, "").trim());
+  process.exit(0);
+}
 const root = path.resolve(process.argv[2] || "/tmp/studio-demo");
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const speed = Number(arg("--speed")) || 1;

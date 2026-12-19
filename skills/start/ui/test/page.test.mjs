@@ -275,3 +275,10 @@ test("build page: no empty stills placeholder; loader bars take brand colours", 
   assert.match(fs.readFileSync(path.join(UI, "page-preview.js"), "utf8"), /paintLoader\(loader, snap\?\.brand\)/);
   assert.match(fs.readFileSync(path.join(UI, "common.js"), "utf8"), /export function paintLoader/);
 });
+
+test("studio header is one bar: steps left, status and theme switcher right, no STUDIO title row", () => {
+  const app = fs.readFileSync(path.join(UI, "app.js"), "utf8");
+  assert.match(app, /h\("header", \{ class: "bar" \}, rail, h\("div", \{ class: "bar-right" \}, activity, themeToggle\(\)\)\)/);
+  assert.doesNotMatch(app, /type-label" \}, "Studio"/);
+  assert.match(app, /activity\.title =/);
+});
