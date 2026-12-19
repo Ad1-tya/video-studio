@@ -10,6 +10,7 @@ import { useShot } from "../toolkit/core";
 import { FitText } from "../toolkit/text";
 import { useBeats } from "../toolkit/secondary";
 import { KF, PlaceView, Placed, StandIn, kitParts, type BoardShot, type Layer } from "../toolkit/stage";
+import { SceneGuard } from "../toolkit/guard";
 import type { SceneProps } from "../types";
 
 const LayerView: React.FC<{ L: Layer; t: number; texts: Record<string, string>; beats: number[]; order: number }> = ({ L, t, texts, beats, order }) => {
@@ -27,7 +28,8 @@ const LayerView: React.FC<{ L: Layer; t: number; texts: Record<string, string>; 
     const typed = a.props.text;
     body = <FitText field={typed == null ? L.text : undefined} text={typed ?? undefined} box={{ w: natural[0], h: natural[1], x: 0, y: 0 }} size={L.size ?? undefined} align={L.align ?? "center"} at={-1000} />;
   } else if (Part) {
-    body = <Part {...(L.props ?? {})} {...bound} {...a.props} state={a.state} stateT={a.stateT} t={t} />;
+    // a part that throws is drawn as a stand-in: one bad part never takes the whole film down
+    body = <SceneGuard name={`kit part ${L.part}`} fallback={<StandIn natural={natural} />}><Part {...(L.props ?? {})} {...bound} {...a.props} state={a.state} stateT={a.stateT} t={t} /></SceneGuard>;
   } else body = <StandIn natural={natural} />;
   return <Placed x={p.x} y={p.y} natural={natural} w={p.w ?? null} scale={p.scale} rotate={p.rotate} opacity={p.opacity} z={L.z ?? order}>{body}</Placed>;
 };
@@ -47,9 +49,10 @@ export const Timeline: React.FC<SceneProps> = ({ props, spec }) => {
   const Place = bs.place?.part ? (kitParts()[bs.place.part] as any) : null;
   const layers = [...bs.layers].map((L, i) => ({ L, i })).sort((x, y) => (x.L.z ?? x.i) - (y.L.z ?? y.i));
   const content = layers.map(({ L, i }) => <LayerView key={L.id} L={L} t={t} texts={texts} beats={beats} order={i} />);
+  const plain = <AbsoluteFill style={{ background: b.bg() }}><PlaceView camera={cam} size={size}>{content}</PlaceView></AbsoluteFill>;
   const world = Place
-    ? <Place camera={cam} size={size} t={t}>{content}</Place>
-    : <AbsoluteFill style={{ background: b.bg() }}><PlaceView camera={cam} size={size}>{content}</PlaceView></AbsoluteFill>;
+    ? <SceneGuard name={`kit place ${bs.place?.part}`} fallback={plain}><Place camera={cam} size={size} t={t}>{content}</Place></SceneGuard>
+    : plain;
   // a mask reveal between places opens out of the outgoing layer's rect over the entry
   const en = bs.enter;
   if (en?.kind === "mask" && Array.isArray(en.rect) && s.enter > 0 && s.frame < s.enter) {

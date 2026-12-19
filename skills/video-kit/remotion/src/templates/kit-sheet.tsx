@@ -4,6 +4,7 @@ import React from "react";
 import { AbsoluteFill } from "remotion";
 import { useBrand } from "../lib/brand";
 import { FrameSizeCtx, KF, StandIn, kitParts } from "../toolkit/stage";
+import { SceneGuard } from "../toolkit/guard";
 import type { SceneProps } from "../types";
 
 type Cell = { part: string; state: string; props?: Record<string, any>; size: [number, number]; place?: boolean };
@@ -23,9 +24,11 @@ export const KitSheet: React.FC<SceneProps> = ({ props }) => {
         const Part = parts[c.part] as any;
         const box = [cw - 2 * pad, ch - label - 2 * pad];
         const s = Math.min(box[0] / c.size[0], box[1] / c.size[1]);
-        const inner = c.place
+        const guarded = (el: React.ReactNode) => <SceneGuard name={`kit part ${c.part}`} fallback={<StandIn natural={c.size} />}>{el}</SceneGuard>;
+        const inner0 = c.place
           ? (Part ? <Part camera={KF.defaultCamera(c.size, c.size)} size={c.size} state={c.state} stateT={1} t={1} {...(c.props ?? {})} /> : <StandIn natural={c.size} />)
           : (Part ? <Part state={c.state} stateT={1} t={1} {...(c.props ?? {})} /> : <StandIn natural={c.size} />);
+        const inner = guarded(inner0);
         return (
           <div key={i} style={{ position: "absolute", left: col * cw, top: row * ch, width: cw, height: ch, boxSizing: "border-box", border: `1px solid ${b.fg()}22` }}>
             <div style={{ position: "absolute", left: pad + (box[0] - c.size[0] * s) / 2, top: pad + (box[1] - c.size[1] * s) / 2, width: c.size[0], height: c.size[1], transform: `scale(${s})`, transformOrigin: "0 0", background: c.place ? b.bg() : undefined, overflow: c.place ? "hidden" : "visible" }}>

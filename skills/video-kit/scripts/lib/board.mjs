@@ -32,6 +32,12 @@ export const DENSITY = {
 };
 const STOP = new Set('the a an and or but of to in on at for with from by is are was were be been it its this that these those as into than then so we you your our they their he she his her him i me my mine not no yes all any each more most very just also can will one two new now how what when where who why which about over out up off do does did has have had get got make made use used per via'.split(' '));
 
+/** A footage-led video (the footage is the film; graphics sit on it): no storyboard, no kit, the older shot list. */
+export const FOOTAGE_TYPES = ['talking-head', 'testimonial'];
+export const footageLed = (brief = {}) => FOOTAGE_TYPES.includes(String(brief.type ?? '').toLowerCase()) || !!(brief.footage && (Array.isArray(brief.footage) ? brief.footage.length : true));
+/** Build steps per kind of film (events.mjs build P start --steps ...). */
+export const STEPS_FOR = { motion: ['script', 'board', 'kit', 'scenes', 'dailies', 'fixes', 'preview'], footage: ['script', 'scenes', 'dailies', 'fixes', 'preview'] };
+
 /* ---------------------------------------------------------------- the kit */
 
 /** -> { parts: Map(name -> { name, kind, size, states: [names], props, text_props, place, built, file? }), built, spec } */
@@ -270,6 +276,8 @@ export function lintBoard(raw, ctx = {}) {
       if (first && (!num(first.x) || !num(first.y)) && !L._continued) P.push(`${la}: the first keyframe needs x and y (place px, the layer's centre)`);
       for (const b of L.behaviours ?? []) if (!K.BEHAVIOURS.includes(b.kind)) P.push(`${la}: behaviour "${b.kind}" (use ${K.BEHAVIOURS.join(', ')})`);
     }
+    // every word is on screen: a text field no layer draws would never show (and would get no limits)
+    if (!s.custom) for (const f of Object.keys(s.text ?? {})) if (!layers.some((L) => L.text === f || Object.values(L.bind ?? {}).includes(f))) P.push(`${at}: text field "${f}" is drawn by no layer: add a text layer ("text": "${f}") or bind it to a part's text prop, or drop the field`);
     // exit: same place moves the camera or the parts; another place needs a designed move
     const next = shots[i + 1];
     if (next) {

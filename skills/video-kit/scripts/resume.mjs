@@ -8,7 +8,7 @@ import path from 'node:path';
 import { parseArgs, readJson, cli } from './lib/json.mjs';
 import { isMain, projectDir } from './lib/paths.mjs';
 import { openWork } from './lib/state.mjs';
-import { corpus, density } from './lib/board.mjs';
+import { corpus, density, footageLed } from './lib/board.mjs';
 
 const HELP = `usage: resume.mjs <project> [--json]
   prints "ok resume: next <step>; done <steps>; skip <work>; todo <work>; stale <workers>". Steps: brief, brand,
@@ -41,6 +41,22 @@ export function resumePlan(dir) {
   if (stage === 'feedback') {
     if (state.build?.kind === 'revision' && steps.some((s) => s.status !== 'done')) { todo.push(...steps.filter((s) => s.status !== 'done').map((s) => s.id)); return out('revision'); }
     return out('feedback');
+  }
+  // a footage-led video: script, its shot list, the scenes, the look, fixes, preview (no storyboard, no kit)
+  if (footageLed(readJson(f('brief.json'), {}))) {
+    if (!readJson(f('script.json'), null)) return out('script');
+    done.push('script');
+    const sh = readJson(f('shots.json'), null);
+    const sc = new Map((state.build?.scenes ?? []).map((x) => [String(x.id), x.status]));
+    const left = (sh?.shots ?? []).filter((s) => !['compiled', 'rendered'].includes(sc.get(String(s.id)))).map((s) => s.id);
+    if (!sh?.shots?.length) { todo.push('the shot list (story-writer mode shots)'); return out('scenes'); }
+    if (!stepDone('scenes') && left.length) { todo.push(`shots ${left.join(',')}`); return out('scenes'); }
+    done.push('scenes');
+    if (!(readJson(f('review.json'), {}).round >= 1)) return out('dailies');
+    done.push('dailies');
+    if (!stepDone('fixes')) return out('fixes');
+    done.push('fixes');
+    return out(stepDone('preview') ? 'feedback' : 'preview');
   }
   // the build, step by step, from what is on disk (state.json may lag behind a worker that wrote its file and died)
   const script = readJson(f('script.json'), null);

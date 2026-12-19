@@ -60,7 +60,7 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
   every shot showing at least one, and every fact in the brand's own words (the site's saved text in the brand
   folder's `refs/text/`, `brand.json`, the brief, the user's files in `P/sources/`). A general line ("built for the
   future", "made for you") is not content. With no website, the brand kit and the user's files are the sources.
-- Then `node SKILLS/video-kit/scripts/board-lint.mjs P --script <the file you wrote>`. It fails a thin script and names
+- Then (not for a footage-led video: a `talking-head`, a `testimonial` or a brief with footage, where the person on camera carries the content) `node SKILLS/video-kit/scripts/board-lint.mjs P --script <the file you wrote>`. It fails a thin script and names
   the facts not found in the brand's words. Fix once (more real content, or the brand's exact wording); never loop. A
   draft that does not pass is not used.
 

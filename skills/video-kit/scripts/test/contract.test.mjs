@@ -116,3 +116,28 @@ test('resume: before the build it never restarts a finished stop; a dead worker 
     assert.ok(cli);
   } finally { rm(d); }
 });
+
+test('resume: a footage-led video (talking head) never goes to the storyboard or the kit', () => {
+  const d = tmpDir('resume-th');
+  try {
+    fs.writeFileSync(path.join(d, 'brief.json'), JSON.stringify({ type: 'talking-head', footage: ['clip.mp4'] }));
+    fs.mkdirSync(path.join(d, 'answers'));
+    fs.writeFileSync(path.join(d, 'answers', 'brand.json'), '{}');
+    ok(run('events.mjs', 'stage', d, 'build'));
+    ok(run('events.mjs', 'build', d, 'start', '--steps', 'script,scenes,dailies,fixes,preview'));
+    assert.equal(resumePlan(d).next, 'script');
+    fs.writeFileSync(path.join(d, 'script.json'), JSON.stringify({ shots: [{ id: 1 }] }));
+    fs.writeFileSync(path.join(d, 'shots.json'), JSON.stringify({ shots: [{ id: 1, scene: 'th-open' }] }));
+    let r = resumePlan(d);
+    assert.equal(r.next, 'scenes');
+    assert.deepEqual(r.todo, ['shots 1']);
+    ok(run('events.mjs', 'build', d, 'scene', '1', 'compiled'));
+    assert.equal(resumePlan(d).next, 'dailies');
+    // the look could not run: the round closes with an open note and the build can finish
+    ok(run('events.mjs', 'review', d, 'skip', '--why', 'the stills failed to render'), /^ok review: round 1 closed without a look, 1 open/);
+    ok(run('events.mjs', 'build', d, 'preview', 'done'));
+    ok(run('events.mjs', 'stage', d, 'feedback'));
+    assert.deepEqual(J(d, 'state.json').build.steps.map((s) => s.id), ['script', 'scenes', 'dailies', 'fixes', 'preview']);
+    assert.equal(J(d, 'review.json').notes[0].id, 'look-skipped');
+  } finally { rm(d); }
+});

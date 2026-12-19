@@ -230,6 +230,17 @@ export function addNote(project, note) {
   return r;
 }
 
+/** The look at the dailies could not run: close the review round (round 1 at least) with one open note saying why,
+ *  keeping any note already there, so the feedback gate opens and the user sees what was not checked. */
+export function reviewSkip(project, why = 'the stills could not be rendered') {
+  const r = readReview(project);
+  const notes = [...(r.notes ?? []).filter((x) => x.id !== 'look-skipped'), { id: 'look-skipped', t0: 0, t1: 0, shot: null, must_fix: false, kind: 'technical', status: 'open', text: `Claude could not look at this build before showing it (${why}). Watch it with that in mind and note anything that looks wrong.` }];
+  const out = normalizeReview({ ...r, round: Math.max(1, Number(r.round) || 0), version: r.version ?? 'dailies', notes });
+  out.pass = out.notes.every((x) => x.status === 'fixed' || !x.must_fix);
+  writeJson(reviewFile(project), out);
+  return out;
+}
+
 /** Mark notes fixed (ids, or "must" for every must-fix) or open again; writes review.json in the contract shape. */
 export function reviewMark(project, status, ids) {
   if (!['fixed', 'open'].includes(status)) throw new Error(`bad status "${status}" (use fixed, open)`);

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { parseArgs, cli } from './lib/json.mjs';
 import { emit, start, end, readEvents } from './lib/events.mjs';
 import { isMain, projectDir } from './lib/paths.mjs';
-import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, readState, assertNoOpenWork, openWork, setMusicSearch, setScriptRequest } from './lib/state.mjs';
+import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, reviewSkip, readState, assertNoOpenWork, openWork, setMusicSearch, setScriptRequest } from './lib/state.mjs';
 import { mark } from './lib/timing.mjs';
 
 export { emit, start, end, readEvents, setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, readState, openWork };
@@ -44,6 +44,7 @@ const HELP = `usage:
                   for --quiet s, emit "Still writing scene 3, 4 (1 min 20 s)"; --watch repeats every 15 s until all are back
   review.json:
   events.mjs review <project> <fixed|open> <ids,comma | must | all>   set note statuses
+  events.mjs review <project> skip --why "..."     the look could not run: round 1 with one open note saying why (so the build can finish)
   events.mjs review <project> normalize           bring a hand-written review.json to { round, notes: [{ id, t0, t1, shot, text, status }] }`;
 
 /** When scene or fix workers are open and the page has heard nothing for `quiet` seconds, say who is still at work.
@@ -141,6 +142,12 @@ if (isMain(import.meta.url)) {
       return;
     } else if (cmd === 'review') {
       if (!project || !step) throw new Error('usage: events.mjs review <project> <fixed|open> <ids | must | all> | normalize');
+      if (step === 'skip') {
+        // the look could not run (the dailies render failed): close the round with one open note for the user
+        const r = reviewSkip(project, a.why);
+        console.log(`ok review: round ${r.round} closed without a look, ${r.notes.filter((x) => x.status === 'open').length} open`);
+        return;
+      }
       if (step === 'normalize') {
         const r = reviewNormalize(project);
         console.log(`ok review: round ${r.round}, ${r.notes.length} notes, ${r.notes.filter((x) => x.status === 'open').length} open`);

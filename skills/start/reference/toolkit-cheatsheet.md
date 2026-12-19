@@ -44,3 +44,22 @@ export default function Shot({ props }: SceneProps) {
 | `camera-through` | `<Through role="out" at={point}>` | `<Through role="in" at={point}>` |
 
 **Check:** `node SKILLS/video-kit/scripts/check-scene.mjs P <scene>` (compile only, about a second). A scene that does not compile is drawn as its stock fallback.
+
+## A custom shot on the storyboard (`board.json` → `custom`)
+
+```tsx
+import Place from "../kit/<Place>"; import Part from "../kit/<Part>";            // every part the shot names, and its place
+import { useBoardShot, useCamera, useLayer, Placed, KF } from "@kit/toolkit";
+const bs = useBoardShot();            // { place: { id, part, size }, camera, layers } of this shot, continuity resolved
+const cam = useCamera();              // { x, y, zoom } now, in place px
+const L = useLayer("card");           // { pose: { x, y, w, scale, rotate, opacity }, rect, state, stateT, props } now
+<Place camera={cam} size={bs.place.size}>
+  {L && <Placed x={L.pose.x} y={L.pose.y} natural={[760, 460]} w={L.pose.w} scale={L.pose.scale} rotate={L.pose.rotate} opacity={L.pose.opacity}>
+    <Part state={L.state} stateT={L.stateT} {...L.props} />
+  </Placed>}
+  {/* the moment this shot is custom for, in place px */}
+</Place>
+```
+Never draw your own ground, window, card or device: the kit does. `check-scene.mjs` fails a scene that does not render
+its place and import its parts, or that declares a component under a kit part's name.
+

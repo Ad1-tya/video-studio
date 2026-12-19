@@ -114,8 +114,11 @@ test('picture rules: still layers, a camera past the edge, words outside the 9:1
     const c = boardOf('type');
     c.shots[0].layers = c.shots[0].layers.map((l) => ({ ...l, keyframes: [{ ...l.keyframes[0], opacity: 0 }, { t: 1, opacity: 1 }] }));
     assert.ok(lintOf(d, c).problems.some((x) => /shot 1: nothing on screen at 0/.test(x)));
-    c.shots[1].layers[0].part = 'Desktop';
-    assert.ok(lintOf(d, c).problems.some((x) => /part Desktop is not in the kit/.test(x)));
+    c.shots[1].layers[0].part = 'Banner';
+    assert.ok(lintOf(d, c).problems.some((x) => /part Banner is not in the kit/.test(x)));
+    const e = boardOf('type');
+    e.shots[0].text.extra = { value: 'Oslo', role: 'label' };
+    assert.ok(lintOf(d, e).problems.some((x) => /text field "extra" is drawn by no layer/.test(x)));
   });
   withProject('phone', (d) => {
     const b = boardOf('phone');

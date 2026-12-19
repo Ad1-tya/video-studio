@@ -1,6 +1,15 @@
 # Directing: the treatment, then the shot list
 
-For whoever writes the film (the `story-writer` in mode `shots`, or the director when changing shots after notes). `KIT` = `SKILLS/video-kit`; `P`, `TASTE` as in your prompt.
+For whoever writes the film: the `story-writer` in mode `board` (a storyboard, `board.json`) or mode `shots` (footage-led videos, `shots.json`), or the director when changing shots after notes. `KIT` = `SKILLS/video-kit`; `P`, `TASTE` as in your prompt.
+
+**Writing a storyboard (mode `board`): what carries over and what does not.** Step 1 below (one concept from this
+brand, the hero moment, the motif, the site's own motion, nothing generic) holds in full; keep it in your head, there
+is no `treatment.md` to write. Steps 2 and 3 describe `shots.json` for footage-led videos: **for a storyboard ignore
+`scene`, `fallback`, `in.move` and `handoff`** and use the board's own vocabulary instead (`KIT/ARCHITECTURE.md` →
+"board.json"): `place` per shot, `layers` with `keyframes`, `camera` keys, and `exit: { move, layer }` where `move` is
+`camera`, `parts` or `cut` inside one place, and `carry`, `match-cut`, `zoom-through` or `mask-reveal` (naming the
+layer) between places. "Every cut is designed" still holds: inside a place the design is the camera or the parts
+moving; between places it is the object the two shots share.
 
 Read `SKILLS/start/reference/handbook/index.md` once, then only the topic files you need (`transitions.md` and `structures.md` always). Taste is creative direction, not just a defect list. **The film is hand-written:** the kit is plumbing (engine, cache, audio, checks); every shot is code written for this brand. A film assembled from stock pieces is a slideshow of coloured cards with centred text, and that is the failure this section exists to prevent.
 1. **Write `P/treatment.md` (15 to 25 lines) before any shot. Derive ONE concept from this brand alone:** what the product does, its `signature_motion`, shapes, imagery, voice, and a metaphor from its world. Ask: could this film be mistaken for another brand's? If yes, start again. Name **one bespoke hero moment** (e.g. the brand's own object doing the product's job). The moves in `pieces.md` and the engine's example scenes are vocabulary, never a recipe: no default opening or closing. Then: the one big idea; the signature move (start from `brand.json` → `signature_motion`); **one motif that is visible in every shot** (a shape, an object, a line, a colour field with a job) and what it does in each; **the cut plan: for every cut, the transition's name and the element both shots share**; the pacing curve (fast, calm, the lift, the biggest hit) against `beats.json`; the real-film moves it borrows (`real-films.md`); how `TASTE`'s motion and pacing rules shape it; what `look.md` and the reference site's own motion add. This brand's past films in `~/.video-studio/history.jsonl` are what **not** to repeat: a new concept and a new hero unless the brief asks for a series.
