@@ -10,6 +10,7 @@ import { isMain, projectDir, studioHome, kitDir } from './lib/paths.mjs';
 import { buildScene } from './lib/state.mjs';
 import { withLock } from './lib/events.mjs';
 import { writeJson } from './lib/json.mjs';
+import { floorPx, ROLES } from './lib/text-rules.mjs';
 
 const HELP = `usage: check-scene.mjs <project> <scene> [--no-mark]
   compiles <project>/custom/scenes/<scene>.tsx with esbuild (the same settings shots-to-video.mjs uses) and checks it
@@ -128,6 +129,9 @@ if (isMain(import.meta.url)) cli(async (argv) => {
     let limits;
     try { limits = declaredLimits(src); } catch (e) { throw new Error(`check-scene: ${name}: ${e.message}`); }
     const m = mergeLimits(shot, limits);
+    // the smallest size that reads, per role and kind of video: caught here, not after the cut (shots-lint --built)
+    const type = readJson(shotsFile, {}).template ?? readJson(path.join(dir, 'brief.json'), {}).type ?? 'launch';
+    if (m.text) for (const [n, t] of Object.entries(m.text)) if (typeof t.size_px === 'number' && ROLES.includes(t.role) && t.size_px < floorPx(type, t.role)) m.problems.push(`text field "${n}" is ${t.size_px} px, under the smallest ${t.role} that reads for a ${type} video (${floorPx(type, t.role)} px at a 1080-high frame): draw it at least that big (size_px is the size you actually draw)`);
     if (m.problems.length) throw new Error(`check-scene: ${name}: ${m.problems.join('; ')}`);
     if (m.text) {
       // every worker checks its own scene at the same time: change only this shot's limits, under a lock

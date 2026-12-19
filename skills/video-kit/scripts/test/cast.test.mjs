@@ -247,3 +247,17 @@ test('check-scene warns when the shot lists a built cast member the scene does n
     assert.match(r.stdout, /^ok check-scene: x-open .*warning: the shot lists cast member Device and the scene does not import it: use import Device from "\.\.\/cast\/Device"/, r.stdout);
   } finally { rm(P); }
 });
+
+test('check-scene fails a text field drawn under the smallest size that reads for its role', () => {
+  const P = tmpDir('floor');
+  try {
+    fs.mkdirSync(path.join(P, 'custom', 'scenes'), { recursive: true });
+    fs.writeFileSync(path.join(P, 'shots.json'), JSON.stringify({ template: 'launch', shots: [{ id: 3, scene: 's03', fallback: 'statement', text: { cart: { value: 'Researcher', role: 'label' } } }] }));
+    const f = path.join(P, 'custom', 'scenes', 's03.tsx');
+    const scene = (px) => `export const text = { cart: { max_chars: 12, hard_max_chars: 14, max_lines: 1, size_px: ${px} } };\nexport default function S() { return null; }\n`;
+    fs.writeFileSync(f, scene(26));
+    assert.match(run(path.join(scripts, 'check-scene.mjs'), P, 's03', '--no-mark').stdout, /^error: check-scene: s03: text field "cart" is 26 px, under the smallest label that reads for a launch video \(28 px/);
+    fs.writeFileSync(f, scene(30));
+    assert.match(run(path.join(scripts, 'check-scene.mjs'), P, 's03', '--no-mark').stdout, /^ok check-scene: s03/);
+  } finally { rm(P); }
+});

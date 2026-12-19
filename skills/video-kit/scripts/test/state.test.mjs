@@ -131,11 +131,42 @@ test('per-scene progress: statuses give pct, the scenes step counts them, percen
     sh('build', d, 'scene', '2', 'writing'); // a fix: the scene goes back, the bar does not
     assert.equal(state(d).build.scenes[1].status, 'writing');
     assert.equal(state(d).build.percent, high);
-    assert.match(sh('build', d, 'cut', 'active', '--pct', '50').stdout, /^ok build: cut active, first, 66%/);
+    assert.match(sh('build', d, 'cut', 'active', '--pct', '50').stdout, /^error: build cut active refused: fix 2 still at work/);
+    assert.match(sh('build', d, 'cut', 'active', '--pct', '50', '--force').stdout, /^ok build: cut active, first, 66%/);
     assert.match(sh('build', d, 'scene', '2', 'dancing').stdout, /^error: bad scene status/);
     const t = timing(d).filter((x) => x.what === 'scene' && x.id === '1');
     assert.deepEqual(t.map((x) => x.phase), ['start', 'end']);
     assert.ok(t[1].ms >= 0);
+  } finally { rm(d); }
+});
+
+test('a round ends only when its workers are back: fixes done, cut and preview are refused while a fix is open', () => {
+  const d = tmpDir('openwork');
+  try {
+    sh('stage', d, 'build');
+    for (const id of ['3', '4']) { sh('build', d, 'scene', id, 'reading'); sh('build', d, 'scene', id, 'compiled'); }
+    sh('build', d, 'fixes', 'active');
+    sh('build', d, 'scene', '3', 'writing');
+    sh('build', d, 'scene', '4', 'writing');
+    sh('build', d, 'scene', '3', 'compiled');
+    assert.match(sh('build', d, 'fixes', 'done').stdout, /^error: build fixes done refused: fix 4 still at work/);
+    assert.match(sh('build', d, 'preview', 'active').stdout, /^error: build preview active refused: fix 4/);
+    // render.mjs refuses the same way (checked before it reads video.json)
+    const r = spawnSync(process.execPath, [path.join(path.dirname(script), 'render.mjs'), d, '--quality', 'preview'], { encoding: 'utf8' });
+    assert.match(r.stdout, /^error: render refused: fix 4 still at work/);
+    // a re-check of a rendered scene is not a new run, and a scene set aside as broken is finished
+    sh('build', d, 'scene', '4', 'compiled');
+    assert.match(sh('build', d, 'fixes', 'done').stdout, /^ok build: fixes done/);
+    fs.writeFileSync(path.join(d, 'shots.json'), JSON.stringify({ shots: [{ id: 5, scene: 's05' }] }));
+    sh('build', d, 'scene', '5', 'reading');
+    assert.match(sh('build', d, 'preview', 'active').stdout, /^error: .*scene 5/);
+    fs.mkdirSync(path.join(d, 'logs'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'logs', 's05.broken.tsx'), '');
+    assert.match(sh('build', d, 'preview', 'active').stdout, /^ok build: preview active/);
+    const ends = timing(d).filter((x) => x.what === 'scene' && x.id === '3' && x.phase === 'end');
+    sh('build', d, 'scene', '3', 'rendered');
+    sh('build', d, 'scene', '3', 'compiled');
+    assert.equal(timing(d).filter((x) => x.what === 'scene' && x.id === '3' && x.phase === 'end').length, ends.length, 'no bogus second run');
   } finally { rm(d); }
 });
 

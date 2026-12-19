@@ -30,7 +30,7 @@ const fail = (msg) => {
   process.exit(1);
 };
 // --no-bench is accepted (and ignored) so render.mjs can pass its own arguments through unchanged
-const checked = checkRenderArgs(process.argv.slice(2), { usage: USAGE, bool: ['keep', 'no-bench'], value: ['out', 'frames'] });
+const checked = checkRenderArgs(process.argv.slice(2), { usage: USAGE, bool: ['keep', 'no-bench', 'force'], value: ['out', 'frames'] });
 if (checked.error) fail(checked.error);
 const args = checked.args;
 if (args.help) {

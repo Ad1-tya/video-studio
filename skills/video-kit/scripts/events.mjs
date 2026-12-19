@@ -4,10 +4,10 @@
 import { parseArgs, cli } from './lib/json.mjs';
 import { emit, start, end, readEvents } from './lib/events.mjs';
 import { isMain } from './lib/paths.mjs';
-import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, readState } from './lib/state.mjs';
+import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, readState, assertNoOpenWork, openWork } from './lib/state.mjs';
 import { mark } from './lib/timing.mjs';
 
-export { emit, start, end, readEvents, setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, readState };
+export { emit, start, end, readEvents, setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, readState, openWork };
 
 const HELP = `usage:
   events.mjs emit <project> <step> <kind> "<msg>" [--pct n] [--eta s] [--who claude|user|chat]
@@ -23,7 +23,9 @@ const HELP = `usage:
   events.mjs build <project> start [--kind first|revision] [--steps shots,scenes,cut,preview]
                   first: script, shots, scenes, cut, review, fixes, preview. revision: shots, scenes, cut, preview
   events.mjs build <project> <script|shots|scenes|cut|review|fixes|preview> <pending|active|done> [--n 3] [--of 9] [--pct 40]
-                  earlier steps become done; build.percent is recomputed and never runs backwards
+                  earlier steps become done; build.percent is recomputed and never runs backwards.
+                  Refused (exit 1) while a scene or fix worker is still at work (a start in logs/timing.jsonl without
+                  its end): scenes done, fixes done, cut active, preview active|done. --force only if a worker died.
   events.mjs build <project> scene <id> <reading|writing|compiled|rendered> [--label "The comb opens"]
                   one scene's progress (25, 70, 90, 100 %) in build.scenes; safe to call from parallel workers
   events.mjs state <project> key=value ...        other keys (engine, brand, direction_id, track_id, files.preview ...)
@@ -63,6 +65,8 @@ if (isMain(import.meta.url)) {
       if (step === 'start') st = buildStart(project, a.kind || 'first', a.steps ? String(a.steps).split(',').filter(Boolean) : undefined);
       else {
         if (!kind) throw new Error('usage: events.mjs build <project> <step> <pending|active|done> [--n 3] [--of 9]');
+        // a round ends only when all its workers are back: no "fixes done", "scenes done" or preview while one still writes
+        if (!a.force && ((['fixes', 'scenes'].includes(step) && kind === 'done') || (step === 'preview' && kind !== 'pending') || (step === 'cut' && kind === 'active'))) assertNoOpenWork(project, `build ${step} ${kind}`);
         st = buildStep(project, step, kind, { n: a.n, of: a.of, pct: a.pct });
       }
       console.log(`ok build: ${step}${kind && step !== 'start' ? ' ' + kind : ''}, ${st.build.kind}, ${st.build.percent}%`);

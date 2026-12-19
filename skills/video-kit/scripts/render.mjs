@@ -18,17 +18,17 @@ import { readJson, writeJson } from './lib/json.mjs';
 import { run as ffrun, probe, runAac } from './lib/ffmpeg.mjs';
 import { emit } from './lib/events.mjs';
 import { scriptTimer, mark } from './lib/timing.mjs';
-import { buildProgress } from './lib/state.mjs';
+import { buildProgress, assertNoOpenWork } from './lib/state.mjs';
 import { readSettings } from './lib/settings.mjs';
 import { syncCustom } from '../remotion/custom-scenes.mjs';
 import { checkRenderArgs, stillFrames, clearStills } from './lib/render-args.mjs';
 
-const USAGE = 'usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b] [--no-bench] | [<project>] --warm | <project> --stills [--at mid,transitions]';
+const USAGE = 'usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b] [--no-bench] [--force] | [<project>] --warm | <project> --stills [--at mid,transitions]';
 const fail = (msg) => {
   console.log(`error: ${msg}`);
   process.exit(1);
 };
-export const checkArgs = (argv) => checkRenderArgs(argv, { usage: USAGE, bool: ['no-bench'], value: ['frames'] });
+export const checkArgs = (argv) => checkRenderArgs(argv, { usage: USAGE, bool: ['no-bench', 'force'], value: ['frames'] });
 
 const isMain = isMainOf(import.meta.url);
 const checked = isMain ? checkArgs(process.argv.slice(2)) : { args: { _: [] } };
@@ -37,6 +37,10 @@ const args = checked.args;
 if (isMain && args.help) {
   console.log(USAGE);
   process.exit(0);
+}
+// one render per cut: never while a scene or fix worker of this round is still writing (both engines)
+if (isMain && !args.warm && !args.stills && !args.frames && !args.force && args._[0]) {
+  try { assertNoOpenWork(projectDir(args._[0]), 'render'); } catch (e) { fail(e.message); }
 }
 // engine switch: settings.json engine "hyperframes" sends everything to render-hf.mjs with the same arguments
 if (isMain && readSettings().engine === 'hyperframes') {

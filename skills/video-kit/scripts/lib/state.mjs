@@ -5,7 +5,7 @@ import path from 'node:path';
 import { projectDir } from './paths.mjs';
 import { readJson, writeJson } from './json.mjs';
 import { withLock } from './events.mjs';
-import { mark } from './timing.mjs';
+import { mark, readTiming } from './timing.mjs';
 
 export const STAGES = ['brief', 'brand', 'build', 'feedback', 'final'];
 export const STATUSES = ['pending', 'active', 'done'];
@@ -131,7 +131,7 @@ export function buildScene(project, id, status, { label } = {}) {
   });
   const what = fix ? 'fix' : 'scene';
   if ((status === 'reading' && was !== 'reading') || (status === 'writing' && was !== 'reading' && was !== 'writing')) mark(project, what, id, 'start');
-  else if (status === 'compiled' && was !== 'compiled') mark(project, what, id, 'end');
+  else if (status === 'compiled' && (was === 'reading' || was === 'writing')) mark(project, what, id, 'end');
   return out;
 }
 
@@ -225,4 +225,28 @@ export function reviewMark(project, status, ids) {
   r.pass = r.notes.every((x) => x.status === 'fixed' || !x.must_fix);
   writeJson(reviewFile(project), r);
   return { review: r, changed: c };
+}
+
+/** Scene and fix workers still at work: a start in logs/timing.jsonl without its end (a scene whose file was set aside
+ *  as logs/<scene>.broken.* counts as finished). -> [{ what: 'scene'|'fix', id, since }] */
+export function openWork(project) {
+  const dir = projectDir(project);
+  const open = new Map();
+  for (const e of readTiming(dir)) {
+    if (e.what !== 'scene' && e.what !== 'fix') continue;
+    const k = `${e.what}:${e.id}`;
+    if (e.phase === 'start') open.set(k, { what: e.what, id: e.id, since: e.ts });
+    else open.delete(k);
+  }
+  if (!open.size) return [];
+  const shots = readJson(path.join(dir, 'shots.json'), {}).shots ?? [];
+  let logs = [];
+  try { logs = fs.readdirSync(path.join(dir, 'logs')); } catch {}
+  const broken = (id) => { const sc = shots.find((s) => String(s.id) === String(id))?.scene; return !!sc && logs.some((f) => f.startsWith(`${sc}.broken.`)); };
+  return [...open.values()].filter((w) => !broken(w.id));
+}
+/** Throws while scene or fix workers are still at work: the fix round ends and a cut renders only once all are back. */
+export function assertNoOpenWork(project, doing) {
+  const w = openWork(project);
+  if (w.length) throw new Error(`${doing} refused: ${w.map((x) => `${x.what} ${x.id}`).join(', ')} still at work (started, not compiled). Wait for every worker of this round, then do it once; --force only if a worker died`);
 }
