@@ -3,7 +3,7 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
- *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill|build-cut|feedback-question> [--serve [--port n]]
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill|build-cut|feedback-question|build-kit|build-dailies> [--serve [--port n]]
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
  * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
@@ -168,6 +168,19 @@ if (only) {
       ev("build", "progress", "Scene 4 of 9 rendered");
       for (let k = 1; k <= 9; k++) scene(k, k <= 4 ? "rendered" : k <= 6 ? "compiled" : k <= 8 ? "writing" : "reading");
       step("scenes", "active", 4, 9);
+    } else if (only === "build-kit" || only === "build-dailies") {
+      // The new first build: storyboard, kit, scenes, dailies, fixes, preview. The box shows the kit sheet, then the dailies.
+      const ids = ["script", "board", "kit", "scenes", "dailies", "fixes", "preview"];
+      startBuild("first", ids, { board: "Storyboard", kit: "Kit", dailies: "Dailies" });
+      WEIGHT.board = 10; WEIGHT.kit = 15; WEIGHT.dailies = 8;
+      fs.mkdirSync(path.join(P, "out"), { recursive: true });
+      ff("-f", "lavfi", "-i", "testsrc2=s=1600x900:r=1:d=1", "-frames:v", "1", path.join(P, "out/kit-sheet.png"));
+      write("board.json", { version: 1, ratio: "16x9", places: [{ id: "app", what: "the workspace on its paper ground" }, { id: "end", what: "the brand colour and its type" }],
+        shots: shotWords.map((words, i) => ({ id: i + 1, start_s: +(i * 1.6).toFixed(1), end_s: +((i + 1) * 1.6).toFixed(1), place: i < 3 ? "app" : "end", story: words[0], text: Object.fromEntries(words.map((w, k) => [`l${k + 1}`, { value: w, role: "headline" }])) })) });
+      if (only === "build-dailies") {
+        ff("-f", "lavfi", "-i", "testsrc2=s=1600x1000:r=1:d=1", "-vf", "hue=h=90", "-frames:v", "1", path.join(P, "out/dailies.jpg"));
+        step("dailies", "active");
+      } else step("kit", "active");
     } else if (only === "build-cut") {
       // The first cut exists and Claude is reviewing it: the stills box is a small player for the cut.
       startBuild("first");

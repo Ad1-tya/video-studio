@@ -2,8 +2,8 @@
 // beside it, the script (the story as prose, the on-screen titles behind "Timeline") and the look. Right: Claude's
 // activity in a narrow column of its own. The page moves on to Feedback only when state.json says the stage is
 // feedback, which is after Claude's own review and fixes.
-import { h, fileUrl, quiet, toast, icons, fmt, stepsBar, paintLoader } from "./common.js";
-import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, scriptText, creeper, sceneBoundary, expectedSeconds, learnDuration } from "./live.js";
+import { h, fileUrl, quiet, toast, icons, openLightbox, fmt, stepsBar, paintLoader } from "./common.js";
+import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, boardTimeline, scriptText, creeper, sceneBoundary, expectedSeconds, learnDuration } from "./live.js";
 
 export { scriptText };
 
@@ -106,10 +106,32 @@ export function progressPanel({ stills = false, build = false, video: extVideo =
       if (at > 0) cutVideo.addEventListener("loadedmetadata", () => { if (at < cutVideo.duration) cutVideo.currentTime = at; if (was) cutVideo.play().catch(() => {}); }, { once: true });
     }
   };
+  // The kit sheet (while the kit is made) and the dailies sheet (while they are checked and fixed): one image,
+  // contained at its own shape, click for it large. A preview video, when there is one during fixes, comes first.
+  let sheetEl = null, sheetKey = "";
+  const drawSheet = (pick) => {
+    if (!pick) { sheetEl?.remove(); sheetEl = null; sheetKey = ""; stack.classList.remove("is-sheet"); return; }
+    stack.classList.add("is-sheet");
+    const key = `${pick.kind}:${pick.f.file}:${pick.f.mtime}`;
+    if (key === sheetKey) return;
+    sheetKey = key;
+    const src = `${fileUrl(pick.f.file)}&v=${Math.round(pick.f.mtime)}`;
+    const img = h("img", { src, alt: pick.kind, onload: (e) => { const { naturalWidth: w, naturalHeight: ht } = e.target; if (w && ht) stack.style.setProperty("--ar", `${w} / ${ht}`); } });
+    const fig = h("button", { class: "sheet-view", type: "button", "aria-label": `${pick.kind}, open large` }, img, h("span", { class: "sheet-chip" }, h("span", { class: "cap" }, pick.kind)));
+    fig.addEventListener("click", () => openLightbox(src, pick.kind));
+    sheetEl?.remove();
+    sheetEl = fig;
+    stack.append(fig);
+  };
   const drawStills = (bp) => {
     if (!stack) return;
-    const cut = !readOnly && !!snap?.preview && (current || (!!bp && !bp.done && bp.steps.some((x) => x.id === "cut" && x.status === "done")));
+    const st = (id) => bp?.steps.find((x) => x.id === id)?.status;
+    const live = (id) => st(id) === "active" || st(id) === "done";
+    const cut = !readOnly && !!snap?.preview && (current || (!!bp && !bp.done && (st("cut") === "done" || st("fixes") === "active")));
+    const pick = !cut && !current && !readOnly && !!bp && !bp.done
+      ? (snap?.dailies && (live("dailies") || live("fixes")) ? { kind: "Dailies", f: snap.dailies } : snap?.kitSheet && live("kit") ? { kind: "Kit", f: snap.kitSheet } : null) : null;
     drawCut(cut);
+    drawSheet(pick);
     const list = snap?.stills || [];
     if (list.length) stack.setAttribute("aria-label", `${list.length} scenes built`);
     list.forEach((s, i) => {
@@ -123,7 +145,7 @@ export function progressPanel({ stills = false, build = false, video: extVideo =
         h("img", { src: fileUrl(s.file), alt: "", onload: (e) => { const { naturalWidth: w, naturalHeight: ht } = e.target; if (w && ht) stack.style.setProperty("--ar", `${w} / ${ht}`); } }), h("figcaption", {}, h("span", { class: "cap" }, `Scene ${s.scene ?? i + 1}`))));
     });
     stack.classList.toggle("empty", !list.length);
-    stack.hidden = !list.length && !cut;
+    stack.hidden = !list.length && !cut && !pick;
   };
   const draw = () => {
     const run = running(events);
@@ -269,8 +291,10 @@ export function mountPreview(el, ctx) {
     const sc = snap.script;
     const current = scriptText(sc);
     const prose = String(sc?.story || "").trim();
-    const shots = scriptTimeline(sc);
-    const hasTimeline = !!prose && shots.length > 0;
+    // With a storyboard the Timeline lists each shot with its place, words and time; without, the script's titles.
+    const board = boardTimeline(snap.board);
+    const shots = board.length ? board : scriptTimeline(sc);
+    const hasTimeline = (!!prose || board.length > 0) && shots.length > 0;
     chat.hidden = !chatOpen;
     edit.setAttribute("aria-expanded", String(chatOpen));
     drawThread();
@@ -289,7 +313,7 @@ export function mountPreview(el, ctx) {
     text.textContent = current || "Claude is writing the script.";
     timeline.replaceChildren(...shots.map((s, i) => h("li", { class: "tl-shot" },
       h("span", { class: "tl-n", "aria-label": `Shot ${i + 1}` }, h("span", { class: "cap" }, String(i + 1))),
-      h("div", { class: "tl-titles" }, ...s.titles.map((t) => h("p", { class: "tl-title" },
+      h("div", { class: "tl-titles" }, s.place ? h("p", { class: "tl-place hint" }, s.place) : null, ...s.titles.map((t) => h("p", { class: "tl-title" },
         h("span", { class: "tl-t mono" }, t.t_s == null ? "" : fmt(Number(t.t_s))),
         h("span", { class: "tl-words" }, t.text)))))));
   };

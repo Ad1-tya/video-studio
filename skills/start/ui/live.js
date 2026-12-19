@@ -235,17 +235,20 @@ export async function answer(page, body) {
 
 /* ------------------------------------------------------------ the build's named steps */
 
+// A first build: script, storyboard, kit, scenes, dailies, fixes, preview. Older projects (shots, cut, review) and a
+// revision (shots = "Your notes", cut = "New cut") keep their own ids; their labels still come from state.json.
 export const BUILD_STEPS = [
   { id: "script", label: "Script" },
-  { id: "shots", label: "Shot list" },
+  { id: "board", label: "Storyboard" },
+  { id: "kit", label: "Kit" },
   { id: "scenes", label: "Scenes" },
-  { id: "cut", label: "First cut" },
-  { id: "review", label: "Claude's review" },
+  { id: "dailies", label: "Dailies" },
   { id: "fixes", label: "Fixes" },
   { id: "preview", label: "Preview" },
 ];
-const labelOf = (id) => BUILD_STEPS.find((s) => s.id === id)?.label || String(id || "");
-const REVIEWISH = /review|taste|director-check|critic/i;
+const LEGACY_STEPS = { shots: "Shot list", cut: "First cut", review: "Claude's review" };
+const labelOf = (id) => BUILD_STEPS.find((s) => s.id === id)?.label || LEGACY_STEPS[id] || String(id || "");
+const REVIEWISH = /review|taste|director-check|critic|dailies|picture-check/i;
 
 /** A step's words on the page: "Scenes 4 of 9" while the scenes are being made. */
 export function stepLabel(s) {
@@ -286,8 +289,8 @@ function derivedSteps(snap, events) {
 
 /** The director's weights for the overall percent, and how long each step usually takes (seconds) until this
  *  browser has watched a few builds and knows better (learnDuration / expectedSeconds). */
-export const STEP_WEIGHT = { script: 5, shots: 10, scenes: 40, cut: 15, review: 10, fixes: 15, preview: 5 };
-const STEP_SECONDS = { script: 120, shots: 40, scenes: 420, cut: 90, review: 90, fixes: 180, preview: 45, directions: 60, music: 20, brand: 110, scene: 150 };
+export const STEP_WEIGHT = { script: 5, board: 10, kit: 15, scenes: 40, dailies: 8, fixes: 15, preview: 5, shots: 10, cut: 15, review: 10 };
+const STEP_SECONDS = { script: 120, board: 60, kit: 120, dailies: 60, shots: 40, scenes: 420, cut: 90, review: 90, fixes: 180, preview: 45, directions: 60, music: 20, brand: 110, scene: 150 };
 const store = () => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
 const durations = () => { try { return JSON.parse(store()?.getItem("studio-durations") || "{}") || {}; } catch { return {}; } };
 export function expectedSeconds(id) {
@@ -450,7 +453,7 @@ export function reviewNotes(snap, events = []) {
 
 /** Is a review running right now? The build's review step is active, or the last review event has no end. */
 export function reviewRunning(snap, events = []) {
-  const step = (snap.state?.build?.steps || []).find((s) => s.id === "review");
+  const step = (snap.state?.build?.steps || []).find((s) => s.id === "dailies" || s.id === "review");
   if (step) return step.status === "active";
   const last = [...events].reverse().find((e) => REVIEWISH.test(e.step) && e.kind !== "note");
   return !!last && (last.kind === "start" || last.kind === "progress");
@@ -464,6 +467,20 @@ export function scriptTimeline(script) {
   const fromShots = shots.map((s, i) => ({ shot: s.id ?? i + 1, titles: (s.titles || []).map((t) => (typeof t === "string" ? { text: t, t_s: null } : { text: String(t.text || ""), t_s: t.t_s ?? t.t ?? null })).filter((t) => t.text.trim()) })).filter((s) => s.titles.length);
   if (fromShots.length) return fromShots;
   return (script?.beats || []).filter((b) => (b.onScreen || "").trim()).map((b, i) => ({ shot: b.id ?? i + 1, titles: [{ text: b.onScreen.trim(), t_s: b.start ?? null }] }));
+}
+
+/**
+ * The storyboard (board.json) as the Timeline lists it: each shot with its place, its on-screen words and its time.
+ *   [{ shot, place, t_s, titles: [{ text, t_s }] }]   (empty when there is no board)
+ */
+export function boardTimeline(board) {
+  const places = new Map((Array.isArray(board?.places) ? board.places : []).map((p) => [String(p.id), p]));
+  return (Array.isArray(board?.shots) ? board.shots : []).map((s, i) => {
+    const pl = places.get(String(s.place));
+    const words = Object.values(s.text && typeof s.text === "object" ? s.text : {}).map((f) => (typeof f === "string" ? f : f?.value)).filter((x) => typeof x === "string" && x.trim());
+    return { shot: s.id ?? i + 1, place: pl ? pl.what || pl.part || pl.id : s.place ? String(s.place) : "", t_s: Number.isFinite(Number(s.start_s)) ? Number(s.start_s) : null,
+      titles: words.map((text) => ({ text: text.trim(), t_s: Number.isFinite(Number(s.start_s)) ? Number(s.start_s) : null })) };
+  });
 }
 
 /** The script as plain text for editing: one on-screen title per line. */

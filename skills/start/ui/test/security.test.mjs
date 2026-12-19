@@ -130,3 +130,12 @@ test("POST /api/question: Host/Origin rules, plain text, one of the options, onl
   const snap = JSON.parse((await req("/api/project")).body);
   assert.ok(snap.questions.some((x) => x.id === "qa" && x.status === "answered"));
 });
+
+test("POST /api/board-edit: same Host/Origin rules; no storyboard yet is refused", async () => {
+  const post = (b, headers = {}) => req("/api/board-edit", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(b) });
+  assert.equal((await post({ edits: [] }, { Origin: "http://evil.example" })).code, 403);
+  assert.equal((await post({ edits: [{ shot: 1, field: "x", value: 1 }] }, { Host: `evil.example:${port}` })).code, 403);
+  const r = await post({ edits: [{ shot: 1, field: "x", value: 1 }] });
+  assert.equal(r.code, 409);
+  assert.equal(JSON.parse(r.body).ok, false);
+});

@@ -27,6 +27,7 @@ import crypto from "node:crypto";
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createTextJobs } from "./text-edit.mjs";
+import { createBoardJobs } from "./board-edit-job.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PAGES = ["brief", "brand", "script", "feedback", "final"];
@@ -223,7 +224,7 @@ function makeSnapshotter(projectDir, root) {
     const g = (() => { try { return JSON.parse(fs.readFileSync(path.join(studioHome(), "timings.json"), "utf8")); } catch { return null; } })();
     return { global: g, project: readJson("timeline.json") };
   };
-  const watched = ["brief.json", "brand.json", "directions.json", "script.json", "music/track.json", "music/alternatives.json", "music/candidates.json", "state.json", "credits.txt", "music/credits.txt", "timeline.json", "video.json", "shots.json", "review-notes.json", "review.json"];
+  const watched = ["brief.json", "brand.json", "directions.json", "script.json", "music/track.json", "music/alternatives.json", "music/candidates.json", "state.json", "credits.txt", "music/credits.txt", "timeline.json", "video.json", "shots.json", "review-notes.json", "review.json", "board.json"];
   const signature = () => {
     const parts = watched.map((f) => mtime(path.join(projectDir, f)));
     const ans = path.join(projectDir, "answers");
@@ -305,6 +306,10 @@ function makeSnapshotter(projectDir, root) {
           return { file: path.relative(root, path.join(d, f)), name: f, scene: Number(f.match(/(\d+)/)?.[1]) || null, mtime: m };
         }).filter(Boolean).sort((a, b) => (a.scene ?? 1e9) - (b.scene ?? 1e9) || a.name.localeCompare(b.name));
       })(),
+      // The kit sheet and the dailies contact sheet the Build page shows (served by /file like the rest of the project).
+      kitSheet: (() => { const f = path.join(projectDir, "out", "kit-sheet.png"); const m = mtime(f); return m ? { file: path.relative(root, f), mtime: m } : null; })(),
+      dailies: (() => { const f = path.join(projectDir, "out", "dailies.jpg"); const m = mtime(f); return m ? { file: path.relative(root, f), mtime: m } : null; })(),
+      board: readJson("board.json"),
       scriptMtime: mtime(path.join(projectDir, "script.json")),
       preview: latest,
       finals,
@@ -484,6 +489,12 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
     emit: (kind, msg, extra = {}) => { appendEvent(PROJECT, { step: "text", kind, msg, ...extra }); readEvents(); },
   });
 
+  // Keyframe and layer edits (board.json): the same protections, one job at a time (board-edit-job.mjs).
+  const boardJobs = createBoardJobs({
+    projectDir: PROJECT, ...(textRunner ? { runner: textRunner } : {}), otherBusy: () => textJobs.busy(),
+    emit: (kind, msg, extra = {}) => { appendEvent(PROJECT, { step: "text", kind, msg, ...extra }); readEvents(); },
+  });
+
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://x");
@@ -553,9 +564,16 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
         await fsp.writeFile(file, Buffer.concat(chunks));
         return json(res, { ok: true, file: path.relative(PROJECT, file) });
       }
+      if (p === "/api/board-edit" && req.method === "POST") {
+        let b;
+        try { b = JSON.parse((await body(req, 1 << 20)) || "{}"); } catch { return json(res, { ok: false, rerender: [], errors: ["The request wasn't JSON."] }, 400); }
+        const r = await boardJobs.submit(Array.isArray(b?.edits) ? b.edits : b && b.shot != null ? [b] : []);
+        return json(res, r.body, r.code);
+      }
       if (p === "/api/text" && req.method === "POST") {
         let b;
         try { b = JSON.parse((await body(req, 1 << 20)) || "{}"); } catch { return json(res, { ok: false, errors: [{ error: "The request wasn't JSON." }] }, 400); }
+        if (boardJobs.busy()) return json(res, { ok: false, error: "The motion is being changed. Try again in a moment." }, 409);
         const r = textJobs.submit(Array.isArray(b?.edits) ? b.edits : b && b.shot != null ? [b] : []);
         return json(res, r.body, r.code);
       }
@@ -644,7 +662,7 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
     // The /start skill's Notification hook reads this to reach the open page from any folder.
     try { const h = process.env.VIDEO_STUDIO_HOME || path.join(os.homedir(), ".video-studio"); fs.mkdirSync(h, { recursive: true }); fs.writeFileSync(path.join(h, "studio-port"), String(server.address().port)); } catch {}
     console.log(`Studio page: ${url}`);
-    ready({ port: server.address().port, url, textJobs, close: async () => { await textJobs.idle(); cleanup(); for (const c of clients) c.end(); await new Promise((r) => server.close(r)); } });
+    ready({ port: server.address().port, url, textJobs, boardJobs, close: async () => { await textJobs.idle(); await boardJobs.idle(); cleanup(); for (const c of clients) c.end(); await new Promise((r) => server.close(r)); } });
     if (!noOpen) {
       const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
       try { spawn(opener, [url], { stdio: "ignore", detached: true }).unref(); } catch {}
