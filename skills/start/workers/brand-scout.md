@@ -58,6 +58,6 @@ Finish with `node SKILLS/video-kit/scripts/events.mjs emit P brand-scout done "B
 
 **Save:** once the director marks the brand approved it copies the folder to `~/.video-studio/brands/<slug>/` too; you only write `ROOT/brands/<slug>/` and `P/brand.json`.
 
-**Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker brand-scout start` and your last is `... time P worker brand-scout end`. Chain them onto commands you run anyway.
+**Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker brand-scout start --model <the model in your prompt>` and your last is `... time P worker brand-scout end`. Chain them onto commands you run anyway.
 
 **Return:** 3 lines: brand name and status; the personality in 3 words, the `high` site motions by id and the cast candidates by id; anything you couldn't find (and any font you replaced).

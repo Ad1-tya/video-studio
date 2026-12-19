@@ -60,6 +60,11 @@ export function sceneSummary(src, shot = {}, next = null, castNames = []) {
   const problems = [];
   const unread = fields.filter((f) => !read.includes(f));
   if (unread.length) problems.push(`text field${unread.length > 1 ? 's' : ''} ${unread.join(', ')} never drawn (useText("${unread[0]}") or <FitText field="${unread[0]}">)`);
+  // a hand-off hit by hand must at least have the rect's numbers in the file (the review's commonest send-back)
+  const nums = (h) => { const x = Array.isArray(h) ? h[0] : h; return Array.isArray(x?.rect) ? x.rect : null; };
+  const has = (r) => r && r.every((n) => new RegExp(`(^|[^\\d.])${n}(?![\\d])`).test(code));
+  if (handIn && !usesIn && nums(shot.handoff) && !has(nums(shot.handoff))) problems.push(`the cut into it does not start on its hand-off rect [${nums(shot.handoff).join(', ')}]: on frame 0 the shared element is there (useCarryIn / useHandoff)`);
+  if (handOut && !usesOut && nums(next.handoff) && !has(nums(next.handoff))) problems.push(`the cut out of it does not end on the next hand-off rect [${nums(next.handoff).join(', ')}] (useCarryOut / useHandoff)`);
   const missingCast = [shot?.cast ?? []].flat().filter((n) => castNames.includes(n) && !cast.includes(n));
   if (missingCast.length) problems.push(`cast ${missingCast.join(', ')} listed for the shot and not imported`);
   const line = `cast ${cast.join(',') || '-'}; text ${read.length}/${fields.length}; hand-off in ${handIn ? (usesIn ? 'yes' : 'by hand?') : '-'}, out ${handOut ? (usesOut ? 'yes' : 'by hand?') : '-'}; beats ${beats || 'by hand?'}${shot?.site_motion ? `; site motion ${[shot.site_motion].flat().join(',')}` : ''}`;

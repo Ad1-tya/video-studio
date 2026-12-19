@@ -53,11 +53,14 @@ const HARD = `1. **You never render and never bundle.** No \`render.mjs\`, no \`
 9. **The cuts join on the shared element:** on the cut frame it sits exactly on the hand-off rect, drawn exactly as the spec says, on your side as on your neighbour's. Never swap the named move for a plain cut or a cross-fade.
 10. **Moves land on the beats** listed for your shot; the big one on the hit.
 11. **Everything from the brand:** colours, fonts, easing, springs and durations through the toolkit. No hex values, no font names, nothing from the brand's \`dont\` list, no gradients unless the brand uses them, no tagline or helper text.
-12. **No empty frames:** the subject is on screen within 3 frames of the cut.
+12. **No empty frames, ever:** frame 0 already shows the subject (on the incoming hand-off rect), never a fade or a draw from nothing; nothing is ever only background. A blinking cursor is never the only thing on screen: hold it solid while it is alone. Content a neighbour showed at the cut (a typed line, a title) is still there on your side of it.
 13. **Could any brand run this shot?** If yes, rebuild it from this brand's product, shapes and signature motion.
 14. **The cast is drawn once.** An object listed under "The cast" is always its component (\`import X from "../cast/X"\`), never a copy you draw again: it must look identical in every shot. You never edit a cast file; if it lacks a state you need, say so in your return.
 15. **No blank bars where words belong.** A tab, button, sticker, card title or label that shows words on the site shows them in your shot too, from a text field (role \`ui\` or \`label\`). If your shot has no field for one, leave that element out of the frame and name it in your return: never a blank or placeholder shape. The same object carries the same words in every shot it appears in.
 16. **Draw text at least the role's smallest size** ("Text sizes" above); \`size_px\` in \`export const text\` is the size you actually draw, and the check fails below the floor.`;
+
+/** "[660, 330, 600, 340] (id window)" for a hand-off, or null. */
+export const rectText = (h) => { const x = Array.isArray(h) ? h[0] : h; if (!x || typeof x !== 'object') return null; if (x.rect === 'full') return `the full frame (\`${x.id}\`)`; return Array.isArray(x.rect) ? `[${x.rect.join(', ')}] (\`${x.id}\`)` : null; };
 
 /** The cast section of the pack: every built component with its import line and props. */
 export function castSection(members) {
@@ -142,10 +145,10 @@ export function buildPack(dir, { taste, type } = {}) {
       castLine(s, members),
       s.hero ? '**This is the hero moment of the film.** Make it the best few seconds.' : '', s.signature ? '**This shot carries the signature move.**' : '', '',
       '## The cut into this shot', '',
-      prev ? `From shot ${prev.id} (\`${prev.scene}\`${prev.note ? `: ${prev.note}` : ''}). You are the **incoming** side. Your neighbour has this identical spec:` : 'This is the first shot: no cut into it. Open on the subject within 3 frames.',
+      prev ? `From shot ${prev.id} (\`${prev.scene}\`${prev.note ? `: ${prev.note}` : ''}). You are the **incoming** side.${rectText(s.handoff) ? ` **On your frame 0 the shared element is exactly at ${rectText(s.handoff)}**, then it goes where the note says (if the note says it starts elsewhere, this rect wins). Use \`useCarryIn\` / \`useHandoff\` for it.` : ''} Your neighbour has this identical spec:` : 'This is the first shot: no cut into it. Open on the subject on frame 0.',
       prev ? '```json\n' + oneLine(cut(s)) + '\n```' : '', '',
       '## The cut out of this shot', '',
-      next ? `Into shot ${next.id} (\`${next.scene}\`${next.note ? `: ${next.note}` : ''}). You are the **outgoing** side: on your last frame the shared element sits exactly on this rect. Your neighbour has this identical spec:` : 'This is the last shot: land the lockup on the end hit and keep it alive until the end.',
+      next ? `Into shot ${next.id} (\`${next.scene}\`${next.note ? `: ${next.note}` : ''}). You are the **outgoing** side: on your last frame the shared element sits exactly on ${rectText(next.handoff) ?? 'this rect'}${rectText(next.handoff) ? ' (use `useCarryOut` / `useHandoff`)' : ''}. Your neighbour has this identical spec:` : 'This is the last shot: land the lockup on the end hit and keep it alive until the end.',
       next ? '```json\n' + oneLine(cut(next)) + '\n```' : '', '',
       '## The shot, as in shots.json', '', '```json', oneLine(s), '```', '',
       `**Example to read (one, for its patterns, never its content):** \`${path.join(ex, `${example}.tsx`)}\``,

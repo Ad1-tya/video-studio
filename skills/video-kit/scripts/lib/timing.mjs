@@ -89,7 +89,12 @@ export function summary(lines) {
   const repeats = [];
   const once = new Set(['build', 'worker', 'scene']);
   for (const r of tasks) {
-    if (r.what === 'bundle') { const built = r.runs - r.cached; if (built > 2) repeats.push(`the engine was bundled ${built} times (${Math.round(r.ms / 1000)} s in all): once per cut is enough`); }
+    if (r.what === 'bundle') {
+      // one per cut: each full render may build one; the warm-up's is not a cut's
+      const built = r.runs - r.cached - (rows.get('script\u0000render-warm')?.runs ?? 0);
+      const cuts = rows.get('script\u0000render')?.runs ?? 0;
+      if (built > Math.max(1, cuts)) repeats.push(`the engine was bundled ${built} times for ${cuts} render${cuts === 1 ? '' : 's'} (${Math.round(r.ms / 1000)} s in all): once per cut is enough`);
+    }
     else if (r.what === 'script' && r.id === 'render' && r.runs > 3) repeats.push(`render ran ${r.runs} times (${Math.round(r.ms / 1000)} s in all): the first cut and the one after fixes are 2`);
     else if (once.has(r.what) && r.runs > 1) repeats.push(`${r.what} ${r.id} started ${r.runs} times (${Math.round(r.ms / 1000)} s in all)`);
     else if (r.what === 'script' && ['assets', 'music-fit', 'mix', 'transcribe', 'matte'].includes(r.id) && r.runs > 2) repeats.push(`script ${r.id} ran ${r.runs} times (${Math.round(r.ms / 1000)} s in all)`);

@@ -33,6 +33,6 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 
 **Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P look progress "Reading the references"`, and `... emit P look done "Style brief ready"` at the end.
 
-**Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker look-scout start` and your last is `... time P worker look-scout end`. Chain them onto commands you run anyway.
+**Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker look-scout start --model <the model in your prompt>` and your last is `... time P worker look-scout end`. Chain them onto commands you run anyway.
 
 **Return:** 3 lines: the signature move, the motif, the pacing.

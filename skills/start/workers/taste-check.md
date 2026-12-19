@@ -65,6 +65,6 @@ To look closer at a cut, take the two frames around it from the preview file wit
 
 **Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P checks start "Claude is reviewing the cut"`, `... emit P checks progress "Checking the cuts"` as you go, and `... emit P checks done "<n> notes from Claude"` at the end. Never say "preview ready": the director decides when the user sees it.
 
-**Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker taste-check start` and your last is `... time P worker taste-check end`. Chain them onto commands you run anyway.
+**Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker taste-check start --model <the model in your prompt>` and your last is `... time P worker taste-check end`. Chain them onto commands you run anyway.
 
 **Return:** 3 lines: pass or fail, the must-fix note ids grouped by shot, the single most important change.

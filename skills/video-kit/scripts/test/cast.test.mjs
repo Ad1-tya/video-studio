@@ -273,3 +273,21 @@ test('check-scene summary: what the scene really uses, and the static problems t
   assert.match(bad.line, /text 1\/2; hand-off in by hand\?, out by hand\?; beats by hand\?/);
   assert.deepEqual(bad.problems.map((p) => p.split(' ').slice(0, 3).join(' ')), ['text field kicker', 'cast Device listed']);
 });
+
+test('hand-offs: the pack names the frame-0 rect, check-scene flags a scene that never uses it, the timing counts bundles per cut', async () => {
+  const { sceneSummary } = await import('../check-scene.mjs');
+  const { rectText } = await import('../scene-pack.mjs');
+  const { summary } = await import('../lib/timing.mjs');
+  assert.equal(rectText({ id: 'window', rect: [660, 330, 600, 340] }), '[660, 330, 600, 340] (`window`)');
+  const shot = { id: 10, scene: 's10', in: { move: 'object-carry' }, handoff: { id: 'window', rect: [660, 330, 600, 340] } };
+  const startsFull = 'const WIN = [330, 105, 1260, 800]; const B = useBeats();';
+  assert.match(sceneSummary(startsFull, shot).problems.join(), /does not start on its hand-off rect \[660, 330, 600, 340\]/);
+  assert.deepEqual(sceneSummary('const REST = [660, 330, 600, 340]; useBeats();', shot).problems, []);
+  assert.deepEqual(sceneSummary('const w = useCarryIn("window", { x: 1, y: 2, w: 3, h: 4 });', shot).problems, []);
+  const L = (what, id, phase, extra = {}) => ({ ts: '2026-12-19T06:00:00.000Z', what, id, phase, ...extra });
+  const run = [L('script', 'render-warm', 'start'), L('bundle', 'engine', 'start'), L('bundle', 'engine', 'end', { ms: 9000 }),
+    ...[1, 2].flatMap(() => [L('script', 'render', 'start'), L('bundle', 'engine', 'start'), L('bundle', 'engine', 'end', { ms: 9000 })]),
+    L('bundle', 'engine', 'end', { ms: 0, cached: true })];
+  assert.deepEqual(summary(run).repeats.filter((r) => /bundled/.test(r)), [], 'warm-up + one per cut is fine');
+  assert.match(summary([...run, L('bundle', 'engine', 'start'), L('bundle', 'engine', 'end', { ms: 9000 })]).repeats.join(), /bundled 3 times for 2 renders/);
+});

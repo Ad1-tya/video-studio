@@ -20,7 +20,7 @@ candidate's `name` in `P/brand.json` → `cast_candidates`.
 
 ## Steps
 
-1. **Start:** `node KIT/scripts/events.mjs time P worker cast-<id> start` and
+1. **Start:** `node KIT/scripts/events.mjs time P worker cast-<id> start --model <the model in your prompt>` and
    `node KIT/scripts/events.mjs emit P cast progress "Building the <what> once, for every shot"`.
 2. **Read** `SRC/notes.md` (what it is, its size, its site motion, its words, fonts, the transforms around it), look
    at `SRC/shot.png`, then `SRC/element.html`, `SRC/styles.css` (the author's rules: hover, transitions, keyframes,

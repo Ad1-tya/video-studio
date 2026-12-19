@@ -22,6 +22,6 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 
 **Progress:** `node SKILLS/video-kit/scripts/events.mjs emit P music progress "Found 2 of 3 tracks"`, and `... emit P music done "3 new tracks"` at the end.
 
-**Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker music-search start` and your last is `... time P worker music-search end`. Chain them onto commands you run anyway.
+**Timing (always):** your first command is `node SKILLS/video-kit/scripts/events.mjs time P worker music-search start --model <the model in your prompt>` and your last is `... time P worker music-search end`. Chain them onto commands you run anyway.
 
 **Return:** 3 lines: the track names and why each fits (mode `query`: how each matches the user's words).
