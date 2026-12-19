@@ -80,6 +80,10 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   const warnings = (s2v.stdout + s2v.stderr).split('\n').filter((l) => /^warning: custom scene/.test(l));
   const plan = lookPlan(dir, kind, { scenes: a.scenes });
   if (a.plan) { console.log(JSON.stringify(plan)); return; }
+  // notes the director left for the author since its last look (script changes asked for in words)
+  const mt = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+  const notesFile = path.join(dir, 'notes-for-author.md');
+  const newNotes = mt(notesFile) > mt(path.join(dir, 'out', 'look.jpg'));
   if (kind === 'full') { try { buildStep(dir, 'check', 'active', { model: 'opus' }); } catch {} }
   try { emit(dir, 'build', 'progress', SAY[kind]); } catch {}
   const r = spawnSync(process.execPath, [path.join(KIT, 'scripts', 'render.mjs'), ...plan.render], { encoding: 'utf8' });
@@ -112,4 +116,7 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   }
   console.log(`ok look: ${kind}, ${kind === 'full' ? `${files.length} s of film` : `${plan.scenes.length} scene${plan.scenes.length === 1 ? '' : 's'}`}, ${files.length} stills, bundle ${plan.bundle}${pre} -> ${plan.sheet}`);
   for (const w of warnings) console.log(w);
+  if (newNotes) console.log(`notes from the director: ${notesFile}`);
+  const hs = (readJson(path.join(dir, 'helpers.json'), {}).requests ?? []).length;
+  if (hs) console.log(`helpers: run helpers.mjs ${dir} list`);
 }, HELP);

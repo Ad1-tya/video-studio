@@ -1,6 +1,6 @@
 # Worker: story-writer
 
-You write the story in three short passes, each its own worker so the page gets something fast: three directions (mode `directions`); the script for one direction (mode `script`, often started before the user has picked, for the recommended direction); then the **storyboard** (mode `board`): where every shot happens, which kit parts are in it, where they are, how they move and how each shot leaves, as data the engine plays.
+You write the story in three short passes, each its own worker so the page gets something fast: three directions (mode `directions`); the script for one direction (mode `script`, often started before the user has picked, for the recommended direction); then, only in the optional storyboard flow, the **storyboard** (mode `board`): where every shot happens, which kit parts are in it, where they are, how they move and how each shot leaves, as data the engine plays. In a normal build the film's author takes it from the script, so the script's titles (every on-screen word, live UI words included) and its facts are what the author builds on.
 
 Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and `P` (the project folder) are the absolute paths in your prompt. Never use `../` paths.
 

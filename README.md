@@ -48,23 +48,28 @@ Prefer the terminal? Say so and Claude asks the same questions in chat.
 
 ## What happens behind it
 
-- A director (Claude) briefs workers that run in parallel: they read the site, search for music and build.
-- It works like a studio. Opus writes the storyboard: where each shot happens, which pieces are in it, where they
-  sit and how they move, with real facts from your site in every shot. It plans the film's kit: every place and
-  every thing that recurs (product screens, a device, the logo lockup, type, photos, brand shapes).
-- Sonnet workers build each kit piece once, in parallel, from the site's own code where there is one. Opus looks at
-  all of them on one sheet before any shot is made, and they get one round of fixes.
-- Most shots are data (layers and keyframes, like an editor's timeline) played by the engine, so recurring things
-  look the same everywhere and the camera moves within a place instead of slides swapping pictures. Code is written
-  only for a moment data cannot express.
-- Opus looks at three stills of every shot on one contact sheet, and one round of fixes runs before you see the
-  preview.
-- When you send notes, only the shots that changed are re-rendered. A change to one kit piece re-renders only the
-  shots that use it.
+- A director (Claude) runs the page and prepares everything while you are on the brief and brand pages: workers read
+  your site (its colours, fonts and words, and the real source of its key screens and objects), record short clips
+  of the site, pick and fit the music to its beats, and draft the script.
+- One author writes the whole film. After you approve the brand, direction and music, a single Opus worker writes the
+  film as one hand-written program: the film's world first (its ground, type, your product rebuilt from your site's
+  own code, the moves it reuses), then every scene in story order, so each cut is designed from both sides. Every
+  shot shows something real from your brand, and the cuts land on the music.
+- The author looks at its own frames three times: the first scene (the style), the midpoint, and the whole film at
+  one frame a second. It fixes what it sees before you see anything. For mechanical jobs (turning a saved part of
+  your site into a component, variants, other aspect ratios) it may hand exact specs to faster Sonnet helpers and
+  check what comes back.
+- Finished scenes start rendering in the background while the rest are written, and the preview is rendered once.
+  Your notes go back to the same author, which changes only what they touch; only the changed shots render again.
+- Words on screen come from the script, so you can change them on the page and only that shot re-renders.
 - If a session stops halfway (a usage limit, a crash), `/start` carries on from the last finished step.
-- Every stage is timed, with the model that did it, in `Projects/<video>/logs/timing.jsonl`. Read it with
-  `node skills/video-kit/scripts/timing.mjs <project>`.
-- HyperFrames (the fallback engine) does not play data shots yet; it draws their fallback.
+- Every stage is timed, with the model that did it, in `Projects/<video>/logs/timing.jsonl`; every render says why
+  it ran. Read it with `node skills/video-kit/scripts/timing.mjs <project>`.
+- Expect about 15 to 20 minutes from your approval to the first cut of a 30 second film (an estimate; it depends on
+  the film and the machine).
+- The storyboard and kit tools of the previous version are still in the kit for anyone who wants them; they are not
+  part of a normal run. HyperFrames (the fallback engine) does not play hand-written Remotion scenes; it draws each
+  shot's fallback.
 
 ## Taste
 
@@ -87,10 +92,10 @@ Your taste file wins over the studio's defaults. It lives in `taste/<name>.md` i
 
 ## Honest notes
 
-- In the last measured run, a 30 second video took about 17 minutes from brand approval to the preview. That was
-  before the latest speed work, which has not been timed yet.
-- A run uses a lot of model usage (many workers, with Opus directing). It may not fit inside a small plan's
-  usage window.
+- The one-author build has not been timed end to end yet: 15 to 20 minutes from approval to the first cut is an
+  estimate. The previous version took 18.5 minutes on its first real run.
+- A run uses a lot of model usage (one long Opus author, plus scouts and helpers). It may not fit inside a small
+  plan's usage window.
 
 ## Other ways to install
 
