@@ -19,7 +19,9 @@ test('render flags: known flags parse, unknown or incomplete ones are errors', (
   assert.match(checkRenderArgs(['P', '--quality'], U).error, /--quality needs a value/);
   assert.match(checkRenderArgs(['P', '--quality', 'max'], U).error, /preview or final/);
   assert.match(checkRenderArgs(['P', '--at', 'mid'], U).error, /only goes with --stills/);
-  assert.match(checkRenderArgs(['P', '--stills', '--at', 'end'], U).error, /mid and\/or transitions/);
+  assert.match(checkRenderArgs(['P', '--stills', '--at', 'last'], U).error, /start, mid, end and\/or transitions/);
+  assert.equal(checkRenderArgs(['P', '--stills', '--at', 'start,mid,end', '--dir', 'dailies', '--labels', '--video', 'x.json'], U).args.video, 'x.json');
+  assert.match(checkRenderArgs(['P', '--labels'], U).error, /--labels only goes with --stills/);
   assert.match(checkRenderArgs(['P', '--warm', '--stills'], U).error, /not both/);
   assert.equal(checkRenderArgs([], U).error, 'usage');
 });

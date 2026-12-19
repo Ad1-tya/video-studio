@@ -212,6 +212,16 @@ export function reviewNormalize(project) {
   return r;
 }
 
+/** Add (or replace by id) one open note to review.json without starting a review round: what the build had to set
+ *  aside (a kit part drawn as a stand-in, a look that could not be rendered). The review round keeps these. */
+export function addNote(project, note) {
+  const f = reviewFile(project);
+  const r = readReview(project);
+  r.notes = [...(r.notes ?? []).filter((x) => x.id !== note.id), { t0: 0, t1: 0, shot: null, must_fix: false, kind: 'technical', status: 'open', ...note }];
+  writeJson(f, r);
+  return r;
+}
+
 /** Mark notes fixed (ids, or "must" for every must-fix) or open again; writes review.json in the contract shape. */
 export function reviewMark(project, status, ids) {
   if (!['fixed', 'open'].includes(status)) throw new Error(`bad status "${status}" (use fixed, open)`);

@@ -58,64 +58,116 @@ export function castDeps(file, castDir) {
   return [...seen].filter((f) => f.startsWith(castDir + path.sep)).sort();
 }
 
+/** Every file under P/custom that `file` imports, directly or through other files there (not itself). Sorted, absolute. */
+export function customDeps(file, customDir) {
+  const inside = customDir + path.sep;
+  const seen = new Set([file]);
+  const visit = (f) => {
+    let src;
+    try { src = fs.readFileSync(f, 'utf8'); } catch { return; }
+    for (const spec of importsOf(src)) {
+      const r = resolveFile(f, spec);
+      if (!r || seen.has(r) || !r.startsWith(inside)) continue;
+      seen.add(r);
+      visit(r);
+    }
+  };
+  visit(file);
+  seen.delete(file);
+  return [...seen].sort();
+}
+/** The kit's folders: custom/kit (the kit) and custom/cast (its older name). Hashed per scene and per part, never shared. */
+export const kitDirs = (customDir) => [path.join(customDir, 'kit'), path.join(customDir, 'cast')];
+const inKit = (f, customDir) => kitDirs(customDir).some((d) => f.startsWith(d + path.sep));
+
+function compile(eb, file) {
+  if (!eb) return { ok: true };
+  try {
+    eb.esbuild.buildSync({
+      entryPoints: [file], bundle: true, write: false, logLevel: 'silent', platform: 'browser', format: 'esm', jsx: 'transform',
+      external: ['react', 'react-dom', 'react/*', 'remotion', 'remotion/*', '@remotion/*'],
+      alias: { '@kit': kitSrc, '@project': path.join(kitSrc, 'custom') }, nodePaths: [eb.nm], tsconfigRaw: '{}',
+      loader: { '.png': 'empty', '.jpg': 'empty', '.svg': 'empty', '.css': 'empty', '.woff2': 'empty' },
+    });
+    return { ok: true };
+  } catch (e) {
+    const m = e.errors?.[0];
+    return { ok: false, error: m ? `${m.text}${m.location ? ` (${path.basename(m.location.file)}:${m.location.line})` : ''}` : String(e.message || e).split('\n')[0] };
+  }
+}
+
+/** The kit parts: { <Name>: { file, hash, ok, error? } } from custom/kit (and custom/cast, older). `hash` covers the
+ *  part's file and every file in P/custom it imports, so a data shot's cached segment is redone only when a part it
+ *  uses changed. */
+export function kitFiles(dir, eb = loadEsbuild()) {
+  const customDir = path.join(dir, 'custom');
+  const out = {};
+  for (const d of kitDirs(customDir).reverse()) { // custom/kit wins over custom/cast
+    if (!fs.existsSync(d)) continue;
+    for (const f of fs.readdirSync(d).filter((x) => SCENE_FILE.test(x) && !x.startsWith('_') && !x.startsWith('.')).sort()) {
+      const file = path.join(d, f);
+      const h = crypto.createHash('sha1').update(fs.readFileSync(file));
+      for (const dep of customDeps(file, customDir)) h.update(path.relative(customDir, dep)).update(fs.readFileSync(dep));
+      out[f.replace(SCENE_FILE, '')] = { file, hash: h.digest('hex').slice(0, 12), ...compile(eb, file) };
+    }
+  }
+  return out;
+}
+/** A hash of the kit parts a data shot uses (its place part and its layers' parts). */
+export function partsHash(kit, names) {
+  const h = crypto.createHash('sha1');
+  for (const n of [...new Set(names)].sort()) h.update(n).update(kit[n]?.hash ?? 'missing');
+  return h.digest('hex').slice(0, 12);
+}
+
 export function syncCustom(dir) {
   const customDir = path.join(dir, 'custom');
   const scenesDir = path.join(customDir, 'scenes');
-  const out = { scenes: {}, generated: false, handWritten: false };
+  const out = { scenes: {}, kit: {}, generated: false, handWritten: false };
   const index = ['index.ts', 'index.tsx'].map((f) => path.join(customDir, f)).find((f) => fs.existsSync(f));
   if (index && !fs.readFileSync(index, 'utf8').startsWith(MARK)) out.handWritten = true;
-  if (!fs.existsSync(scenesDir)) return out;
-  const files = fs.readdirSync(scenesDir).filter((f) => SCENE_FILE.test(f) && !f.startsWith('_') && !f.startsWith('.')).sort();
-  if (!files.length) return out;
+  const eb = loadEsbuild();
+  out.kit = kitFiles(dir, eb);
+  const files = fs.existsSync(scenesDir) ? fs.readdirSync(scenesDir).filter((f) => SCENE_FILE.test(f) && !f.startsWith('_') && !f.startsWith('.')).sort() : [];
+  if (!files.length && !Object.keys(out.kit).length) return out;
 
-  // shared files: everything in P/custom that is not a scene file, the registry or the cast (the cast is hashed per scene)
-  const castDir = path.join(customDir, 'cast');
+  // shared files: everything in P/custom that is not a scene file, the registry or the kit (the kit is hashed per scene)
   const shared = crypto.createHash('sha1');
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const p = path.join(d, e.name);
       if (e.name.startsWith('.')) continue; // dot folders (backups, editor files) are not part of the film
-      if (e.isDirectory()) { if (p !== castDir) walk(p); }
+      if (e.isDirectory()) { if (!kitDirs(customDir).includes(p)) walk(p); }
       else if (!(d === customDir && /^index\.tsx?$/.test(e.name)) && !(d === scenesDir && files.includes(e.name))) shared.update(path.relative(customDir, p)).update(fs.readFileSync(p));
     }
   };
   walk(customDir);
   const sharedHash = shared.digest('hex');
 
-  const eb = loadEsbuild();
   for (const f of files) {
     const name = f.replace(SCENE_FILE, '');
     const file = path.join(scenesDir, f);
-    const cast = castDeps(file, castDir);
+    const kitDeps = customDeps(file, customDir).filter((x) => inKit(x, customDir));
     const h = crypto.createHash('sha1').update(fs.readFileSync(file)).update(sharedHash);
-    for (const c of cast) h.update(path.relative(castDir, c)).update(fs.readFileSync(c));
+    for (const c of kitDeps) h.update(path.relative(customDir, c)).update(fs.readFileSync(c));
     const hash = h.digest('hex').slice(0, 12);
-    let ok = true, error;
-    if (eb) {
-      try {
-        eb.esbuild.buildSync({
-          entryPoints: [file], bundle: true, write: false, logLevel: 'silent', platform: 'browser', format: 'esm', jsx: 'transform',
-          external: ['react', 'react-dom', 'react/*', 'remotion', 'remotion/*', '@remotion/*'],
-          alias: { '@kit': kitSrc, '@project': path.join(kitSrc, 'custom') }, nodePaths: [eb.nm], tsconfigRaw: '{}',
-          loader: { '.png': 'empty', '.jpg': 'empty', '.svg': 'empty', '.css': 'empty', '.woff2': 'empty' },
-        });
-      } catch (e) {
-        ok = false;
-        const m = e.errors?.[0];
-        error = m ? `${m.text}${m.location ? ` (${path.basename(m.location.file)}:${m.location.line})` : ''}` : String(e.message || e).split('\n')[0];
-      }
-    }
-    out.scenes[name] = { hash, ok, file, cast: cast.map((c) => path.relative(castDir, c).replace(/\.(tsx|ts|jsx|js)$/, '')), ...(error ? { error } : {}) };
+    const r = compile(eb, file);
+    out.scenes[name] = { hash, ok: r.ok, file, cast: kitDeps.map((c) => path.basename(c).replace(SCENE_FILE, '')), ...(r.error ? { error: r.error } : {}) };
   }
   if (out.handWritten) return out;
   const good = files.filter((f) => out.scenes[f.replace(SCENE_FILE, '')].ok);
+  const parts = Object.entries(out.kit).filter(([, k]) => k.ok);
+  const rel = (f) => './' + path.relative(customDir, f).split(path.sep).join('/').replace(SCENE_FILE, '');
   // No `name: Component` pairs here on purpose: render.mjs then keys each segment by the scene's own hash
   // (video.json scenes[].src) instead of redoing every custom segment when any file in P/custom changes.
   const src = [
     MARK,
     ...good.map((f, i) => `import * as m${i} from ${JSON.stringify('./scenes/' + f.replace(SCENE_FILE, ''))};`),
+    ...parts.map(([, k], i) => `import * as k${i} from ${JSON.stringify(rel(k.file))};`),
     'const pick = (m: any) => m.default ?? m.Scene ?? Object.values(m).find((v) => typeof v === "function");',
+    'const part = (m: any) => { const c: any = pick(m); if (c) c.kitMeta = m.kit ?? m.cast ?? null; return c; };',
     `export const scenes: Record<string, any> = Object.fromEntries(([${good.map((f, i) => `[${JSON.stringify(f.replace(SCENE_FILE, ''))}, pick(m${i})]`).join(', ')}] as [string, any][]).filter((e) => e[1]));`,
+    `export const kit: Record<string, any> = Object.fromEntries(([${parts.map(([n], i) => `[${JSON.stringify(n)}, part(k${i})]`).join(', ')}] as [string, any][]).filter((e) => e[1]));`,
     '',
   ].join('\n');
   const target = path.join(customDir, 'index.ts');

@@ -8,7 +8,10 @@ import type { BrandJson } from "../lib/brand";
 import type { SceneComponent } from "../types";
 import { sharedScenes as baseScenes } from "./scenes";
 import { moveScenes } from "./scenes-moves";
-const sharedScenes = { ...baseScenes, ...moveScenes } as Record<string, SceneComponent>;
+import { Timeline } from "./timeline";
+import { KitSheet } from "./kit-sheet";
+// "timeline" plays data shots (board.json); "__kit-sheet" is the kit sheet still (scripts/kit-sheet.mjs)
+const sharedScenes = { ...baseScenes, ...moveScenes, timeline: Timeline, "__kit-sheet": KitSheet } as Record<string, SceneComponent>;
 import { talkingHead, defaultShots as talkingHeadShots } from "./talking-head";
 
 export type ScriptBeat = { id: number; start: number; end: number; onScreen?: string; visual?: string; voice?: string; sound?: string; scene?: string; story?: string; media?: string };

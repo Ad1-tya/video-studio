@@ -64,7 +64,7 @@ const SceneLayer: React.FC<{ spec: SceneSpec; next?: SceneSpec; template: string
   const cam = camParts.length ? camParts.join(" ") : undefined;
 
   return (
-    <SceneCtx.Provider value={{ id: spec.id, from: spec.from, dur: spec.dur, enter, tail: next ? overlapOf(next.in) : 0, handoff: spec.handoff, text: spec.text ?? (typeof spec.props?.text === "string" ? { text: { value: spec.props.text, role: "headline" } } : undefined) }}>
+    <SceneCtx.Provider value={{ id: spec.id, from: spec.from, dur: spec.dur, enter, tail: next ? overlapOf(next.in) : 0, handoff: spec.handoff, board: spec.props?.board, text: spec.text ?? (typeof spec.props?.text === "string" ? { text: { value: spec.props.text, role: "headline" } } : undefined) }}>
       <AbsoluteFill style={{ overflow: "hidden", ...style }}>
         <AbsoluteFill style={{ transform: cam, transformOrigin: origin }}>
           <TypeCtx.Provider value={spec.type ?? {}}>
@@ -102,6 +102,20 @@ const Missing: React.FC<{ name: string }> = ({ name }) => (
   </AbsoluteFill>
 );
 
+/** Dailies: the shot number burned into the corner of every still (video.json labels: true; never in a film). */
+const ShotLabel: React.FC<{ scenes: SceneSpec[] }> = ({ scenes }) => {
+  const f = useCurrentFrame();
+  const { height: h } = useVideoConfig();
+  const cur = [...scenes].reverse().find((s) => f >= s.from);
+  if (!cur) return null;
+  const px = Math.round(h * 0.06);
+  return (
+    <div style={{ position: "absolute", left: px * 0.4, top: px * 0.4, padding: `${px * 0.12}px ${px * 0.3}px`, background: "#000000cc", color: "#ffffff", fontFamily: "monospace", fontWeight: 700, fontSize: px, lineHeight: 1 }}>
+      {String(cur.id)}
+    </div>
+  );
+};
+
 const Inner: React.FC<VideoProps> = (p) => {
   useFonts(p.brand);
   const b = useBrand();
@@ -119,6 +133,7 @@ const Inner: React.FC<VideoProps> = (p) => {
       })}
       <CarryLayer items={p.carry} />
       <Grain />
+      {p.labels ? <ShotLabel scenes={scenes} /> : null}
       {p.audio?.src ? <Audio src={src(p.audio.src)} volume={p.audio.volume ?? 1} /> : null}
     </AbsoluteFill>
   );

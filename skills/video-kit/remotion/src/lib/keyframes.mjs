@@ -101,6 +101,7 @@ function addStateT(o, k, i, t) {
   let j = i;
   while (j > 0 && k[j - 1].state === k[i].state) j--;
   o.stateT = Math.max(0, t - k[j].t);
+  if (j === 0) o._run0 = true; // still in the state the shot started with (a continued layer adds its earlier time)
   return o;
 }
 
@@ -206,7 +207,9 @@ export function layerAt(layer, t, ctx = {}) {
   const b = behave(layer, t, ctx);
   const natural = ctx.natural ?? [100, 100];
   const p = { ...pose, x: pose.x + b.dx, y: pose.y + b.dy, rotate: (pose.rotate ?? 0) + b.rotate, scale: (pose.scale ?? 1) * b.scale };
-  return { pose: p, rect: layerRect(p, natural), state: pose.state ?? layer.state, stateT: pose.stateT ?? t, props: { ...(layer.props ?? {}), ...(pose.props ?? {}), ...b.props }, behaving: b.active };
+  const stateT = (pose.stateT ?? t) + (pose._run0 || pose.state === undefined ? Number(layer.stateT0 ?? 0) : 0);
+  delete p._run0;
+  return { pose: p, rect: layerRect(p, natural), state: pose.state ?? layer.state, stateT, props: { ...(layer.props ?? {}), ...(pose.props ?? {}), ...b.props }, behaving: b.active };
 }
 
 /** The camera at time t. */

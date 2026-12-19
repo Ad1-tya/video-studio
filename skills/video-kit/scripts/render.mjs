@@ -23,7 +23,7 @@ import { readSettings } from './lib/settings.mjs';
 import { syncCustom } from '../remotion/custom-scenes.mjs';
 import { checkRenderArgs, stillFrames, clearStills } from './lib/render-args.mjs';
 
-const USAGE = 'usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b] [--no-bench] [--force] | [<project>] --warm | <project> --stills [--at mid,transitions]';
+const USAGE = 'usage: render.mjs <project> [--quality preview|final] [--scenes 3,4] [--ratio 16x9] [--fresh] [--frames a-b] [--no-bench] [--force] | [<project>] --warm | <project> --stills [--at start,mid,end,transitions] [--dir out-subfolder] [--labels] [--video file.json]';
 const fail = (msg) => {
   console.log(`error: ${msg}`);
   process.exit(1);
@@ -95,7 +95,8 @@ async function main() {
   else {
     const want = args.ratio;
     const alt = want ? path.join(proj, `video-${want}.json`) : null;
-    const file = alt && fs.existsSync(alt) ? alt : path.join(proj, 'video.json');
+    // --video: another input (the kit sheet's one-frame video); never the film's own video.json
+    const file = args.video ? path.resolve(proj, args.video) : alt && fs.existsSync(alt) ? alt : path.join(proj, 'video.json');
     if (!fs.existsSync(file)) fail(`no video.json in ${proj}`);
     video = readJson(file);
     if (want && ratioOf(video.width, video.height) !== want) {
@@ -104,6 +105,7 @@ async function main() {
     }
   }
   video.quality = quality;
+  if (args.labels) video.labels = true;
   const ratio = ratioOf(video.width, video.height);
   const home = studioHome();
   const publicDir = MODE === 'warm' ? ensureDir(path.join(home, 'bundles', '_empty-public')) : ensureDir(path.join(proj, 'public'));
@@ -293,7 +295,7 @@ async function main() {
     const at = String(args.at || 'mid,transitions').split(',');
     const only = args.scenes ? new Set(String(args.scenes).split(',').map((x) => x.trim())) : null;
     const frames = stillFrames(video, { at, scenes: only });
-    const dir = path.join(outDir, 'stills');
+    const dir = args.dir ? path.resolve(outDir, args.dir) : path.join(outDir, 'stills');
     clearStills(dir, only);
     const files = [];
     for (const { frame, name } of frames) {

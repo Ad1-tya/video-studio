@@ -1,6 +1,7 @@
 # Scene toolkit
 
-Every shot in a film is a hand-written Remotion scene. This file is how you write one: where the file goes, what it
+Most shots in a film are data played by the engine's timeline player (below, "The kit, places and the board"); a shot
+the board marks `custom` is a hand-written Remotion scene. This file is how you write one: where the file goes, what it
 receives, how two neighbouring scenes share an element so the cut joins, and the small set of helpers that keep it
 on brand and on the beat. Paths: `KIT` = the `video-kit` folder, `P` = the project folder.
 
@@ -156,7 +157,7 @@ const win = useCarryOut("window", { x: 1400, y: 620, w: 420, h: 270, r: 10 }, { 
 // incoming shot: starts exactly there, springs to its own place
 const win = useCarryIn("window", { x: 150, y: 290, w: 1620, h: 1060, r: 36 });
 ```
-Draw the element with the same component, colour and radius on both sides: a cast member when it is one (below), else share it in `P/custom/parts.tsx`.
+Draw the element with the same component, colour and radius on both sides: a kit part when it is one (below), else share it in `P/custom/parts.tsx`.
 
 ### Transition wrappers
 Each takes the shot's own entry or exit progress; pass `p` (0..1) to drive it yourself.
@@ -202,24 +203,60 @@ slowPush(s.frame, s.dur, 1, 1.04)                                   // scale for
 Also exported: `mix`, `prog`, `clamp01`, `seeded` (stable random), `src` (a file in `P/public/`), `fitText` (the fit
 on its own: `{ px, lines, shrunk, fits }`), `ROLE_MIN`, and from `@kit/lib/motion` the lower-level `useMotion`, `useBeat`.
 
-## The cast: `import X from "../cast/X"`
+## The kit, places and the board
 
-The site's recurring objects (its device, its cards, its logo lockup) are built once per film as shared components in
-`P/custom/cast/<Name>.tsx`, from the site's own markup and CSS, and listed with their props in `P/cast.json` (the pack
-shows the table). **A scene never draws a cast member again:** it imports the component and drives its props, so the
-object is identical in every shot and both sides of a cut draw it from the same code. A component draws one moment;
-time comes from the scene (pass frames or 0..1 progress), words come from the shot's text fields.
+Most shots are **data** (`board.json` → `shots.json` `"scene": "timeline"`): the engine's timeline player draws them
+from the kit with no scene code. You write code in two places only: a **kit part** (kit-builders) and a **custom
+scene** for a shot the board marks `custom` (a moment data cannot express).
+
+### A kit part: `P/custom/kit/<Part>.tsx`
+
+One component per thing that recurs in this film: a place, a piece of product UI, a device, the logo lockup, an
+illustration, a type style, a photo frame, a background treatment, a brand shape. It draws **one moment**: time and
+words come in through props, never from `useCurrentFrame` or typed strings.
 ```tsx
-import Device from "../cast/Device";
-const s = useShot(); const mo = useMo();
-const at = useCarryIn("console", { x: 780, y: 140, w: 360, h: 600 });  // starts on the hand-off rect, settles here
-const turn = 1 - mo.ease(0, 900, "move");                              // the site's swing to face the viewer
-<div style={{ ...rectStyle(at), transform: `scale(${at.w / 360})`, transformOrigin: "0 0" }}>
-  <Device tilt={turn} bob={s.frame} screenOn={mo.span(12, 23)} greeting={useText("greeting")} />
-</div>
+import { useTokens } from "@kit/toolkit";
+export const kit = { name: "PlantCard", kind: "ui", what: "the plant result card", size: [760, 460],
+  states: { rest: {}, due: {} },                                   // the board names these; the kit sheet draws each
+  props: { name: { type: "text", role: "ui", meaning: "the plant's name", max_chars: 22, site_value: "Monstera deliciosa" },
+           state: { type: "rest | due", meaning: "due turns the line to the accent" } } };
+export default function PlantCard({ name = "", state = "rest", stateT = 0 }) { ... }   // root is exactly `size` px
 ```
-A cast file changes only the cached segments of the scenes that import it. Cast-builders write and check these files
-(`check-cast.mjs`); scene-builders never edit them.
+Every part receives `state`, `stateT` (seconds in that state: animate a change of state with it), `t` (seconds into the
+shot) and its props, plus what behaviours drive (`draw`, `reveal`, a typed-on text prop, a counted number). Words are
+props of type `text` with `role` and `max_chars`; `check-kit.mjs` fails a part without them.
+
+**A place** (`kind: "place"`) draws its world and takes the camera. It always wraps its drawing in `<PlaceView>`
+and puts `{children}` (the shot's layers) inside, so every place moves the same way:
+```tsx
+import { PlaceView, useTokens, type Camera } from "@kit/toolkit";
+export const kit = { name: "Sill", kind: "place", what: "a sunny window sill", size: [1080, 1920], states: { day: {} },
+  props: { camera: { type: "camera", meaning: "the shot's camera" } } };
+export default function Sill({ camera, size, children }) {
+  return <PlaceView camera={camera} size={size}><Ground />{children}</PlaceView>;
+}
+```
+A place may be as light as the brand colour and grain; a board place with no part gets the brand ground.
+
+### A custom scene (the escape hatch)
+
+A shot the board marks `"custom": { "scene", "why" }` is `P/custom/scenes/<scene>.tsx`, as before, with its board
+data available: it **must import the shot's place part and the kit parts its board shot names**, and never draw its
+own version of them (`check-scene.mjs` fails both). Put the world on screen the same way the player does:
+```tsx
+import Sill from "../kit/Sill"; import Phone from "../kit/Phone";
+import { useBoardShot, useCamera, useLayer, Placed } from "@kit/toolkit";
+const bs = useBoardShot(); const cam = useCamera(); const phone = useLayer("phone");   // the board's own key poses
+<Sill camera={cam} size={bs.place.size}>
+  <Placed x={phone.pose.x} y={phone.pose.y} natural={[520, 1060]} scale={phone.pose.scale}><Phone state={phone.state} /></Placed>
+  {/* the bespoke effect this shot exists for */}
+</Sill>
+```
+- `useBoardShot()`: the shot's `{ place, camera, layers }`. `useCamera()`: the camera now, in place px.
+  `useLayer(id)`: `{ pose, rect, state, stateT, props }` now (keyframes and behaviours applied).
+- `<PlaceView camera size>`: place coordinates seen through a camera. `<Placed x y natural w? scale rotate opacity>`:
+  a part centred on a place point. `<StandIn natural>`: the block drawn for a part that failed to build.
+- Continuity is already resolved in the data: a layer that carries on from the shot before starts where it was.
 
 ## The example set: `KIT/remotion/examples/launch/`
 

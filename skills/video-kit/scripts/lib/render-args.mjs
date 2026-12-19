@@ -6,8 +6,8 @@ import { parseArgs } from './json.mjs';
 
 /** checkRenderArgs(argv, {usage, bool, value}) -> {args} or {error}. */
 export function checkRenderArgs(argv, { usage, bool = [], value = [] }) {
-  const B = ['fresh', 'warm', 'stills', 'help', ...bool];
-  const V = ['quality', 'scenes', 'ratio', 'at', ...value];
+  const B = ['fresh', 'warm', 'stills', 'help', 'labels', ...bool];
+  const V = ['quality', 'scenes', 'ratio', 'at', 'video', 'dir', ...value];
   const args = parseArgs(argv, { bool: B });
   for (const k of Object.keys(args)) {
     if (k === '_') continue;
@@ -15,8 +15,8 @@ export function checkRenderArgs(argv, { usage, bool = [], value = [] }) {
     if (V.includes(k) && (args[k] === undefined || String(args[k]).startsWith('--'))) return { error: `--${k} needs a value` };
   }
   if (args.quality && !['preview', 'final'].includes(args.quality)) return { error: '--quality must be preview or final' };
-  if (args.at) for (const a of String(args.at).split(',')) if (!['mid', 'transitions'].includes(a)) return { error: `--at takes mid and/or transitions, not "${a}"` };
-  if (args.at && !args.stills) return { error: '--at only goes with --stills' };
+  if (args.at) for (const a of String(args.at).split(',')) if (!['start', 'mid', 'end', 'transitions'].includes(a)) return { error: `--at takes start, mid, end and/or transitions, not "${a}"` };
+  for (const k of ['at', 'dir', 'labels']) if (args[k] && !args.stills) return { error: `--${k} only goes with --stills` };
   if (args.warm && args.stills) return { error: 'use --warm or --stills, not both' };
   if (!args.help && !args._[0] && !args.warm) return { error: usage };
   return { args };
@@ -29,11 +29,16 @@ export function stillFrames(video, { at = ['mid', 'transitions'], scenes = null 
   const out = [];
   for (const s of [...video.scenes].sort((a, b) => a.from - b.from)) {
     if (scenes && !scenes.has(String(s.id))) continue;
+    // dailies: start (just after the entry transition), middle, end (a few frames before the cut)
+    const enter = s.in?.type && s.in.type !== 'cut' ? s.in.dur ?? (s.in.ms ? Math.round((s.in.ms * fps) / 1000) : 0) : 0;
+    const last = Math.max(0, (s.dur || 1) - 1);
+    if (at.includes('start')) out.push({ frame: Math.min(video.duration - 1, s.from + Math.min(last, enter + 1)), name: `scene-${s.id}-a-start` });
     if (at.includes('transitions') && s.in?.type && s.in.type !== 'cut' && s.from > 0) {
       const d = s.in.dur ?? (s.in.ms ? Math.round((s.in.ms * fps) / 1000) : 0);
       if (d > 0) out.push({ frame: Math.min(video.duration - 1, s.from + Math.floor(d / 2)), name: `scene-${s.id}-in-${s.in.type}` });
     }
-    if (at.includes('mid')) out.push({ frame: Math.min(video.duration - 1, s.from + Math.floor((s.dur || 1) / 2)), name: `scene-${s.id}-mid` });
+    if (at.includes('mid')) out.push({ frame: Math.min(video.duration - 1, s.from + Math.floor((s.dur || 1) / 2)), name: at.includes('start') ? `scene-${s.id}-b-mid` : `scene-${s.id}-mid` });
+    if (at.includes('end')) out.push({ frame: Math.min(video.duration - 1, s.from + Math.max(0, last - 3)), name: `scene-${s.id}-c-end` });
   }
   return out;
 }

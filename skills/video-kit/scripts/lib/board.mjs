@@ -380,6 +380,8 @@ export function resolveBoard(board, kit, tokens = {}) {
       if (own0 && same && (num(own0.x) && Math.abs(own0.x - pose.x) > 1 || num(own0.y) && Math.abs(own0.y - pose.y) > 1) && prev.exit?.move !== 'cut') L._jump = true;
       if (!own0) L.keyframes = [{ t: 0, ...pose }, ...keys];
       else L.keyframes = keys.map((k) => (k === own0 ? { ...pose, ...k } : k));
+      // a state that carries on keeps its clock, so a part's change-of-state animation does not replay after the cut
+      if (end.state != null && (L.keyframes.find((k) => k.t === 0)?.state ?? end.state) === end.state) L.stateT0 = +end.stateT.toFixed(3);
       L._continued = true;
     }
   }

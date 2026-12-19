@@ -27,6 +27,8 @@ export type SceneInfo = {
   handoff?: { in?: any[]; out?: any[] };
   /** the shot's text fields (shots.json text): { <field>: { value, role, max_chars, hard_max_chars, max_lines } } */
   text?: Record<string, any>;
+  /** the shot's board data (shots.json props.board): place, camera and layer keyframes (toolkit/stage) */
+  board?: any;
 };
 export const SceneCtx = createContext<SceneInfo>({ id: 0, from: 0, dur: 0, enter: 0 });
 export const useScene = () => useContext(SceneCtx);

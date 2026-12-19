@@ -19,7 +19,7 @@
 // Unknown shot fields are copied into props with a warning. Unknown scenes warn (the engine draws them as a statement).
 import fs from 'node:fs';
 import path from 'node:path';
-import { syncCustom } from './custom-scenes.mjs';
+import { syncCustom, partsHash } from './custom-scenes.mjs';
 
 const argv = process.argv.slice(2);
 import { scriptTimer } from '../scripts/lib/timing.mjs';
@@ -110,14 +110,14 @@ const lengthS = Number(lengthArg ?? list[list.length - 1].end_s);
 const total = Math.round(lengthS * fps);
 
 const IN_TYPES = new Set(['cut', 'color-flip', 'wipe-linear', 'wipe-radial', 'wipe-iris', 'iris', 'wipe-shape', 'wipe-torn', 'push', 'soft-push', 'match-cut', 'object', 'zoom-through', 'morph', 'mask-reveal', 'light-streak', 'whip', 'flip', 'glitch', 'over', 'wipe', 'torn']);
-const KIT_SCENES = new Set(['pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'quote', 'step', 'ui-screens', 'cards-pick', 'typed-prompt', 'wordmark', 'pile-sweep', 'screen-fill', 'tagline-closeup', 'color-bridge', 'drop-flip', 'team-pop', 'presenter', 'face-window', 'full-page']);
+const KIT_SCENES = new Set(['timeline', 'pile', 'statement', 'device', 'flip', 'cards', 'number', 'team', 'logo-build', 'end-card', 'quote', 'step', 'ui-screens', 'cards-pick', 'typed-prompt', 'wordmark', 'pile-sweep', 'screen-fill', 'tagline-closeup', 'color-bridge', 'drop-flip', 'team-pop', 'presenter', 'face-window', 'full-page']);
 const custom = syncCustom(dir);
 for (const [name, c] of Object.entries(custom.scenes)) if (!c.ok) warn(`custom scene "${name}" does not compile: ${c.error} (its shot is drawn as its fallback until the file is fixed)`);
 if (custom.handWritten && Object.keys(custom.scenes).length) warn('custom/index is hand-written, so custom/scenes/*.tsx are not registered for you: delete custom/index.ts(x) or add them to it');
 let customSrc = '';
 for (const f of ['custom/index.tsx', 'custom/index.ts']) if (exists(f)) customSrc += fs.readFileSync(path.join(dir, f), 'utf8');
 // in.move: the designed transition between two hand-written scenes, and the engine type it runs on when none is given
-const IN_MOVES = { 'object-carry': 'object', 'match-cut': 'match-cut', 'push-shared': 'over', 'colour-wipe': 'over', 'color-wipe': 'over', 'mask-reveal': 'over', 'camera-through': 'over' };
+const IN_MOVES = { stage: 'cut', swap: 'push', cut: 'cut', 'object-carry': 'object', 'match-cut': 'match-cut', 'push-shared': 'over', 'colour-wipe': 'over', 'color-wipe': 'over', 'mask-reveal': 'over', 'camera-through': 'over' };
 // a shot's text fields, or null when `text` is a plain string (the old form) or missing
 const TEXT_KEYS = ['value', 'role', 'max_chars', 'hard_max_chars', 'max_lines', 'box_px', 'size_px'];
 const textFields = (s) => {
@@ -141,7 +141,7 @@ const handoffList = (s) => (s.handoff == null ? [] : Array.isArray(s.handoff) ? 
   if (![el.x, el.y, el.w, el.h].every(Number.isFinite)) { warn(`shot ${s.id}: handoff "${el.id}" needs rect: [x, y, w, h] (frame px) or "full"; skipped`); return null; }
   return el;
 }).filter(Boolean);
-const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback', 'draw', 'hero', 'signature', 'layout', 'handoff', 'site_motion', 'cast']);
+const KNOWN = new Set(['id', 'scene', 'start_s', 'end_s', 's', 'dur', 'dur_s', 'dur_ms', 'beats', 'text', 'media', 'props', 'in', 'type', 'camera', 'sound', 'note', 'story', 'title', 'subtitle', 'logo', 'sfx', 'carry', 'fallback', 'draw', 'hero', 'signature', 'layout', 'handoff', 'site_motion', 'cast', 'kit', 'place', 'data', 'custom_why']);
 
 // ---------- object-led transitions named on a shot: carry: "match-cut" | "screen-fill" | "pile-sweep" | "drop-flip" |
 // "team-pop" | "tagline-closeup" (ARCHITECTURE.md). Each becomes concrete settings here, so lint and build agree.
@@ -194,7 +194,9 @@ const scenes = list.map((s, i) => {
   const next = list[i + 1];
   const to = next ? Math.round(next.start_s * fps) : total;
   if (!KIT_SCENES.has(s.scene) && !custom.scenes[s.scene] && !customSrc.includes(s.scene)) warn(`shot ${s.id}: scene "${s.scene}" is not in the kit or P/custom yet (drawn as ${s.fallback ?? 'a statement'} until it lands)`);
-  const props = conv(s.props ?? {});
+  // board data (data shots) keeps its seconds: the timeline player samples keyframes and behaviours in seconds
+  const { board: boardData, ...plainProps } = s.props ?? {};
+  const props = { ...conv(plainProps), ...(boardData ? { board: boardData } : {}) };
   // text as data: text: { <field>: { value, role, max_chars, hard_max_chars, max_lines } } goes to the scene whole
   // (toolkit useText / FitText) and each value into props, so stock scenes and fallbacks draw the same words
   const fields = textFields(s);
@@ -213,6 +215,9 @@ const scenes = list.map((s, i) => {
   const sc = { id: s.id, scene: s.scene, ...(s.fallback ? { fallback: s.fallback } : {}), from, dur: to - from, props };
   if (fields && Object.keys(fields).length) sc.text = fields;
   if (custom.scenes[s.scene]?.ok && !custom.handWritten) sc.src = custom.scenes[s.scene].hash;
+  // a data shot (board.json) is redone when a kit part it uses changes, and only then (its data is in its props)
+  else if (s.scene === 'timeline') sc.src = partsHash(custom.kit ?? {}, s.kit ?? []);
+  if (s.scene !== 'timeline' && Array.isArray(s.kit) && s.kit.length && custom.scenes[s.scene]?.ok) sc.src = custom.scenes[s.scene].hash;
   const hin = handoffList(s), hout = next ? handoffList(next) : [];
   if (i === 0 && hin.length) warn(`shot ${s.id}: handoff on the first shot has no shot before it`);
   if (hin.length || hout.length) sc.handoff = { ...(hin.length ? { in: hin } : {}), ...(hout.length ? { out: hout } : {}) };

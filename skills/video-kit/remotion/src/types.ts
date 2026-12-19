@@ -40,6 +40,8 @@ export type VideoProps = {
   carry?: import("./pieces/carry").CarryObj[];
   /** On-screen text rules, e.g. { noPeriods: true }. */
   text?: { noPeriods?: boolean };
+  /** dailies only: burn each shot's number into the corner (render.mjs --stills --labels) */
+  labels?: boolean;
 };
 
 /** Every scene component gets these. `brand` is the resolved brand API (same as useBrand()). */
