@@ -2,8 +2,10 @@
 // music-pick.mjs --type launch --length 30 --mood funky,groovy --brand preamb [--exclude id,id] [--project dir]
 // Picks a track from music/library.json by mood, length and brand history. No AI needed.
 import path from 'node:path';
-import { parseArgs, writeJson, cli } from './lib/json.mjs';
+import fs from 'node:fs';
+import { parseArgs, readJson, writeJson, cli } from './lib/json.mjs';
 import { loadLibrary, loadUsed, markUsed } from './lib/library.mjs';
+import { isMain } from './lib/paths.mjs';
 
 const HELP = `usage: music-pick.mjs --type launch --length 30 --mood funky,groovy [--genre funk] --brand preamb [--exclude id,id] [--project dir] [--library file] [--reuse]
   writes <project>/music/track.json with the pick and 3 alternatives; records the use per brand in ~/.video-studio/music/used.json
@@ -11,7 +13,12 @@ const HELP = `usage: music-pick.mjs --type launch --length 30 --mood funky,groov
   --genre a,b: a hard filter (from the taste file's HARD music rules): only tracks whose genres or tags match one of them;
   none left is an error (then run the music-search worker for that genre)
   fit: 0-1 score of the pick; fits: false when no track in the library matches even one requested mood
-  (then run the music-search worker). Tracks that match a mood always rank above tracks that match none.`;
+  (then run the music-search worker). Tracks that match a mood always rank above tracks that match none.
+usage: music-pick.mjs --query "dreamy lo-fi with soft piano" --project P [--length 30] [--max 3] [--library file]
+  the user's own words from the brand page: scores every library track by the words it shares with the query (title,
+  artist, moods, genres, tags, notes), keeps up to --max that match at least one word and are not already offered in
+  <P>/music/track.json (the pick, its alternatives and earlier additions), skips Content ID, and appends them to its
+  alternatives with "source": "query" and "query". The pick is not changed. Prints the added ids, or "added 0".`;
 
 const norm = (s) => String(s).toLowerCase().trim();
 
@@ -34,8 +41,47 @@ export function scoreTrack(t, { moods, type, length }) {
   return { score, fit: Math.round(Math.min(1, score) * 100) / 100, hits, lenScore };
 }
 
-cli(async (argv) => {
+const STOP = new Set(['a', 'an', 'the', 'and', 'or', 'with', 'of', 'for', 'to', 'in', 'on', 'some', 'something', 'music', 'track', 'song', 'songs', 'like', 'kind', 'want', 'i', 'please', 'more', 'bit', 'that', 'is', 'it', 'very', 'not']);
+/** The words of a query that can match a track: lower case, no stop words, a plural reduced ("drums" -> "drum"). */
+export const queryWords = (q) => [...new Set(String(q).toLowerCase().replace(/(\p{L})-(\p{L})/gu, '$1$2').split(/[^\p{L}\p{N}&]+/u).filter((w) => w.length > 1 && !STOP.has(w)).map((w) => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)))];
+/** How well a track matches the user's words: { score 0..1, hits: [words] }. Moods and genres weigh more than the title. */
+export function queryScore(t, query) {
+  const words = queryWords(query);
+  if (!words.length) return { score: 0, hits: [] };
+  const fields = [[t.moods, 1], [t.genres, 1], [t.tags, 0.9], [[t.title], 0.6], [[t.notes], 0.5], [[t.artist], 0.4]];
+  const hits = [];
+  let sum = 0;
+  for (const w of words) {
+    let best = 0;
+    for (const [list, wt] of fields) for (const v of list ?? []) { const x = String(v ?? '').toLowerCase().replace(/(\p{L})-(\p{L})/gu, '$1$2'); if (x && (x.split(/[^\p{L}\p{N}&]+/u).some((y) => y === w || (w.length > 3 && y.startsWith(w)) || (y.length > 3 && w.startsWith(y))))) best = Math.max(best, wt); }
+    if (best) { hits.push(w); sum += best; }
+  }
+  return { score: Math.round((sum / words.length) * 100) / 100, hits };
+}
+/** Library tracks for the user's words, best first, not already offered and not Content ID registered. */
+export function queryPicks(lib, query, { exclude = new Set(), max = 3, length = 30 } = {}) {
+  return lib.filter((t) => !exclude.has(String(t.id)) && t.content_id !== true)
+    .map((t) => ({ t, ...queryScore(t, query), len: !t.duration_s || t.duration_s >= length * 0.93 ? 1 : 0 }))
+    .filter((x) => x.hits.length)
+    .sort((x, y) => y.score - x.score || y.len - x.len || String(x.t.id).localeCompare(String(y.t.id)))
+    .slice(0, max);
+}
+
+function queryMain(a) {
+  const proj = path.resolve(a.project || '.');
+  const file = path.join(proj, 'music', 'track.json');
+  const track = readJson(file, null);
+  if (!track) throw new Error(`no ${file}: run music-pick first`);
+  const shown = new Set([track.id, ...(track.alternatives ?? []).map((x) => x.id)].map(String));
+  const picks = queryPicks(loadLibrary(a.library), a.query, { exclude: shown, max: Number(a.max) || 3, length: Number(a.length || track.duration_s || 30) });
+  track.alternatives = [...(track.alternatives ?? []), ...picks.map((x) => ({ id: String(x.t.id), title: x.t.title, artist: x.t.artist, url: x.t.url, preview: null, bpm: x.t.bpm ?? null, duration_s: x.t.duration_s ?? null, fit: x.score, moods_matched: x.hits, source: 'query', query: String(a.query) }))];
+  writeJson(file, track);
+  console.log(`ok music-pick: added ${picks.length}${picks.length ? ` (${picks.map((x) => x.t.id).join(',')})` : ''} for "${a.query}" -> ${file}`);
+}
+
+if (isMain(import.meta.url)) cli(async (argv) => {
   const a = parseArgs(argv, { bool: ['reuse'] });
+  if (a.query != null) return queryMain(a);
   const length = Number(a.length || 30);
   const moods = String(a.mood || '').split(',').map(norm).filter(Boolean);
   const exclude = new Set(String(a.exclude || '').split(',').filter(Boolean).map(String));

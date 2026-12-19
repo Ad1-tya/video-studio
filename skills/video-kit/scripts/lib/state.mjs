@@ -250,3 +250,19 @@ export function assertNoOpenWork(project, doing) {
   const w = openWork(project);
   if (w.length) throw new Error(`${doing} refused: ${w.map((x) => `${x.what} ${x.id}`).join(', ')} still at work (started, not compiled). Wait for every worker of this round, then do it once; --force only if a worker died`);
 }
+
+export const MUSIC_SEARCH = ['searching', 'done', 'none', 'failed'];
+/** The user's own music request on the brand page: state.json music_search { id, query, status, added: [track ids], note? }.
+ *  A new id starts fresh; the same id keeps its query and adds to `added`. */
+export function setMusicSearch(project, id, status, { query, added = [], note } = {}) {
+  if (!MUSIC_SEARCH.includes(status)) throw new Error(`bad music search status "${status}" (use ${MUSIC_SEARCH.join(', ')})`);
+  let first = false;
+  const out = update(project, (state) => {
+    const was = state.music_search?.id === String(id) ? state.music_search : null;
+    first = !was;
+    state.music_search = { id: String(id), query: query ?? was?.query ?? '', status, added: [...new Set([...(was?.added ?? []), ...added.map(String)])], ...(note != null ? { note } : was?.note ? { note: was.note } : {}), at: new Date().toISOString() };
+  });
+  if (first) mark(project, 'music', `search-${id}`, 'start');
+  if (status !== 'searching') mark(project, 'music', `search-${id}`, 'end', { status, added: out.music_search.added.length });
+  return out;
+}

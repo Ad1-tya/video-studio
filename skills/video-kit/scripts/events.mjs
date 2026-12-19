@@ -6,7 +6,7 @@ import path from 'node:path';
 import { parseArgs, cli } from './lib/json.mjs';
 import { emit, start, end, readEvents } from './lib/events.mjs';
 import { isMain, projectDir } from './lib/paths.mjs';
-import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, readState, assertNoOpenWork, openWork } from './lib/state.mjs';
+import { setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, reviewNormalize, readState, assertNoOpenWork, openWork, setMusicSearch } from './lib/state.mjs';
 import { mark } from './lib/timing.mjs';
 
 export { emit, start, end, readEvents, setStage, buildStart, buildStep, buildScene, buildScenes, setKeys, reviewMark, readState, openWork };
@@ -30,6 +30,8 @@ const HELP = `usage:
                   its end): scenes done, fixes done, cut active, preview active|done. --force only if a worker died.
   events.mjs build <project> scene <id> <reading|writing|compiled|rendered> [--label "The comb opens"]
                   one scene's progress (25, 70, 90, 100 %) in build.scenes; safe to call from parallel workers
+  events.mjs music-search <project> <request id> <searching|done|none|failed> [--query "..."] [--added id,id] [--note "..."]
+                  state.json music_search { id, query, status, added, note? } for the user's own music request (brand page)
   events.mjs state <project> key=value ...        other keys (engine, brand, direction_id, track_id, files.preview ...)
   logs/timing.jsonl (stages, build steps, stops, scenes and every kit script log themselves; workers add):
   events.mjs time <project> <what> <id> <start|end>   e.g. time P worker brand-scout start
@@ -93,6 +95,12 @@ if (isMain(import.meta.url)) {
       }
       console.log(`ok build: ${step}${kind && step !== 'start' ? ' ' + kind : ''}, ${st.build.kind}, ${st.build.percent}%`);
       return;
+    } else if (cmd === 'music-search') {
+      const [, , id, status] = a._;
+      if (!project || !id || !status) throw new Error('usage: events.mjs music-search <project> <request id> <searching|done|none|failed> [--query "..."] [--added id,id] [--note "..."]');
+      const st = setMusicSearch(project, id, status, { query: a.query, added: a.added ? String(a.added).split(',').filter(Boolean) : [], note: a.note });
+      console.log(`ok music-search: ${id} ${status}, ${st.music_search.added.length} added`);
+      return;
     } else if (cmd === 'heartbeat') {
       if (!project) throw new Error('usage: events.mjs heartbeat <project> [--quiet 60] [--watch]');
       const quiet = Number(a.quiet) || 60;
@@ -131,7 +139,7 @@ if (isMain(import.meta.url)) {
       const { review, changed } = reviewMark(project, step, String(kind).split(',').filter(Boolean));
       console.log(`ok review: ${changed} ${step}, ${review.notes.filter((x) => x.status === 'open').length} open`);
       return;
-    } else throw new Error('unknown command (emit|start|end|stage|build|state|review|time|heartbeat)');
+    } else throw new Error('unknown command (emit|start|end|stage|build|state|review|time|heartbeat|music-search)');
     console.log(`ok ${cmd}: ${step}`);
   }, HELP);
 }
