@@ -269,7 +269,7 @@ function collectInPage(motionSel, picks) {
 
 // Runs in the page. The element's markup with every node tagged, its computed style diffed against defaults, words,
 // assets, fonts and the transforms around it.
-function extractInPage(idx, maxNodes) {
+export function extractInPage(idx, maxNodes) {
   const root = document.querySelector(`[data-vs-cand="${idx}"]`);
   if (!root) return null;
   const PROPS = ['display', 'position', 'top', 'right', 'bottom', 'left', 'z-index', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height', 'box-sizing',
@@ -362,7 +362,7 @@ function extractInPage(idx, maxNodes) {
 }
 
 /** The author rules (origin "regular") matching the element and its children, the variables they use, the keyframes they run. */
-async function matchedCss(send, sid, idx, maxNodes = 80) {
+export async function matchedCss(send, sid, idx, maxNodes = 80) {
   const { root } = await send('DOM.getDocument', { depth: 0 }, sid);
   const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-vs-cand="${idx}"]` }, sid);
   if (!nodeId) return '';
@@ -402,7 +402,7 @@ async function matchedCss(send, sid, idx, maxNodes = 80) {
   ].filter(Boolean).join('\n\n') + '\n';
 }
 
-async function download(urls, dir, deadline) {
+export async function download(urls, dir, deadline) {
   const map = new Map(), failed = [], names = new Set();
   await Promise.all(urls.slice(0, 12).map(async (u) => {
     try {

@@ -23,20 +23,20 @@ test('build steps: a first build has the author\'s five steps, statuses and perc
     assert.equal(s.step, 'build');
     assert.equal(s.engine, 'remotion');
     assert.equal(s.choices.music, true);
-    assert.deepEqual(s.build.steps.map((x) => x.id), ['script', 'world', 'scenes', 'check', 'preview']);
-    assert.deepEqual(s.build.steps.map((x) => x.label), ['Script', 'World', 'Scenes', "Claude's look", 'Preview']);
-    assert.deepEqual(s.build.steps[3], { id: 'check', label: "Claude's look", status: 'pending' });
+    assert.deepEqual(s.build.steps.map((x) => x.id), ['script', 'scenes', 'check', 'preview']);
+    assert.deepEqual(s.build.steps.map((x) => x.label), ['Storyboard', 'Scenes', "Claude's look", 'Preview']);
+    assert.deepEqual(s.build.steps[2], { id: 'check', label: "Claude's look", status: 'pending' });
     assert.equal(s.build.kind, 'first');
     assert.equal(s.build.percent, 0);
-    assert.match(sh('build', d, 'scenes', 'active', '--n', '3', '--of', '6', '--model', 'opus').stdout, /^ok build: scenes active, first, 47%/);
+    assert.match(sh('build', d, 'scenes', 'active', '--n', '3', '--of', '6', '--model', 'opus').stdout, /^ok build: scenes active, first, 39%/);
     s = state(d);
-    assert.deepEqual(s.build.steps.slice(0, 3).map((x) => x.status), ['done', 'done', 'active']);
-    assert.deepEqual([s.build.steps[2].n, s.build.steps[2].of], [3, 6]);
+    assert.deepEqual(s.build.steps.slice(0, 2).map((x) => x.status), ['done', 'active']);
+    assert.deepEqual([s.build.steps[1].n, s.build.steps[1].of], [3, 6]);
     assert.equal(timing(d).find((x) => x.what === 'build' && x.id === 'scenes' && x.phase === 'start').model, 'opus', 'the step\'s model is logged');
     assert.equal(s.files.brief, 'brief.json');
     assert.ok(!Number.isNaN(Date.parse(s.updated)));
     sh('build', d, 'scenes', 'done');
-    assert.equal(state(d).build.steps[2].n, 6);
+    assert.equal(state(d).build.steps[1].n, 6);
     assert.match(sh('build', d, 'nope', 'done').stdout, /^error: step "nope"/);
     assert.match(sh('build', d, 'board', 'done').stdout, /^error: step "board" is not in this first build/, 'the storyboard flow\'s steps only with --steps');
     assert.match(sh('build', d, 'check', 'half').stdout, /^error: bad status/);
@@ -92,10 +92,11 @@ test('a revision has its own steps and kind, and returns to feedback without a n
 });
 
 test('percent counts done steps whole and an active step by n/of', () => {
-  assert.equal(percent([{ id: 'script', status: 'done' }, { id: 'scenes', status: 'active', n: 1, of: 4 }, { id: 'dailies', status: 'pending' }]), 28);
-  assert.equal(percent([{ id: 'script', status: 'done' }, { id: 'world', status: 'done' }, { id: 'scenes', status: 'active', n: 2, of: 4 }, { id: 'check', status: 'pending' }, { id: 'preview', status: 'pending' }]), 47);
+  assert.equal(percent([{ id: 'script', status: 'done' }, { id: 'scenes', status: 'active', n: 1, of: 4 }, { id: 'dailies', status: 'pending' }]), 29);
+  assert.equal(percent([{ id: 'script', status: 'done' }, { id: 'scenes', status: 'active', n: 2, of: 4 }, { id: 'check', status: 'pending' }, { id: 'preview', status: 'pending' }]), 39);
+  assert.equal(percent([{ id: 'script', status: 'done' }, { id: 'world', status: 'done' }, { id: 'scenes', status: 'active', n: 2, of: 4 }, { id: 'check', status: 'pending' }, { id: 'preview', status: 'pending' }]), 46, 'an older build with its world step still counts');
   assert.equal(percent([{ id: 'script', status: 'active' }, { id: 'shots', status: 'pending' }]), 5, 'an active step counts a tenth, never 0');
-  assert.equal(percent([{ id: 'scenes', status: 'active' }, { id: 'cut', status: 'pending' }], [{ pct: 70 }, { pct: 90 }]), 57);
+  assert.equal(percent([{ id: 'scenes', status: 'active' }, { id: 'cut', status: 'pending' }], [{ pct: 70 }, { pct: 90 }]), 67);
   assert.equal(percent([]), 0);
 });
 
@@ -132,13 +133,13 @@ test('per-scene progress: statuses give pct, the scenes step counts them, percen
     sh('stage', d, 'build');
     sh('build', d, 'start', '--steps', BOARD);
     sh('build', d, 'board', 'done');
-    assert.equal(state(d).build.percent, 16);
+    assert.equal(state(d).build.percent, 13);
     assert.match(sh('build', d, 'scene', '1', 'reading', '--label', 'The comb opens').stdout, /^ok build: scene 1 reading, \d+%/);
     sh('build', d, 'scene', '2', 'writing');
     sh('build', d, 'scenes', 'active');
     let b = state(d).build;
     assert.deepEqual(b.scenes, [{ id: '1', label: 'The comb opens', status: 'reading', pct: 25 }, { id: '2', label: 'Scene 2', status: 'writing', pct: 70 }]);
-    assert.equal(b.percent, 30 + Math.round(30 * 0.475), 'script, board and kit done (scenes active), scenes by their pct');
+    assert.equal(b.percent, Math.round((32 + 62 * 0.475) / 136 * 100), 'script, board and kit done (scenes active), scenes by their pct');
     sh('build', d, 'scene', '1', 'compiled');
     sh('build', d, 'scene', '2', 'compiled');
     b = state(d).build;
@@ -148,7 +149,7 @@ test('per-scene progress: statuses give pct, the scenes step counts them, percen
     assert.equal(state(d).build.scenes[1].status, 'writing');
     assert.equal(state(d).build.percent, high);
     assert.match(sh('build', d, 'dailies', 'active', '--pct', '50').stdout, /^error: build dailies active refused: fix 2 still at work/);
-    assert.match(sh('build', d, 'dailies', 'active', '--pct', '50', '--force').stdout, /^ok build: dailies active, first, 66%/);
+    assert.match(sh('build', d, 'dailies', 'active', '--pct', '50', '--force').stdout, /^ok build: dailies active, first, 74%/);
     assert.match(sh('build', d, 'scene', '2', 'dancing').stdout, /^error: bad scene status/);
     const t = timing(d).filter((x) => x.what === 'scene' && x.id === '1');
     assert.deepEqual(t.map((x) => x.phase), ['start', 'end']);
@@ -271,8 +272,8 @@ test('heartbeat: says who is still writing once the page has been quiet, nothing
     assert.match(sh('heartbeat', d, '--watch', '--grace', '0').stdout, /^ok heartbeat: every worker is back/);
     // the author's build: between scenes nothing is open, but the active step keeps the page alive
     sh('build', d, 'start');
-    sh('build', d, 'world', 'active', '--model', 'opus');
-    assert.match(heartbeat(d, 0), /^Still building the film's world \(\d+ s\)$/);
+    sh('build', d, 'script', 'active', '--model', 'opus');
+    assert.match(heartbeat(d, 0), /^Still writing the storyboard \(\d+ s\)$/);
     sh('build', d, 'scene', '1', 'writing');
     assert.match(heartbeat(d, 0), /^Still writing scene 1 /);
     sh('build', d, 'scene', '1', 'compiled');
@@ -281,5 +282,20 @@ test('heartbeat: says who is still writing once the page has been quiet, nothing
     sh('build', d, 'preview', 'done');
     assert.equal(heartbeat(d, 0), null, 'the build is over');
     assert.match(sh('heartbeat', d, '--watch', '--grace', '0').stdout, /^ok heartbeat: every worker is back/);
+  } finally { rm(d); }
+});
+
+test('older builds with a world step still work; a world call on a build without it is accepted and ignored', () => {
+  const d = tmpDir('oldworld');
+  try {
+    sh('build', d, 'start', '--steps', 'script,world,scenes,check,preview');
+    assert.match(sh('build', d, 'world', 'active').stdout, /^ok build: world active/);
+    sh('build', d, 'scene', '1', 'writing');
+    assert.deepEqual(state(d).build.steps.map((x) => x.status), ['done', 'done', 'active', 'pending', 'pending']);
+    sh('build', d, 'start');
+    assert.match(sh('build', d, 'world', 'active', '--model', 'opus').stdout, /^ok build: world/);
+    assert.deepEqual(state(d).build.steps.map((x) => x.status), ['pending', 'pending', 'pending', 'pending']);
+    sh('build', d, 'scene', '1', 'writing');
+    assert.deepEqual(state(d).build.steps.map((x) => x.status), ['done', 'active', 'pending', 'pending']);
   } finally { rm(d); }
 });

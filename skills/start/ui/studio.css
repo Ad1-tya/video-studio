@@ -1277,4 +1277,20 @@ a.btn.primary { color: var(--fg-inverse); }
 .sheet-view img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .sheet-chip { position: absolute; left: 0.375rem; top: 0.375rem; font-size: 0.6875rem; line-height: 1; padding: 0.25rem 0.375rem; border-radius: 4px; background: rgb(18 18 18 / 0.7); color: #f4f4f4; }
 .sheet-view:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+/* The storyboard view of the Timeline: a picture, then time, story, words and layout; "then:" between shots. */
+.script-timeline.is-storyboard .tl-shot { grid-template-columns: 6.5rem minmax(0, 1fr); border-bottom: 0; padding: 0.75rem 0; }
+.script-timeline.is-storyboard .sb-shot + .sb-shot, .script-timeline.is-storyboard .sb-then + .sb-shot { border-top: 1px solid var(--border); }
+.sb-thumb { position: relative; display: block; width: 6.5rem; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--bg-2); }
+.sb-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sb-tile { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.75rem; line-height: 1rem; color: var(--fg-3); }
+.sb-body { display: grid; gap: 0.25rem; min-width: 0; }
+.sb-head { margin: 0; display: flex; gap: 0.5rem; align-items: center; }
+.sb-head .cap { font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: var(--fg-3); }
+.sb-body p { margin: 0; overflow-wrap: anywhere; }
+.sb-then { list-style: none; margin: 0; padding: 0 0 0.5rem 7.25rem; margin-top: -0.25rem; font-size: 0.8125rem; line-height: 1.125rem; overflow-wrap: anywhere; }
+@media (max-width: 30rem) {
+  .script-timeline.is-storyboard .tl-shot { grid-template-columns: 4.5rem minmax(0, 1fr); gap: 0.5rem; }
+  .sb-thumb { width: 4.5rem; }
+  .sb-then { padding-left: 5rem; }
+}
 .tl-place { margin: 0 0 0.125rem; font-size: 0.8125rem; line-height: 1.125rem; }

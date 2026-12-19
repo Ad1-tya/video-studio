@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { parseArgs, writeJson, cli } from './lib/json.mjs';
+import { parseArgs, readJson, writeJson, cli } from './lib/json.mjs';
 import { projectDir, isMain } from './lib/paths.mjs';
 import { run, probe, ffmpegInfo } from './lib/ffmpeg.mjs';
 
@@ -14,7 +14,9 @@ const HELP = `usage: assets.mjs <project> [--max 2400] [--brand <brand folder>]
   images, screenshots, ui, ...). The brand folder is --brand,
   else <root>/brands/<brand.json slug> next to <root>/Projects. Files already in public/ with the same size are left alone.
   Then it looks at public/ (files the engine reads), resizes images wider or taller than --max in place,
-  writes a png beside each webp/heic (the original stays), and writes <project>/assets.json with sizes.`;
+  writes a png beside each webp/heic (the original stays), and writes <project>/assets.json with sizes.
+  When the brand folder has refs/sections/index.json (site-sections.mjs), each section's still goes to public/sections/<id>.png,
+  its images to public/sections/<id>/, and <project>/sections.json lists them for the film.`;
 const SKIP_DIRS = new Set(['refs', 'node_modules']); // reference material, not assets
 const slugify = (x) => String(x || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -53,6 +55,33 @@ export function copyBrand(proj, pub, brandArg) {
   const missing = brandFiles(b).filter((rel) => !copy(rel) && !fs.existsSync(path.join(pub, rel)));
   return { dir, copied, missing };
 }
+/** The site's sections (<brand>/refs/sections/index.json) into public/: the still at sections/<id>.png, its images in
+ *  sections/<id>/, and <project>/sections.json (shot, images relative to public; text_file, source_dir absolute; clip
+ *  as recordings/<id>.mp4 when that file is in public). Returns the list. */
+export function copySections(proj, pub, brandDir) {
+  const base = brandDir && path.join(brandDir, 'refs');
+  const raw = base ? readJson(path.join(base, 'sections', 'index.json'), null) : null;
+  const src = Array.isArray(raw) ? raw : Array.isArray(raw?.sections) ? raw.sections : [];
+  if (!src.length) return [];
+  const put = (from, to) => {
+    if (!fs.existsSync(from) || !fs.statSync(from).isFile()) return false;
+    if (fs.existsSync(to) && (fs.statSync(to).size === fs.statSync(from).size || fs.statSync(to).mtimeMs >= fs.statSync(from).mtimeMs)) return true;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+    return true;
+  };
+  const list = [];
+  for (const e of src) {
+    const shot = put(path.join(base, e.shot ?? ''), path.join(pub, 'sections', `${e.id}.png`)) ? `sections/${e.id}.png` : null;
+    const assets = path.join(base, e.source_dir ?? `sections/${e.id}`, 'assets');
+    if (fs.existsSync(assets)) for (const f of walk(assets)) put(f, path.join(pub, 'sections', e.id, path.relative(assets, f)));
+    const images = (e.images ?? []).map((i) => `sections/${e.id}/${path.relative(assets, path.join(base, i))}`).filter((i) => fs.existsSync(path.join(pub, i)));
+    list.push({ ...e, shot, images, text_file: e.text_file ? path.join(base, e.text_file) : null, source_dir: path.join(base, e.source_dir ?? `sections/${e.id}`),
+      clip: fs.existsSync(path.join(pub, 'recordings', `${e.id}.mp4`)) ? `recordings/${e.id}.mp4` : null });
+  }
+  writeJson(path.join(proj, 'sections.json'), list);
+  return list;
+}
 const IMG = new Set(['.png', '.jpg', '.jpeg', '.webp', '.heic', '.heif', '.avif', '.bmp', '.tiff', '.tif']);
 const VID = new Set(['.mp4', '.mov', '.webm', '.mkv', '.m4v']);
 const AUD = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac']);
@@ -81,6 +110,7 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   const pub = path.join(proj, 'public');
   fs.mkdirSync(pub, { recursive: true });
   const brand = copyBrand(proj, pub, a.brand);
+  const sections = copySections(proj, pub, brand.dir ?? (a.brand ? path.resolve(a.brand) : null));
   if (!ffmpegInfo()) throw new Error('ffmpeg missing');
   const max = Number(a.max || 2400);
   const list = [];
@@ -119,5 +149,5 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   const total = list.reduce((s, r) => s + r.bytes, 0);
   const bn = brand.dir ? `, ${brand.copied} brand files copied` : ', no brand folder found';
   const miss = brand.missing.length ? `, ${brand.missing.length} brand files missing: ${brand.missing.slice(0, 3).join(' ')}` : '';
-  console.log(`ok assets: ${list.length} files, ${(total / 1e6).toFixed(1)} MB, ${resized} resized, ${converted} converted${bn}${miss}${failed ? `, ${failed} problems (see assets.json)` : ''}`);
+  console.log(`ok assets: ${list.length} files, ${(total / 1e6).toFixed(1)} MB, ${resized} resized, ${converted} converted${bn}${miss}${sections.length ? `, ${sections.length} site sections` : ''}${failed ? `, ${failed} problems (see assets.json)` : ''}`);
 }, HELP);

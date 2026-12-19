@@ -22,7 +22,7 @@ Run it on `shots.json` before building, then again on the preview contact sheet.
 18. **Always moving.** No stretch near-static for more than 2 s outside the end-card hold (`checks.json` kind `static`); a slow push over a still layout counts as static.
 19. **Not a slideshow (stills).** No shot is a flat coloured field with centred text; every shot has a subject that does something and at least two layers that move differently; no shot would work as a slide.
 20. **Cuts join.** Every cut has the named transition from `shots.json` and the shared element sits in the same box on both sides (last frame before, hand-off frame after); no plain cut or cross-fade without a reason in the shot list.
-21. **Motif in every shot**, doing the job the treatment gives it; and no shot another brand could run with its logo swapped in.
+21. **Real, varied material:** no shot another brand could run with its logo swapped in; at least half the shots show the brand's real sections, screens, objects or imagery; neighbouring shots differ in composition; the motif returns at a few moments and is never the subject of most shots.
 22. **The site's motion is used.** No shot is a flat static screenshot where the site itself moves; a shot cast with a `site_motion` shows it rebuilt with real elements.
 
 ## Report format (picture-check)

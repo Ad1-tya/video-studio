@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { vclock, scrollAt, recordArgs, clipSeconds } from '../site-record.mjs';
+import { vclock, scrollAt, recordArgs, clipSeconds, pickSectionClips, sectionScrollAt, setClips } from '../site-record.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tmpDir, rm } from './helpers.mjs';
 
 /** A fake window: a Date, a performance object and a document whose animations record their currentTime. */
 function fakeWindow(anims = []) {
@@ -104,7 +107,7 @@ test('scroll: rests, eases down, rests at the bottom', () => {
 
 test('site-record arguments: defaults, clips, interact and the limits', () => {
   const o = recordArgs(['https://sprout.app', '--brand-dir', '/b']);
-  assert.deepEqual([o.clips, o.seconds, o.fps, o.width, o.height, o.scale, o.budget, o.interact], [['hero', 'scroll'], 3, 30, 1440, 900, 1, 60, null]);
+  assert.deepEqual([o.clips, o.seconds, o.fps, o.width, o.height, o.scale, o.budget, o.interact], [['hero', 'scroll'], 3, 30, 1440, 900, 1, 90, null]);
   assert.equal(o.brandDir, '/b');
   const i = recordArgs(['https://sprout.app', '--out', '/o', '--interact', 'click:.pricing button', '--size', '1280x800', '--seconds', '2']);
   assert.deepEqual(i.clips, ['hero', 'scroll', 'interact']);
@@ -121,4 +124,32 @@ test('site-record arguments: defaults, clips, interact and the limits', () => {
     [['https://a.b', '--out', '/o', '--size', 'big'], /--size is WIDTHxHEIGHT/],
     [['https://a.b', '--out', '/o', '--speed', '2'], /unknown flag --speed/],
   ]) assert.throws(() => recordArgs(args), re);
+});
+
+test('site-record sections: the order of kinds, never hero or footer, five at most, recorded in page order', () => {
+  const k = (n, kind) => ({ id: `s${n}-${kind}`, n, kind });
+  const list = [k(1, 'hero'), k(2, 'logos'), k(3, 'testimonials'), k(4, 'process'), k(5, 'problem'), k(6, 'features'), k(7, 'pricing'), k(8, 'proof'), k(9, 'footer'), k(10, 'solution')];
+  assert.deepEqual(pickSectionClips(list, 5).map((s) => s.kind), ['problem', 'process', 'features', 'proof', 'solution'].sort((a, b) => list.find((x) => x.kind === a).n - list.find((x) => x.kind === b).n));
+  assert.deepEqual(pickSectionClips(list).map((s) => s.id), ['s4-process', 's5-problem', 's6-features', 's8-proof', 's10-solution']);
+  assert.deepEqual(pickSectionClips([k(1, 'hero'), k(2, 'footer'), k(3, 'other')], 5).map((s) => s.id), ['s3-other']);
+  assert.deepEqual(pickSectionClips([], 5), []);
+});
+
+test('site-record sections: the scroll starts below the screen, ends 80 px under the top and holds; defaults add sections', () => {
+  assert.equal(sectionScrollAt(0, 2.5, 1000, 1920), 1000);
+  assert.equal(sectionScrollAt(2.5, 2.5, 1000, 1920), 1920);
+  let prev = 0;
+  for (let t = 0; t <= 2.5; t += 1 / 30) { const y = sectionScrollAt(t, 2.5, 1000, 1920); assert.ok(y >= prev); prev = y; }
+  const d = tmpDir('rec-sections');
+  try {
+    const idx = path.join(d, 'index.json');
+    fs.writeFileSync(idx, JSON.stringify([{ id: 's2-problem', n: 2, kind: 'problem' }]));
+    assert.deepEqual(recordArgs(['https://a.b', '--out', '/o', '--sections', idx]).clips, ['hero', 'scroll', 'sections']);
+    fs.mkdirSync(path.join(d, 'refs', 'sections'), { recursive: true });
+    fs.copyFileSync(idx, path.join(d, 'refs', 'sections', 'index.json'));
+    assert.deepEqual(recordArgs(['https://a.b', '--brand-dir', d]).clips, ['hero', 'scroll', 'sections']);
+    assert.throws(() => recordArgs(['https://a.b', '--out', '/o', '--clips', 'sections']), /needs --sections/);
+    setClips(idx, new Set(['s2-problem']));
+    assert.equal(JSON.parse(fs.readFileSync(idx, 'utf8'))[0].clip, 'recordings/s2-problem.mp4');
+  } finally { rm(d); }
 });

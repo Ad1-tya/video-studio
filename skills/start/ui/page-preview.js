@@ -3,7 +3,7 @@
 // activity in a narrow column of its own. The page moves on to Feedback only when state.json says the stage is
 // feedback, which is after Claude's own review and fixes.
 import { h, fileUrl, quiet, toast, icons, openLightbox, fmt, stepsBar, paintLoader } from "./common.js";
-import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, boardTimeline, scriptText, creeper, sceneBoundary, expectedSeconds, learnDuration } from "./live.js";
+import { running, estimate, leftText, ago, quietEvent, buildProgress, stepLabel, scriptTimeline, boardTimeline, storyboardRows, scriptText, creeper, sceneBoundary, expectedSeconds, learnDuration } from "./live.js";
 
 export { scriptText };
 
@@ -128,9 +128,9 @@ export function progressPanel({ stills = false, build = false, video: extVideo =
     const st = (id) => bp?.steps.find((x) => x.id === id)?.status;
     const live = (id) => st(id) === "active" || st(id) === "done";
     const cut = !readOnly && !!snap?.preview && (current || (!!bp && !bp.done && (st("cut") === "done" || st("fixes") === "active" || st("check") === "active")));
-    // The author's own contact sheet while the world, scenes and check are made; the older flows' sheets when those files exist.
+    // The author's own contact sheet while the scenes and check are made; the older flows' sheets when those files exist.
     const pick = !cut && !current && !readOnly && !!bp && !bp.done
-      ? (snap?.look && (live("world") || live("scenes") || live("check")) ? { kind: "Claude's look", f: snap.look }
+      ? (snap?.look && (live("scenes") || live("check")) ? { kind: "Claude's look", f: snap.look }
         : snap?.dailies && (live("dailies") || live("fixes")) ? { kind: "Dailies", f: snap.dailies } : snap?.kitSheet && live("kit") ? { kind: "Kit", f: snap.kitSheet } : null) : null;
     drawCut(cut);
     drawSheet(pick);
@@ -225,6 +225,27 @@ export function lookCard(brand) {
     mood.length ? h("div", { class: "words" }, ...mood.map((w) => h("span", { class: "word" }, w))) : null);
 }
 
+/** One storyboard shot: its picture (a section still or an image, else a tile with the kind word), time, story, words, layout; then the "then:" line to the next shot. */
+function storyboardItems(r, i, more) {
+  const tile = h("span", { class: "sb-tile" }, r.tile);
+  const thumb = h("span", { class: "sb-thumb", "aria-hidden": "true" }, tile);
+  if (r.thumb) {
+    const src = `/asset?p=${encodeURIComponent(r.thumb.kind === "section" ? `sections/${r.thumb.ref}.png` : r.thumb.ref)}`;
+    const img = h("img", { src, alt: "", loading: "lazy" });
+    img.addEventListener("error", () => img.remove());
+    img.addEventListener("load", () => tile.remove());
+    thumb.append(img);
+  }
+  const range = r.start == null ? "" : `${fmt(r.start)}${r.end == null ? "" : `\u2013${fmt(r.end)}`}`;
+  const li = h("li", { class: "tl-shot sb-shot" }, thumb,
+    h("div", { class: "sb-body" },
+      h("p", { class: "sb-head" }, h("span", { class: "cap", "aria-label": `Shot ${i + 1}` }, String(i + 1)), range ? h("span", { class: "tl-t mono" }, range) : null),
+      r.story ? h("p", { class: "sb-story" }, r.story) : null,
+      ...r.titles.map((t) => h("p", { class: "tl-words" }, t)),
+      r.layout ? h("p", { class: "sb-layout hint" }, r.layout) : null));
+  return more && r.out ? [li, h("li", { class: "sb-then hint" }, `then: ${r.out}`)] : [li];
+}
+
 export function mountPreview(el, ctx) {
   let snap = ctx.snap, events = ctx.events;
   const panel = progressPanel({ stills: true, build: true });
@@ -274,8 +295,9 @@ export function mountPreview(el, ctx) {
       h("p", { class: "chat-ask" }, x.text),
       h("p", { class: `chat-status is-${x.status}` }, h("span", { class: "dot", "aria-hidden": "true" }), x.status === "failed" ? `Could not${x.note ? `: ${x.note}` : ""}` : STATUS[x.status] || "Sent"))));
   };
+  const scriptTitle = h("h2", { class: "card-title" }, "The script");
   const scriptCard = h("section", { class: "script-card", "aria-label": "The script" },
-    h("div", { class: "card-head" }, h("h2", { class: "card-title" }, "The script"), h("div", { class: "row card-actions" }, timelineBtn, ...(ctx.readOnly ? [] : [edit]))),
+    h("div", { class: "card-head" }, scriptTitle, h("div", { class: "row card-actions" }, timelineBtn, ...(ctx.readOnly ? [] : [edit]))),
     story, text, timeline,
     ctx.readOnly ? null : chat);
   const lookBox = h("div", {});
@@ -295,12 +317,15 @@ export function mountPreview(el, ctx) {
     const prose = String(sc?.story || "").trim();
     // With a storyboard the Timeline lists each shot with its place, words and time; without, the script's titles.
     const board = boardTimeline(snap.board);
+    const rows = storyboardRows(sc);
     const shots = board.length ? board : scriptTimeline(sc);
-    const hasTimeline = (!!prose || board.length > 0) && shots.length > 0;
+    const hasTimeline = rows.length > 0 || ((!!prose || board.length > 0) && shots.length > 0);
+    scriptTitle.textContent = rows.length ? "The storyboard" : "The script";
+    scriptCard.setAttribute("aria-label", scriptTitle.textContent);
     chat.hidden = !chatOpen;
     edit.setAttribute("aria-expanded", String(chatOpen));
     drawThread();
-    const k = JSON.stringify([prose, shots, open]);
+    const k = JSON.stringify([prose, shots, rows, open]);
     if (k === scriptKey) return;
     scriptKey = k;
     story.hidden = !prose;
@@ -313,6 +338,8 @@ export function mountPreview(el, ctx) {
     if (prose) story.replaceChildren(...paras.map((para) => h("p", { class: prevParas && !prevParas.includes(para) ? "just-changed" : "" }, para)));
     prevParas = paras.length ? paras : prevParas;
     text.textContent = current || "Claude is writing the script.";
+    timeline.classList.toggle("is-storyboard", rows.length > 0);
+    if (rows.length) { timeline.replaceChildren(...rows.flatMap((r, i) => storyboardItems(r, i, i < rows.length - 1))); return; }
     timeline.replaceChildren(...shots.map((s, i) => h("li", { class: "tl-shot" },
       h("span", { class: "tl-n", "aria-label": `Shot ${i + 1}` }, h("span", { class: "cap" }, String(i + 1))),
       h("div", { class: "tl-titles" }, s.place ? h("p", { class: "tl-place hint" }, s.place) : null, ...s.titles.map((t) => h("p", { class: "tl-title" },

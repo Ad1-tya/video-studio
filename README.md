@@ -48,21 +48,28 @@ Prefer the terminal? Say so and Claude asks the same questions in chat.
 
 ## What happens behind it
 
-- A director (Claude) runs the page and prepares everything while you are on the brief and brand pages: workers read
-  your site (its colours, fonts and words, and the real source of its key screens and objects), record short clips
-  of the site, pick and fit the music to its beats, and draft the script.
-- One author writes the whole film. After you approve the brand, direction and music, a single Opus worker writes the
-  film as one hand-written program: the film's world first (its ground, type, your product rebuilt from your site's
-  own code, the moves it reuses), then every scene in story order, so each cut is designed from both sides. Every
-  shot shows something real from your brand, and the cuts land on the music.
-- The author looks at its own frames three times: the first scene (the style), the midpoint, and the whole film at
-  one frame a second. It fixes what it sees before you see anything. For mechanical jobs (turning a saved part of
-  your site into a component, variants, other aspect ratios) it may hand exact specs to faster Sonnet helpers and
+- **The brand is read first.** While you are on the brief and brand pages, your whole site is saved section by
+  section (a picture, the words, the real source and a short clip of each), with its colours, fonts, logo and motion.
+  An Opus writer looks at all of it and writes down what the brand is and what its world is. The world is the brand
+  itself: for one brand a place, for another its product's screens, for another a range of work held by a mark and a
+  typeface. It is never one logo carried through every shot.
+- **Then a storyboard.** For the direction you pick, the writer storyboards every shot: which real section, object or
+  image of your site it uses, its own composition and ground, what moves, and how it joins the shots around it (taken
+  from your site's own motion where it has some). A check refuses a storyboard that leans on one object, repeats a
+  composition, or shows real material in fewer than half its shots. The page shows it while the film builds.
+- **One author builds it.** After you approve the brand, direction and music, a single Opus worker writes the film
+  as one hand-written program, scene by scene from the storyboard, so each cut is designed from both sides and the
+  cuts land on the music. Music is picked and fitted to its beats beforehand.
+- The author looks at its own frames three times: the first two scenes (the style), the midpoint, and the whole film at
+  one frame a second. It fixes what it sees before you see anything. For mechanical jobs (rebuilding a saved section of
+  your site as a component, variants, other aspect ratios) it may hand exact specs to faster Sonnet helpers and
   check what comes back.
 - Finished scenes start rendering in the background while the rest are written, and the preview is rendered once.
   Your notes go back to the same author, which changes only what they touch; only the changed shots render again.
 - Words on screen come from the script, so you can change them on the page and only that shot re-renders.
 - If a session stops halfway (a usage limit, a crash), `/start` carries on from the last finished step.
+- `/start` checks the studio's `main` branch first and updates every installed copy when it is behind, so you always
+  run the latest version (turn it off with `auto_update: false` in `~/.video-studio/settings.json`).
 - Every stage is timed, with the model that did it, in `Projects/<video>/logs/timing.jsonl`; every render says why
   it ran. Read it with `node skills/video-kit/scripts/timing.mjs <project>`.
 - Expect about 15 to 20 minutes from your approval to the first cut of a 30 second film (an estimate; it depends on

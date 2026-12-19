@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpDir, rm } from './helpers.mjs';
 import { writeAuthorProject, SCRIPT, BEATS } from './fixtures-author.mjs';
 import { seed, sync, snapTime, roleOf } from '../script-shots.mjs';
-import { buildAuthorPack, beatTable } from '../author-pack.mjs';
+import { buildAuthorPack, beatTable, pictureLine, sectionLines } from '../author-pack.mjs';
 import { bundleKey, hashDir } from '../lib/bundle.mjs';
 import { acquireRenderLock, lockHolder } from '../lib/render-lock.mjs';
 import { stillFrames, checkRenderArgs } from '../lib/render-args.mjs';
@@ -198,5 +198,28 @@ test('helpers: requests from the author, started by whoever can, done by the hel
     assert.equal(sh({}, 'helpers.mjs', d, 'wait').status, 3, 'the author is finished: the waiter ends');
     const t = fs.readFileSync(path.join(d, 'logs', 'timing.jsonl'), 'utf8');
     assert.match(t, /"what":"helper","id":"pricing-card","phase":"start","model":"sonnet"/);
+  } finally { rm(d); }
+});
+
+test('author pack: the brand read, the world line, the picture of each shot and the site section by section', () => {
+  const d = tmpDir('author-pack-sections');
+  try {
+    writeAuthorProject(d);
+    const script = J(d, 'script.json');
+    script.world = 'a desktop where every idea is a window';
+    script.shots[0].picture = { uses: [{ kind: 'section', ref: 's3-how-it-works', how: 'rebuilt as live cards' }], frame: 'wide', layout: 'left column', ground: '#2d0d58', moves: ['push', 'stagger'], in: 'cut', out: 'push', from_site: ['kf-marquee-scroll'] };
+    fs.writeFileSync(path.join(d, 'script.json'), JSON.stringify(script));
+    fs.writeFileSync(path.join(d, 'brand-read.md'), 'The brand is a desktop.\nEverything is a window.\n');
+    fs.writeFileSync(path.join(d, 'sections.json'), JSON.stringify([{ id: 's3-how-it-works', kind: 'process', size: [1440, 820], ground: '#2d0d58', heading: 'How it works', words: 75, images: ['sections/s3-how-it-works/a.png'], cards: 3, shot: 'sections/s3-how-it-works.png', clip: 'recordings/s3-how-it-works.mp4', source_dir: '/b/refs/sections/s3-how-it-works' }]));
+    buildAuthorPack(d, {});
+    const md = fs.readFileSync(path.join(d, 'author-pack.md'), 'utf8');
+    assert.ok(md.indexOf('## The brand, read') > 0 && md.indexOf('## The brand, read') < md.indexOf('## The script'));
+    for (const want of ['The brand is a desktop.\nEverything is a window.', '**The world (the brand itself):** a desktop where every idea is a window', '**The site, section by section**',
+      '- `s3-how-it-works` (process, 1440 x 820, ground #2d0d58): "How it works", 75 words, 1 images, 3 cards → still `sections/s3-how-it-works.png`, clip `recordings/s3-how-it-works.mp4`, source `/b/refs/sections/s3-how-it-works`',
+      'uses: section s3-how-it-works (rebuilt as live cards); frame: wide; layout: left column; ground: #2d0d58; moves: push, stagger; in: cut; out: push; from the site: kf-marquee-scroll',
+      'There is no world step', 'look.mjs P style --scenes <first two scene ids>']) assert.ok(md.includes(want), `pack has: ${want}`);
+    assert.ok(!md.includes('build P world'), 'the world step is gone');
+    assert.equal(pictureLine(null), '');
+    assert.equal(sectionLines([{ id: 'x', shot: 's.png', source_dir: '/s' }]).length, 1);
   } finally { rm(d); }
 });

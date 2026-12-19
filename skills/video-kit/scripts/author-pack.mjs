@@ -43,6 +43,20 @@ export function beatTable(beats = {}) {
   ].filter(Boolean).join('\n');
 }
 
+/** A storyboard shot's `picture` object as one readable line (empty when there is none). */
+export function pictureLine(p) {
+  if (!p || typeof p !== 'object') return '';
+  const j = (v) => (Array.isArray(v) ? v.join(', ') : v);
+  const uses = (p.uses ?? []).map((u) => (typeof u === 'string' ? u : `${u.kind ?? ''} ${u.ref ?? ''}${u.how ? ` (${u.how})` : ''}`.trim())).filter(Boolean).join(', ');
+  const parts = [uses && `uses: ${uses}`, p.frame && `frame: ${j(p.frame)}`, p.layout && `layout: ${j(p.layout)}`, p.ground && `ground: ${j(p.ground)}`, p.moves && `moves: ${j(p.moves)}`, p.in && `in: ${j(p.in)}`, p.out && `out: ${j(p.out)}`, p.from_site?.length && `from the site: ${j(p.from_site)}`].filter(Boolean);
+  return parts.length ? `  Picture: ${parts.join('; ')}` : '';
+}
+
+/** One line per captured site section (from P/sections.json). */
+export function sectionLines(list = []) {
+  return list.map((e) => `- \`${e.id}\` (${e.kind ?? 'other'}, ${(e.size ?? []).join(' x ')}${e.ground ? `, ground ${e.ground}` : ''}): "${e.heading ?? ''}", ${e.words ?? 0} words, ${(e.images ?? []).length} images, ${e.cards ?? 0} cards → still \`${e.shot}\`${e.clip ? `, clip \`${e.clip}\`` : ''}, source \`${e.source_dir}\` (element.html, styles.css, computed.css, text.md, assets/)`);
+}
+
 /** The script, shot by shot, with the text fields the scenes read (from shots.json when it is seeded). */
 export function scriptSection(script = {}, shotsDoc = null) {
   const byId = new Map((shotsDoc?.shots ?? []).map((s) => [String(s.id), s]));
@@ -53,9 +67,10 @@ export function scriptSection(script = {}, shotsDoc = null) {
     const fields = s?.text && typeof s.text === 'object' ? Object.entries(s.text).map(([k, f]) => `\`${k}\` ${f.role ?? '?'}${f.edited ? ' (the user\'s, never change)' : ''}: "${String(f.value).replace(/\n/g, '\\n')}"`) : (x.titles ?? []).map((t, i) => `t${i + 1}: "${String(t.text).replace(/\n/g, '\\n')}"`);
     const cues = (x.titles ?? []).filter((t) => t.t_s != null).map((t) => fmt(t.t_s)).join(', ');
     return [`- **Shot ${x.id}** (${fmt(t0)} to ${fmt(t1)} s${s?.scene ? `, scene \`${s.scene}\`` : ''}): ${x.story ?? ''}`,
-      x.visual ? `  Visual: ${x.visual}` : '', `  Words: ${fields.length ? fields.join('; ') : 'none'}${cues ? ` (the script cues them at ${cues} s)` : ''}`, x.media ? `  Media: \`${x.media}\`` : '', x.voice ? `  Voice: ${x.voice}` : ''].filter(Boolean).join('\n');
+      x.visual ? `  Visual: ${x.visual}` : '', `  Words: ${fields.length ? fields.join('; ') : 'none'}${cues ? ` (the script cues them at ${cues} s)` : ''}`, x.media ? `  Media: \`${x.media}\`` : '', x.voice ? `  Voice: ${x.voice}` : '', pictureLine(x.picture)].filter(Boolean).join('\n');
   });
-  return [script.story ? `**The story:** ${script.story}` : '', script.facts?.length ? `**Facts the film shows (each from the brand's own sources):** ${script.facts.map((f) => `${f.text}${f.source ? ` (${f.source})` : ''}`).join('; ')}` : '', '', ...lines].filter((x, i) => x !== '' || i === 2).join('\n');
+  const head = [script.story ? `**The story:** ${script.story}` : '', script.world ? `**The world (the brand itself):** ${script.world}` : '', script.facts?.length ? `**Facts the film shows (each from the brand's own sources):** ${script.facts.map((f) => `${f.text}${f.source ? ` (${f.source})` : ''}`).join('; ')}` : ''].filter(Boolean);
+  return [...head, '', ...lines].join('\n');
 }
 
 /** The material: saved site source, page text, images in public/, recordings. -> { text, sources, recordings } */
@@ -66,6 +81,9 @@ export function materialSection(dir, brand = {}, brandDir = null) {
     out.push('**The site\'s key objects, saved as source** (`element.html` with every node tagged, `styles.css` the author rules with their variables and keyframes, `computed.css`, `notes.md`, `shot.png`, `assets/`): rebuild one faithfully as a component when the film shows it.');
     for (const c of cands) out.push(`- \`${c.name ?? c.id}\` (${c.kind ?? 'html'}${c.size ? `, ${c.size.join(' x ')} px at a 1440 px window` : ''}): ${c.what ?? ''}${brandDir && c.source_dir ? ` → \`${path.join(brandDir, c.source_dir)}\`` : ''}${c.texts?.length ? `. Its words: ${c.texts.slice(0, 6).map((t) => `"${t}"`).join(', ')}` : ''}${c.motion?.length ? `. Moves: ${c.motion.join(', ')}` : ''}`);
   } else out.push('No saved site source (no website, or it could not be read): draw from the brand kit and the uploads.');
+  const secs = readJson(path.join(dir, 'sections.json'), []);
+  const secList = Array.isArray(secs) ? secs : Array.isArray(secs?.sections) ? secs.sections : [];
+  if (secList.length) out.push('', '**The site, section by section**', '', 'These are real sections of the site: a shot can rebuild one as live components from its source, or use its still or clip as footage (in a device, a window, cropped, pushed, never a flat still held on screen).', '', ...sectionLines(secList));
   const motion = Array.isArray(brand.site_motion) ? brand.site_motion : [];
   if (motion.length) {
     out.push('', '**How the site itself moves** (strongest first; rebuild these with the real elements and easing where the product is shown):');
@@ -95,7 +113,7 @@ export function cheatSheet(dir) {
   return `## The engine, in one page
 
 **Where the code goes** (Remotion 4, React; \`P\` = \`${dir}\`):
-- The film's world, shared by every scene: \`P/custom/<name>.tsx\` (any names: the ground, the product UI rebuilt from the site, the type system, the motif, shared moves). Scenes import it as \`../<name>\`. **A change to a shared file re-renders every scene; a change to one scene file re-renders only that shot**, so settle the world early.
+- Shared code: \`P/custom/<name>.tsx\` holds only what truly recurs in THIS brand (its type system, colours, easing, a recurring object the storyboard names). Scenes import it as \`../<name>\`. There is no world step: each scene draws its own picture from the storyboard. **A change to a shared file re-renders every scene; a change to one scene file re-renders only that shot**, so keep shared files small and settle them early.
 - One scene per shot: \`P/custom/scenes/<scene>.tsx\`, \`<scene>\` = the shot's \`scene\` in \`P/shots.json\`, **default export** the component. Files starting with \`_\` are ignored. **Never write \`P/custom/index.ts\`**: the engine writes it (\`${n('remotion/shots-to-video.mjs')} P\`, which every look runs for you).
 - Imports: \`react\`, \`remotion\` (\`AbsoluteFill\`, \`Img\`, \`OffthreadVideo\`, \`interpolate\`, \`spring\`, \`Easing\`, \`useCurrentFrame\`, \`Sequence\`), \`@remotion/paths\`, \`@remotion/media-utils\`, and the kit through \`@kit/toolkit\`. Nothing else is installed. Media from \`P/public/\` through \`src("path")\`. The brand's fonts are loaded for you (\`useTokens().font("display")\`).
 - If a scene does not compile or throws, the film still renders and draws that shot as its \`fallback\`.
@@ -121,13 +139,13 @@ export function cheatSheet(dir) {
 **Check one scene** (about a second, no render): \`${n('scripts/check-scene.mjs')} P <scene>\`: compiles it, fails words typed into JSX and fields without limits or drawn below the role's smallest size (${'`'}text sizes below${'`'}), writes the limits into \`shots.json\` and marks the scene done on the page.
 
 **Look at your frames** (one command each; it refreshes the registry, bundles at most once and reuses the bundle while the code is unchanged; open the printed sheet with Read):
-- \`${n('scripts/look.mjs')} P style --scenes <first scene id>\`: three stills of the world and the first scene (style check).
+- \`${n('scripts/look.mjs')} P style --scenes <first two scene ids>\`: stills of the first two scenes (style check).
 - \`${n('scripts/look.mjs')} P mid\`: three stills of every finished scene.
 - \`${n('scripts/look.mjs')} P full\`: one still a second over the whole film, labelled with shot numbers (the contact sheet).
 - \`${n('scripts/look.mjs')} P shots --scenes 3,4\`: the stills of the shots a note touched (feedback rounds).
 You never render a video (\`render.mjs\`, \`npx remotion\`): the director renders the preview once you are done.
 
-**Progress the page shows** (one cheap call each): \`${n('scripts/events.mjs')} build P world active --model opus\` when you start; \`${n('scripts/events.mjs')} build P scene <id> writing --model opus\` before each scene (the check marks it done); \`look.mjs full\` marks the look; \`${n('scripts/events.mjs')} build P check done\` when the film is finished.`;
+**Progress the page shows** (one cheap call each): \`${n('scripts/events.mjs')} build P scene <id> writing --model opus\` before each scene (the check marks it done); \`look.mjs full\` marks the look; \`${n('scripts/events.mjs')} build P check done\` when the film is finished.`;
 }
 
 export function buildAuthorPack(dir, { taste, brandDir: given, out } = {}) {
@@ -145,7 +163,7 @@ export function buildAuthorPack(dir, { taste, brandDir: given, out } = {}) {
   const files = [
     ['the brand', path.join(dir, 'brand.json')], ['the brand folder', brandDir], ['the script', path.join(dir, 'script.json')],
     ['the shot list (yours)', path.join(dir, 'shots.json')], ['the music grid', path.join(dir, 'beats.json')], ['media', path.join(dir, 'public')],
-    ['the look brief', fs.existsSync(path.join(dir, 'look.md')) ? path.join(dir, 'look.md') : null], ['the taste file', taste ? path.resolve(taste) : null],
+    ['the brand, read', fs.existsSync(path.join(dir, 'brand-read.md')) ? path.join(dir, 'brand-read.md') : null], ['the look brief', fs.existsSync(path.join(dir, 'look.md')) ? path.join(dir, 'look.md') : null], ['the taste file', taste ? path.resolve(taste) : null],
     ['the toolkit', path.join(kitDir(), 'remotion', 'TOOLKIT.md')], ['example scenes', path.join(kitDir(), 'remotion', 'examples', 'launch', 'custom', 'scenes')],
   ].filter(([, f]) => f).map(([w, f]) => `- ${w}: \`${f}\``);
   const md = [
@@ -158,6 +176,7 @@ export function buildAuthorPack(dir, { taste, brandDir: given, out } = {}) {
     `## Text sizes\n\n${sizeRule(kind)}\n`,
     tasteText ? `## The user's taste (wins over everything else; HARD rules are never broken)\n\n${tasteText}\n` : '',
     read(path.join(dir, 'look.md')) ? `## The look\n\n${read(path.join(dir, 'look.md'))}\n` : '',
+    read(path.join(dir, 'brand-read.md')) ? `## The brand, read\n\n${read(path.join(dir, 'brand-read.md'))}\n` : '',
     '## The script', '', scriptSection(script, shotsDoc), '',
     '## The music', '', beatTable(beats), '',
     '## The material', '', mat.text, '',

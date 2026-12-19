@@ -3,7 +3,7 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
- *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill|build-cut|feedback-question|build-kit|build-dailies|build-look> [--serve [--port n]]
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill|build-cut|feedback-question|build-kit|build-dailies|build-look|build-storyboard> [--serve [--port n]]
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
  * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
@@ -169,12 +169,30 @@ if (only) {
       for (let k = 1; k <= 9; k++) scene(k, k <= 4 ? "rendered" : k <= 6 ? "compiled" : k <= 8 ? "writing" : "reading");
       step("scenes", "active", 4, 9);
     } else if (only === "build-look") {
-      // The one-author build: script, world, scenes, check, preview. The box shows the author's own contact sheet.
-      startBuild("first", ["script", "world", "scenes", "check", "preview"], { world: "World", check: "Claude's look" });
-      Object.assign(WEIGHT, { world: 22, check: 13 });
+      // The one-author build: script (the storyboard), scenes, check, preview. The box shows the author's own contact sheet.
+      startBuild("first", ["script", "scenes", "check", "preview"], { script: "Storyboard", check: "Claude's look" });
+      Object.assign(WEIGHT, { script: 8, scenes: 62, check: 16, preview: 14 });
       fs.mkdirSync(path.join(P, "out"), { recursive: true });
       ff("-f", "lavfi", "-i", "testsrc2=s=1600x900:r=1:d=1", "-vf", "hue=h=200", "-frames:v", "1", path.join(P, "out/look.jpg"));
       step("scenes", "active", 3, 6);
+    } else if (only === "build-storyboard") {
+      // The storyboard on the Build page: every shot with its picture (a section still, an image, or a kind tile), layout and how it leaves.
+      startBuild("first", ["script", "scenes", "check", "preview"], { script: "Storyboard", check: "Claude's look" });
+      Object.assign(WEIGHT, { script: 8, scenes: 62, check: 16, preview: 14 });
+      for (let k = 1; k <= 3; k++) still(k);
+      fs.mkdirSync(path.join(P, "public/sections"), { recursive: true });
+      ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=1:d=1", "-vf", "hue=h=120", "-frames:v", "1", path.join(P, "public/sections/s2-problem.png"));
+      const pic = (frame, uses, layout, out, i) => ({ uses, frame, layout, ground: "Paper #f6f1e7", moves: "the cards rise in turn", in: i ? "push from the last card" : "", out, from_site: null });
+      const sbs = [
+        [[{ kind: "type" }], "hero-type", "the headline centred, big, on bare paper", "the headline lifts away"],
+        [[{ kind: "section", ref: "s2-problem", how: "rebuilt as live cards" }], "card-row", "three cards in a row, the middle one raised", "the cards slide left"],
+        [[{ kind: "image", ref: "poster.png" }], "full-bleed", "the product still fills the frame", "a hard cut on the beat"],
+        [[{ kind: "logo" }], "end-card", "the logo and the address, centred", ""],
+        [[{ kind: "object", ref: "asterisk" }], "object-hero", "the asterisk alone, large", ""]];
+      script.world = "The brand is a desk of paper cards.";
+      script.shots = script.shots.map((x, i) => ({ ...x, story: ["The headline arrives.", "Three problems on three cards.", "The product, full frame.", "The logo closes it.", "One last mark."][i], start: +(i * 1.6).toFixed(1), end: +((i + 1) * 1.6).toFixed(1), picture: pic(sbs[i][1], sbs[i][0], sbs[i][2], sbs[i][3], i) }));
+      write("script.json", script);
+      step("scenes", "active", 3, 5);
     } else if (only === "build-kit" || only === "build-dailies") {
       // The new first build: storyboard, kit, scenes, dailies, fixes, preview. The box shows the kit sheet, then the dailies.
       const ids = ["script", "board", "kit", "scenes", "dailies", "fixes", "preview"];

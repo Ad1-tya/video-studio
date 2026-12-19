@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { currentStep, feedbackOpen, revisionActive, noteStatus, buildProgress, stepLabel, reviewNotes, reviewRunning, scriptTimeline, scriptText, running, norm, quietEvent, chatWait, creeper, sceneList, sceneBoundary, textFields } from "../live.js";
+import { currentStep, feedbackOpen, revisionActive, noteStatus, buildProgress, stepLabel, reviewNotes, reviewRunning, scriptTimeline, storyboardRows, scriptText, running, norm, quietEvent, chatWait, creeper, sceneList, sceneBoundary, textFields } from "../live.js";
 import { activityLines } from "../page-preview.js";
 import { findBin } from "../serve.mjs";
 
@@ -369,8 +369,53 @@ test("feedback during a revision: the current cut plays in the card's box and dr
   assert.match(app, /"● "/);
 });
 
-test("build page: the author's look sheet shows during world, scenes and check, and the snapshot carries it", () => {
+test("build page: the author's look sheet shows during scenes and check, and the snapshot carries it", () => {
   const src = fs.readFileSync(path.join(UI, "page-preview.js"), "utf8");
-  assert.match(src, /snap\?\.look && \(live\("world"\) \|\| live\("scenes"\) \|\| live\("check"\)\)\s*\? \{ kind: "Claude's look"/);
+  assert.match(src, /snap\?\.look && \(live\("scenes"\) \|\| live\("check"\)\)\s*\? \{ kind: "Claude's look"/);
   assert.match(fs.readFileSync(path.join(UI, "serve.mjs"), "utf8"), /out", "look\.jpg"/);
+});
+
+test("the storyboard: one row per shot with a picture, a still for a section or image, a kind tile otherwise", () => {
+  const script = { shots: [
+    { id: 1, start: 0, end: 2, story: "The headline arrives.", titles: [{ text: "Hi", t_s: 0 }], picture: { uses: [{ kind: "type" }], layout: "centred", out: "lifts away" } },
+    { id: 2, start: 2, end: 5, story: "Cards.", picture: { uses: [{ kind: "logo" }, { kind: "section", ref: "s2-problem" }], layout: "row", out: "" } },
+    { id: 3, start_s: 5, end_s: 6, picture: { uses: [{ kind: "image", ref: "poster.png" }] } }] };
+  const rows = storyboardRows(script);
+  assert.deepEqual(rows.map((r) => [r.shot, r.start, r.end, r.tile, r.thumb]), [[1, 0, 2, "type", null], [2, 2, 5, "logo", { kind: "section", ref: "s2-problem" }], [3, 5, 6, "image", { kind: "image", ref: "poster.png" }]]);
+  assert.deepEqual([rows[0].story, rows[0].titles, rows[0].layout, rows[0].out], ["The headline arrives.", ["Hi"], "centred", "lifts away"]);
+  assert.deepEqual(storyboardRows({ shots: [{ id: 1, titles: ["x"] }] }), [], "no picture anywhere: the old Timeline");
+  assert.deepEqual(storyboardRows(null), []);
+});
+
+test("build page: THE STORYBOARD heading, then: lines, thumbnails served read-only from the project, narrow and themed", () => {
+  const src = fs.readFileSync(path.join(UI, "page-preview.js"), "utf8");
+  assert.match(src, /rows\.length \? "The storyboard" : "The script"/);
+  assert.match(src, /then: \$\{r\.out\}/);
+  assert.match(src, /\/asset\?p=/);
+  const css = fs.readFileSync(path.join(UI, "studio.css"), "utf8");
+  assert.match(css, /\.sb-thumb/);
+  assert.match(css, /@media \(max-width: 30rem\)/);
+  assert.doesNotMatch(css.slice(css.indexOf(".sb-thumb")), /#[0-9a-f]{3,6}\b(?=[^}]*}\s*\.tl-place)/i, "no new colours");
+});
+
+test("fake project build-storyboard: the script carries pictures and the section still is served by /asset", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-fake-"));
+  try {
+    execFileSync(process.execPath, [path.join(UI, "test/fake-project.mjs"), root, "--state", "build-storyboard"], { stdio: "pipe" });
+    const P = path.join(root, "Projects/demo");
+    const script = JSON.parse(fs.readFileSync(path.join(P, "script.json"), "utf8"));
+    assert.equal(storyboardRows(script).length, 5);
+    assert.ok(script.world);
+    assert.ok(fs.existsSync(path.join(P, "public/sections/s2-problem.png")));
+    const { serve } = await import("../serve.mjs");
+    const log = console.log; console.log = () => {};
+    const srv = await serve({ root, project: "Projects/demo", port: 4900 + Math.floor(Math.random() * 90), noOpen: true, exitOnStop: false });
+    console.log = log;
+    try {
+      const get = (q) => fetch(`http://127.0.0.1:${srv.port}/asset?p=${encodeURIComponent(q)}`);
+      assert.equal((await get("sections/s2-problem.png")).status, 200);
+      assert.equal((await get("sections/../../../../../../etc/hosts")).status, 404);
+      assert.equal((await get("/etc/hosts")).status, 404);
+    } finally { await srv.close(); }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

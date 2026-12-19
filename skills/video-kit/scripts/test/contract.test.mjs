@@ -102,7 +102,7 @@ test('contract (the optional storyboard flow): brief to dailies-ready, every scr
   } finally { rm(d); }
 });
 
-test('contract (the author\'s build, the default): script, world, scenes, check, preview; resume at every step; the page\'s state', () => {
+test('contract (the author\'s build, the default): script, scenes, check, preview; resume at every step; the page\'s state', () => {
   const d = tmpDir('contract-author');
   const home = tmpDir('contract-author-home');
   const env = { ...process.env, VIDEO_STUDIO_HOME: home };
@@ -112,21 +112,21 @@ test('contract (the author\'s build, the default): script, world, scenes, check,
     fs.mkdirSync(path.join(d, 'answers'));
     fs.writeFileSync(path.join(d, 'answers', 'brand.json'), JSON.stringify({ approved: true, direction: 'd1' }));
     ok(go('events.mjs', 'stage', d, 'build'));
-    assert.deepEqual(J(d, 'state.json').build.steps.map((s) => s.id), ['script', 'world', 'scenes', 'check', 'preview']);
+    assert.deepEqual(J(d, 'state.json').build.steps.map((s) => s.id), ['script', 'scenes', 'check', 'preview']);
     ok(go('events.mjs', 'build', d, 'script', 'active', '--model', 'opus'));
     ok(go('events.mjs', 'build', d, 'script', 'done'));
     let r = resumePlan(d);
-    assert.equal(r.next, 'world');
+    assert.equal(r.next, 'scenes');
     assert.deepEqual(r.todo, ['script-shots.mjs (seed the shot list)', 'author-pack.mjs', 'start the author']);
     // the author pack and the shot list, by script, before the author starts
     ok(go('script-shots.mjs', d), /^ok script-shots: seeded 3 shots/);
     ok(go('author-pack.mjs', d), /^ok author-pack: /);
     r = resumePlan(d);
-    assert.equal(r.next, 'world');
-    assert.deepEqual(r.todo, ['start the author (it builds the world first)']);
+    assert.equal(r.next, 'scenes');
+    assert.deepEqual(r.todo, ['start the author']);
     assert.ok(r.skip.includes('author pack') && r.skip.includes('site recordings'));
-    // the author: the world first, then the scenes in story order, each checked by itself
-    ok(go('events.mjs', 'build', d, 'world', 'active', '--model', 'opus'));
+    // the author: shared files first, then the scenes in story order, each checked by itself; an old `build world` call is accepted and ignored
+    assert.match(ok(go('events.mjs', 'build', d, 'world', 'active', '--model', 'opus')), /^ok build: world/);
     fs.mkdirSync(path.join(d, 'custom', 'scenes'), { recursive: true });
     fs.writeFileSync(path.join(d, 'custom', 'world.tsx'), 'import React from "react";\nexport const Ground = ({ children }: { children?: any }) => <div>{children}</div>;\n');
     const scene = (fields) => `import React from "react";\nimport { FitText } from "@kit/toolkit";\nimport { Ground } from "../world";\nexport const text = { ${fields.map(([f, px]) => `${f}: { max_chars: 30, hard_max_chars: 40, max_lines: 2, size_px: ${px} }`).join(', ')} };\nexport default function S() { return <Ground>${fields.map(([f]) => `<FitText field="${f}" />`).join('')}</Ground>; }\n`;
@@ -137,7 +137,7 @@ test('contract (the author\'s build, the default): script, world, scenes, check,
         r = resumePlan(d);
         assert.equal(r.next, 'scenes');
         assert.deepEqual(r.todo, ['scenes 2,3']);
-        assert.ok(r.skip.includes('scenes 1') && r.skip.includes('world world.tsx'));
+        assert.ok(r.skip.includes('scenes 1') && r.skip.includes('shared world.tsx'));
         assert.deepEqual(r.stale, ['scene 2']);
         assert.match(go('events.mjs', 'build', d, 'scenes', 'done').stdout, /^error: build scenes done refused: scene 2 still at work/);
       }
@@ -145,7 +145,8 @@ test('contract (the author\'s build, the default): script, world, scenes, check,
       ok(go('check-scene.mjs', d, `s0${id}`), /^ok check-scene/);
     }
     assert.equal(J(d, 'shots.json').shots[1].text.t2.max_chars, 30, 'the check writes the limits the Text tab uses');
-    assert.equal(J(d, 'state.json').build.steps.find((s) => s.id === 'world').status, 'done', 'the first scene ends the world step');
+    assert.equal(J(d, 'state.json').build.steps.find((s) => s.id === 'script').status, 'done');
+    assert.ok(!J(d, 'state.json').build.steps.some((s) => s.id === 'world'));
     ok(go(path.join(KIT, 'remotion', 'shots-to-video.mjs'), d), /^ok video.json: 3 scenes/);
     // the look at the whole film: one stills call with its reason (no render in this test)
     const plan = JSON.parse(ok(go('look.mjs', d, 'full', '--plan')));
@@ -164,12 +165,12 @@ test('contract (the author\'s build, the default): script, world, scenes, check,
     ok(go('events.mjs', 'stage', d, 'feedback'));
     assert.equal(resumePlan(d).next, 'feedback');
     const st = J(d, 'state.json');
-    assert.deepEqual(st.build.steps.map((s) => [s.id, s.label, s.status]), [['script', 'Script', 'done'], ['world', 'World', 'done'], ['scenes', 'Scenes', 'done'], ['check', "Claude's look", 'done'], ['preview', 'Preview', 'done']]);
+    assert.deepEqual(st.build.steps.map((s) => [s.id, s.label, s.status]), [['script', 'Storyboard', 'done'], ['scenes', 'Scenes', 'done'], ['check', "Claude's look", 'done'], ['preview', 'Preview', 'done']]);
     assert.deepEqual(st.build.steps.find((s) => s.id === 'scenes').n, 3);
     assert.equal(st.build.percent, 100);
     assert.deepEqual(st.build.scenes.map((x) => [x.id, x.status]), [['1', 'compiled'], ['2', 'compiled'], ['3', 'compiled']]);
     const t = fs.readFileSync(path.join(d, 'logs', 'timing.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-    for (const [id, model] of [['script', 'opus'], ['world', 'opus'], ['check', 'opus']]) assert.equal(t.find((x) => x.what === 'build' && x.id === id && x.phase === 'start')?.model, model, id);
+    for (const [id, model] of [['script', 'opus'], ['check', 'opus']]) assert.equal(t.find((x) => x.what === 'build' && x.id === id && x.phase === 'start')?.model, model, id);
     assert.equal(t.filter((x) => x.what === 'scene' && x.phase === 'start' && x.model === 'opus').length, 3, 'every scene logged with its author');
     for (const sc of ['script-shots', 'author-pack', 'shots-to-video']) assert.ok(t.some((x) => x.what === 'script' && x.id === sc), sc);
     ok(go('timing.mjs', d, '--no-save'));

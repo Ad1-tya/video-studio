@@ -11,14 +11,13 @@ export const STAGES = ['brief', 'brand', 'build', 'feedback', 'final'];
 export const STATUSES = ['pending', 'active', 'done'];
 export const KINDS = ['first', 'revision'];
 /** The build's steps in order: id, label for the page, weight in the overall percent. One author writes the film:
- *  script (director), world (the author's shared components and first scene), scenes (n/of from the author's
- *  progress), check (the author's look at the whole film), preview (the director's one render). */
+ *  script (the director's storyboard), scenes (n/of from the author's progress), check (the author's look at the
+ *  whole film), preview (the director's one render). */
 export const STEPS = [
-  { id: 'script', label: 'Script', w: 6 },
-  { id: 'world', label: 'World', w: 14 },
-  { id: 'scenes', label: 'Scenes', w: 30 },
-  { id: 'check', label: "Claude's look", w: 12 },
-  { id: 'preview', label: 'Preview', w: 12 },
+  { id: 'script', label: 'Storyboard', w: 8 },
+  { id: 'scenes', label: 'Scenes', w: 62 },
+  { id: 'check', label: "Claude's look", w: 16 },
+  { id: 'preview', label: 'Preview', w: 14 },
 ];
 /** The optional storyboard flow (board, kit, animators, dailies; `build P start --steps ...`) and the footage-led
  *  path (script, scenes, dailies, fixes, preview): accepted, never the default. */
@@ -30,6 +29,7 @@ export const BOARD_STEPS = [
 ];
 /** Steps of builds made before the storyboard (still accepted, so an older project carries on). Not in a new build. */
 export const LEGACY_STEPS = [
+  { id: 'world', label: 'World', w: 14 },
   { id: 'shots', label: 'Shot list', w: 7 },
   { id: 'cut', label: 'First cut', w: 12 },
   { id: 'review', label: "Claude's review", w: 10 },
@@ -77,9 +77,9 @@ function settle(build) {
   return build;
 }
 const fresh = (kind, ids) => ({ kind, percent: 0,
-  steps: ids.map((id) => ALL_STEPS.find((s) => s.id === id)).filter(Boolean).map((s) => ({ id: s.id, label: (kind === 'revision' && REVISION.labels[s.id]) || s.label, status: 'pending' })) });
+  steps: ids.map((id) => ALL_STEPS.find((s) => s.id === id)).filter(Boolean).map((s) => ({ id: s.id, label: (kind === 'revision' && REVISION.labels[s.id]) || (s.id === 'script' && ids.includes('board') ? 'Script' : s.label), status: 'pending' })) });
 
-/** Start a build: every step pending. kind "first" has the author's five steps; "revision" (after the user's notes)
+/** Start a build: every step pending. kind "first" has the author's four steps; "revision" (after the user's notes)
  *  has board ("Your notes"), scenes, preview ("New cut") unless `steps` names others. `scenes`: [{ id, label }] for the per-scene progress. */
 export function buildStart(project, kind = 'first', steps, scenes) {
   if (!KINDS.includes(kind)) throw new Error(`bad kind "${kind}" (use ${KINDS.join(', ')})`);
@@ -148,9 +148,9 @@ export function buildScene(project, id, status, { label, model } = {}) {
   const what = fix ? 'fix' : 'scene';
   if ((status === 'reading' && was !== 'reading') || (status === 'writing' && was !== 'reading' && was !== 'writing')) mark(project, what, id, 'start', model ? { model: String(model) } : {});
   else if (status === 'compiled' && (was === 'reading' || was === 'writing')) mark(project, what, id, 'end');
-  // the author's build: the first scene started ends the world step and starts the scenes step (one call for the author)
+  // the author's build: the first scene started starts the scenes step (and marks script done); older builds also end their world step
   const steps = out.build?.steps ?? [];
-  if ((status === 'reading' || status === 'writing') && steps.some((s) => s.id === 'world') && steps.find((s) => s.id === 'scenes')?.status === 'pending') return buildStep(project, 'scenes', 'active', { model });
+  if ((status === 'reading' || status === 'writing') && !steps.some((s) => s.id === 'board' || s.id === 'kit') && steps.find((s) => s.id === 'scenes')?.status === 'pending') return buildStep(project, 'scenes', 'active', { model });
   return out;
 }
 

@@ -2,7 +2,7 @@
 // look.mjs <project> <style|mid|full|shots> [--scenes ids] [--plan] [--no-prerender] : the film's author looks at its
 // own frames. One command per look: it refreshes the scene registry (shots-to-video.mjs), renders the stills in ONE
 // render.mjs call (at most one bundle, reused while the code is unchanged), tiles them into one sheet and prints its path.
-//   style   three stills (start, middle, end) of the given scenes (the world and the first scene): the style check
+//   style   three stills (start, middle, end) of the given scenes (the first two scenes): the style check
 //   mid     three stills of every finished scene; then the finished scenes' segments are pre-rendered in the background
 //           (render.mjs --segments, under the render lock), so the preview later finds them cached
 //   full    one still a second over the whole film, shot numbers burned in: the contact sheet (marks the check step)
@@ -23,21 +23,21 @@ import { dailiesGrid, dailiesOrder } from './dailies.mjs';
 
 const KINDS = ['style', 'mid', 'full', 'shots'];
 const HELP = `usage: look.mjs <project> <${KINDS.join('|')}> [--scenes 1,2] [--plan] [--no-prerender]
-  style: three stills of --scenes (default: the first finished scene); mid: of every finished scene, then the finished
+  style: three stills of --scenes (default: the first two finished scenes); mid: of every finished scene, then the finished
   scenes are pre-rendered in the background; full: one still a second over the film (marks the check step); shots:
   three stills of --scenes. --plan prints what it would do (scenes, the render call, whether the bundle is reused).
   Prints "ok look: <kind>, N scenes, M stills, bundle reused|new -> out/look-<kind>.jpg".`;
 const SAY = { style: 'Claude is looking at the first frames of the film', mid: 'Claude is looking at the finished scenes', full: 'Claude is looking at the whole film, one frame a second', shots: 'Claude is looking at the shots your notes touched' };
 
 /** The scenes a look covers: --scenes, else the finished ones (compiled or rendered on the page), else every shot
- *  whose scene file exists; style takes only the first of them. */
+ *  whose scene file exists; style takes only the first two of them. */
 export function lookScenes(dir, kind, given) {
   const shots = readJson(path.join(dir, 'shots.json'), {}).shots ?? [];
   if (given) return String(given).split(',').map((x) => x.trim()).filter(Boolean);
   const done = new Set((readState(dir).build?.scenes ?? []).filter((x) => ['compiled', 'rendered'].includes(x.status)).map((x) => String(x.id)));
   let ids = shots.filter((s) => done.has(String(s.id))).map((s) => String(s.id));
   if (!ids.length) ids = shots.filter((s) => ['.tsx', '.ts', '.jsx', '.js'].some((e) => fs.existsSync(path.join(dir, 'custom', 'scenes', `${s.scene}${e}`)))).map((s) => String(s.id));
-  return kind === 'style' ? ids.slice(0, 1) : ids;
+  return kind === 'style' ? ids.slice(0, 2) : ids;
 }
 
 /** What a look does: { kind, scenes, render: [args for render.mjs], sheet, bundle: 'reused' | 'new', key }. */

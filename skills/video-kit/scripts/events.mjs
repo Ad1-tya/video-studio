@@ -23,9 +23,10 @@ const HELP = `usage:
                   only moves forward (a stage behind the current one is ignored, "kept", unless --force);
                   feedback is refused until every build step is done and review.json has a round
   events.mjs build <project> start [--kind first|revision] [--steps board,scenes,preview]
-                  first: script, world, scenes, check, preview (one author writes the film). revision: board, scenes, preview
+                  first: script (the storyboard), scenes, check, preview (one author writes the film). revision: board, scenes, preview
                   (the optional storyboard flow's board, kit, dailies, fixes and older builds' shots, cut, review are accepted)
-  events.mjs build <project> <script|world|scenes|check|preview|...> <pending|active|done> [--n 3] [--of 9] [--pct 40] [--model opus]
+  events.mjs build <project> <script|scenes|check|preview|...> <pending|active|done> [--n 3] [--of 9] [--pct 40] [--model opus]
+                  (an old "world" step on a project without it is accepted and ignored.)
                   earlier steps become done; build.percent is recomputed and never runs backwards.
                   Refused (exit 1) while a scene is still being written (a start in logs/timing.jsonl without its end):
                   scenes done, check done, fixes done, dailies active, preview active|done. --force only if a worker died.
@@ -42,14 +43,14 @@ const HELP = `usage:
                   (--model on a start records which model the worker ran on, to compare cost and quality)
   events.mjs heartbeat <project> [--quiet 60] [--watch [--grace 120]]   while scenes are being written or a build step is
                   active and the page has been silent for --quiet s, emit "Still writing scene 3 (1 min 20 s)" or the
-                  active step ("Still building the film's world (2 min 5 s)"); --watch repeats every 15 s until the
+                  active step ("Still writing the scenes (2 min 5 s)"); --watch repeats every 15 s until the
                   build is over (every step done) or nothing is at work, 60 min at most
   review.json:
   events.mjs review <project> <fixed|open> <ids,comma | must | all>   set note statuses
   events.mjs review <project> skip --why "..."     the look could not run: round 1 with one open note saying why (so the build can finish)
   events.mjs review <project> normalize           bring a hand-written review.json to { round, notes: [{ id, t0, t1, shot, text, status }] }`;
 
-const STEP_SAY = { script: 'writing the script', world: "building the film's world", scenes: 'writing the scenes', check: 'looking over the whole film', preview: 'rendering the preview', board: 'working on your notes', kit: 'building the kit', dailies: 'looking at the dailies', fixes: 'fixing what the look found' };
+const STEP_SAY = { script: 'writing the storyboard', world: "building the film's world", scenes: 'writing the scenes', check: 'looking over the whole film', preview: 'rendering the preview', board: 'working on your notes', kit: 'building the kit', dailies: 'looking at the dailies', fixes: 'fixing what the look found' };
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 1000)); return m >= 60 ? `${Math.floor(m / 60)} min ${m % 60} s` : `${m} s`; };
 /** The build step that is active now, with when it started (from logs/timing.jsonl), or null. */
 export function activeStep(project) {
@@ -105,6 +106,7 @@ if (isMain(import.meta.url)) {
     } else if (cmd === 'build') {
       if (!project || !step) throw new Error('usage: events.mjs build <project> start | <step> <status>');
       let st;
+      if (step === 'world' && !(readState(project).build?.steps ?? []).some((x) => x.id === 'world')) { console.log('ok build: world (no such step any more, nothing to do)'); return; }
       if (step === 'scene') {
         const [, , , id, status] = a._;
         if (!id || !status) throw new Error('usage: events.mjs build <project> scene <id> <reading|writing|compiled|rendered>');

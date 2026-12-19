@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { validateBoardEdits, createBoardJobs } from "../board-edit-job.mjs";
-import { buildProgress, boardTimeline, stepLabel, reviewRunning, STEP_WEIGHT, STEP_WEIGHT_V3 } from "../live.js";
+import { buildProgress, boardTimeline, stepLabel, reviewRunning, STEP_WEIGHT, STEP_WEIGHT_V3, STEP_WEIGHT_V4 } from "../live.js";
 
 const project = (state = { stage: "feedback", build: { kind: "first", percent: 100, steps: [{ id: "preview", status: "done" }] } }) => {
   const P = fs.mkdtempSync(path.join(os.tmpdir(), "studio-board-"));
@@ -100,7 +100,18 @@ test("the storyboard Timeline: each shot with its place, words and time", () => 
   assert.deepEqual(boardTimeline(null), []);
 });
 
-test("the one-author build's steps (script, world, scenes, check, preview): labels, weights, the look counts as the review", () => {
+test("the one-author build's steps (script, scenes, check, preview): labels, weights, the look counts as the review", () => {
+  const ids = ["script", "scenes", "check", "preview"];
+  const mk = (status) => ({ state: { stage: "build", build: { kind: "first", percent: 0, steps: ids.map((id, i) => ({ id, label: id === "script" ? "Storyboard" : undefined, status: status[i] || "pending" })) } } });
+  const bp = buildProgress(mk(["done", "active"]), []);
+  assert.deepEqual(bp.steps.map(stepLabel), ["Storyboard", "Scenes", "Claude's look", "Preview"]);
+  assert.equal(bp.active.id, "scenes");
+  assert.equal(Math.round(bp.percent), 8); // script's share of 8+62+16+14
+  assert.deepEqual(STEP_WEIGHT_V4, { script: 8, scenes: 62, check: 16, preview: 14 });
+  assert.equal(reviewRunning(mk(["done", "done", "active"])), true);
+});
+
+test("a project whose build still has a world step keeps its steps and its own weights", () => {
   const ids = ["script", "world", "scenes", "check", "preview"];
   const mk = (status) => ({ state: { stage: "build", build: { kind: "first", percent: 0, steps: ids.map((id, i) => ({ id, status: status[i] || "pending" })) } } });
   const bp = buildProgress(mk(["done", "active"]), []);
@@ -108,7 +119,6 @@ test("the one-author build's steps (script, world, scenes, check, preview): labe
   assert.equal(bp.active.id, "world");
   assert.equal(Math.round(bp.percent), 8); // script's share of 8+22+45+13+12
   assert.deepEqual(STEP_WEIGHT_V3, { script: 8, world: 22, scenes: 45, check: 13, preview: 12 });
-  assert.equal(reviewRunning(mk(["done", "done", "done", "active"])), true);
 });
 
 test("a re-render by the page's jobs says why and shows that it waits for the render lock", async () => {

@@ -6,6 +6,7 @@
 //   Later runs: sync the script's words into the same fields (never a field the user edited, "edited": true), keep
 //   everything the author changed (scene names, times, extra fields, limits, props, cuts), and say which shots changed
 //   and which no longer match the script's shot list (those go to the author).
+//   The script's `world` (top level) and each shot's `picture` (the storyboard) are carried into shots.json.
 // Also lists the scenes in state.json (build.scenes) so the page shows one bar per scene.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -60,9 +61,9 @@ export function seed(script, beats = {}, { ratio, brand, fps = 30, template } = 
   const shots = list.map((x, i) => {
     const note = [x.story, x.visual].filter(Boolean).join(' Visual: ');
     return { id: x.id, scene: `s${pad(x.id)}`, fallback: 'statement', start_s: starts[i], end_s: i < list.length - 1 ? starts[i + 1] : +length.toFixed(3),
-      text: fieldsOf(x), ...(x.media ? { media: x.media } : {}), ...(note ? { note } : {}) };
+      text: fieldsOf(x), ...(x.media ? { media: x.media } : {}), ...(x.picture ? { picture: x.picture } : {}), ...(note ? { note } : {}) };
   });
-  return { doc: { fps, ratio: ratio ?? script.ratio ?? '16x9', template: template ?? script.template ?? 'launch', ...(brand ? { brand } : {}), length_s: length, from_script: true, shots }, onBeat };
+  return { doc: { fps, ratio: ratio ?? script.ratio ?? '16x9', template: template ?? script.template ?? 'launch', ...(brand ? { brand } : {}), length_s: length, from_script: true, ...(script.world ? { world: script.world } : {}), shots }, onBeat };
 }
 
 /** sync(doc, script) -> { doc, changed: [ids], structure: [ids] }: the script's words into the text fields. */
@@ -70,9 +71,12 @@ export function sync(doc, script) {
   const list = shotsOf(script);
   const byId = new Map(list.map((x) => [String(x.id), x]));
   const changed = new Set(), structure = new Set();
+  if (script.world && doc.world !== script.world) doc.world = script.world;
   for (const s of doc.shots ?? []) {
     const x = byId.get(String(s.id));
     if (!x) { structure.add(String(s.id)); continue; }
+    // the storyboard's picture (what real material, the frame, how it joins its neighbours) follows the script
+    if (x.picture && JSON.stringify(s.picture) !== JSON.stringify(x.picture)) s.picture = x.picture;
     const want = fieldsOf(x);
     const text = s.text && typeof s.text === 'object' ? s.text : (s.text = {});
     for (const [k, f] of Object.entries(want)) {
