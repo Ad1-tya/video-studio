@@ -265,6 +265,10 @@ function afterNotes(events) {
 
 /** Older projects have no build.steps: work the steps out from the files and events, so the bar still ticks. */
 function derivedSteps(snap, events) {
+  // A new project between the brand approval and the director's first build mark: nothing is built yet, so show the
+  // real steps waiting, never an older step set ticked off by unrelated events (the style brief's "done").
+  const noShots = !(snap.shots?.shots || (Array.isArray(snap.shots) ? snap.shots : [])).length && !(snap.video?.scenes || []).length;
+  if (noShots && !snap.preview && !(snap.stills || []).length && !snap.script?.shots?.length && !snap.script?.beats?.length) return BUILD_STEPS.map((s, i) => ({ ...s, label: i ? s.label : "Storyboard", status: i ? "pending" : "active" }));
   const has = (re, kinds) => events.some((e) => re.test(e.step) && kinds.includes(e.kind));
   const shotCount = (snap.shots?.shots || (Array.isArray(snap.shots) ? snap.shots : [])).length || (snap.video?.scenes || []).length;
   const said = [...events].reverse().map((e) => e.msg.match(/(\d+) of (\d+)/)).find((m, i) => m && /scene/i.test([...events].reverse()[i].msg));

@@ -92,7 +92,9 @@ test("a finished build is done: no active step, bar full, whatever the last even
 
 test("older projects without build.steps: steps are derived, nothing throws", () => {
   const none = buildProgress({ state: { step: "build" } }, []);
-  assert.deepEqual(none.steps.map((s) => s.id), ["script", "shots", "scenes", "cut", "review", "preview"]);
+  // a brand-new project before the director's first build mark: the real steps, waiting (never an older set ticked off)
+  assert.deepEqual(none.steps.map((s) => s.id), ["script", "scenes", "check", "preview"]);
+  assert.deepEqual(buildProgress({ state: { step: "build" } }, [ev("look", "done", "Style brief ready")]).steps.map((s) => s.status), ["active", "pending", "pending", "pending"]);
   assert.equal(none.steps[0].status, "active");
   const mid = buildProgress({ state: { step: "build" }, script: { beats: [{ id: 1, onScreen: "Hi" }] }, shots: { shots: Array(9).fill({}) }, stills: Array(4).fill({}) },
     [ev("render", "start", "Building"), ev("render", "progress", "Building scene 4 of 9")]);
@@ -350,7 +352,7 @@ test("script chat: requests carry id and ts, are kept in answers/script-requests
 test("build page: the stills box becomes a player for the first cut only once the cut step is done and a preview exists", () => {
   const src = fs.readFileSync(path.join(UI, "page-preview.js"), "utf8");
   assert.match(src, /st\("cut"\) === "done" \|\| st\("fixes"\) === "active"/);
-  assert.match(src, /kind: "Dailies"[\s\S]*kind: "Kit"/);
+  assert.match(src, /const pick = null;/); // no picture of work in progress on the Build page
   assert.match(src, /openLightbox\(src, pick\.kind\)/);
   assert.match(src, /!readOnly && !!snap\?\.preview && \(current \|\| \(!!bp && !bp\.done/);
   assert.match(src, /"First cut"/);
@@ -371,7 +373,7 @@ test("feedback during a revision: the current cut plays in the card's box and dr
 
 test("build page: the author's look sheet shows during scenes and check, and the snapshot carries it", () => {
   const src = fs.readFileSync(path.join(UI, "page-preview.js"), "utf8");
-  assert.match(src, /snap\?\.look && \(live\("scenes"\) \|\| live\("check"\)\)\s*\? \{ kind: "Claude's look"/);
+  assert.match(src, /const pick = null;/); // no picture of work in progress on the Build page
   assert.match(fs.readFileSync(path.join(UI, "serve.mjs"), "utf8"), /out", "look\.jpg"/);
 });
 

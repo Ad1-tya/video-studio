@@ -128,13 +128,12 @@ export function progressPanel({ stills = false, build = false, video: extVideo =
     const st = (id) => bp?.steps.find((x) => x.id === id)?.status;
     const live = (id) => st(id) === "active" || st(id) === "done";
     const cut = !readOnly && !!snap?.preview && (current || (!!bp && !bp.done && (st("cut") === "done" || st("fixes") === "active" || st("check") === "active")));
-    // The author's own contact sheet while the scenes and check are made; the older flows' sheets when those files exist.
-    const pick = !cut && !current && !readOnly && !!bp && !bp.done
-      ? (snap?.look && (live("scenes") || live("check")) ? { kind: "Claude's look", f: snap.look }
-        : snap?.dailies && (live("dailies") || live("fixes")) ? { kind: "Dailies", f: snap.dailies } : snap?.kitSheet && live("kit") ? { kind: "Kit", f: snap.kitSheet } : null) : null;
+    // No picture of the work in progress on the Build page (the author's look sheet, dailies, stills): the user asked
+    // for the steps alone. Only an existing cut stays playable during a revision.
+    const pick = null;
     drawCut(cut);
     drawSheet(pick);
-    const list = snap?.stills || [];
+    const list = [];
     if (list.length) stack.setAttribute("aria-label", `${list.length} scenes built`);
     list.forEach((s, i) => {
       if (shown.has(s.name + s.mtime)) return;
