@@ -19,21 +19,28 @@ let connected = true;
 
 const app = $("#app");
 const activity = h("div", { class: "activity", role: "status", "aria-live": "polite" }, h("span", { class: "dot", "aria-hidden": "true" }), h("span", { class: "activity-msg" }, "Connecting"), h("span", { class: "activity-age" }));
+let asked = false; // a question of Claude's is open: the tab title gets a dot
 const title = { textContent: "" }; // the project title only names the browser tab
 const rail = h("nav", { class: "rail", "aria-label": "Steps" });
 const bannerMsg = h("p", { class: "banner-msg" });
+let bannerClosedAt = 0; // the prompt (by its time) the user closed; a new prompt shows again
+let bannerWait = null;
+const closeBanner = () => { if (bannerWait) bannerClosedAt = bannerWait.t; banner.hidden = true; };
 const banner = h("div", { class: "banner", role: "alert", hidden: true },
   h("div", { class: "banner-inner" },
-    h("span", { class: "banner-icon", "aria-hidden": "true" }, h("span", { class: "cap" }, "!")),
-    h("div", {},
+    h("div", { class: "banner-text" },
       h("p", { class: "banner-title" }, "Waiting for you in Claude"),
-      bannerMsg)));
+      bannerMsg),
+    h("button", { class: "banner-close", type: "button", "aria-label": "Close", onclick: closeBanner }, "×")));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !banner.hidden) closeBanner(); });
 const view = h("main", { class: "view", id: "view", tabindex: "-1" });
 const readBar = h("div", { class: "readonly-bar", hidden: true });
 
 app.replaceChildren(h("div", { class: "studio" },
   h("header", { class: "bar" }, rail, h("div", { class: "bar-right" }, activity, themeToggle())),
   banner, readBar, view, pageAddress()));
+
+const setTitle = () => { document.title = `${asked ? "● " : ""}${title.textContent || "Studio"} · Studio`; };
 
 /* ---------- a short name for the bar: "Preamb launch", not the first 80 characters of the brief */
 export function shortTitle(s) {
@@ -122,13 +129,16 @@ function drawActivity() {
   activity.className = `activity${run ? " busy" : ""}`;
   // Hook notifications speak through the banner; the activity line keeps showing the work.
   const lastWork = [...events].reverse().find((e) => !quietEvent(e));
-  msg.textContent = lastWork ? lastWork.msg || "Working" : "Ready";
-  age.textContent = lastWork ? ago(Date.now() - lastWork.t) : "";
+  const asking = (snap?.questions || []).some((q) => q.status === "open");
+  msg.textContent = asking ? "Claude has a question" : lastWork ? lastWork.msg || "Working" : "Ready";
+  if (asking !== asked) { asked = asking; setTitle(); }
+  age.textContent = lastWork && !asking ? ago(Date.now() - lastWork.t) : "";
   activity.title = [msg.textContent, age.textContent].filter(Boolean).join(" · ");
-  // The banner is only for a real prompt in chat (a permission or question notification); any newer event lowers it.
+  // The banner is only for a real permission prompt; any newer event lowers it, and the × hides that prompt.
   const wait = chatWait(events);
-  banner.hidden = !wait;
-  if (wait) bannerMsg.textContent = `${wait.msg ? wait.msg.replace(/\.?$/, ".") + " " : ""}Switch to the Claude window and answer there. This page carries on by itself.`;
+  bannerWait = wait;
+  banner.hidden = !wait || wait.t === bannerClosedAt;
+  if (wait) bannerMsg.textContent = wait.msg ? wait.msg.replace(/\.?$/, ".") : "Answer in the Claude window.";
 }
 
 function refresh() {
@@ -139,7 +149,7 @@ function refresh() {
   const moved = next !== follow;
   follow = next;
   title.textContent = shortTitle(snap);
-  document.title = `${title.textContent || "Studio"} · Studio`;
+  setTitle();
   if (snap.brand) loadBrandFonts(snap.brand);
   const a = snap.answers?.[follow];
   const chatKey = a?.mode === "chat" ? a.at : "";

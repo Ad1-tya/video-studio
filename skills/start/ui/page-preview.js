@@ -11,7 +11,7 @@ export { scriptText };
  * Progress. With { build: true } it is the Build page's bar: named steps from state.json, one percent, scene stills.
  * Without it (Final) it follows whatever Claude is running. Either way nothing moves once the work is done.
  */
-export function progressPanel({ stills = false, build = false } = {}) {
+export function progressPanel({ stills = false, build = false, video: extVideo = null, current = false, chip = "First cut" } = {}) {
   const loader = h("div", { class: "loader", "aria-hidden": "true" }, ...[0, 1, 2, 3, 4].map((i) => h("i", { style: { animationDelay: `${i * 0.14}s` } })));
   const now = h("p", { class: "progress-now" }, "Getting ready");
   const age = h("p", { class: "hint progress-age" });
@@ -72,11 +72,13 @@ export function progressPanel({ stills = false, build = false } = {}) {
     const p = snap.preview, key = p.file + p.mtime;
     if (!cutEl) {
       const poster = (snap.stills || [])[0];
-      cutVideo = h("video", { preload: "metadata", playsinline: true, poster: poster ? fileUrl(poster.file) : null });
+      // On the Feedback page the review's own <video> is lent to this box, so its transport row and timeline drive it.
+      cutVideo = extVideo || h("video", { preload: "metadata", playsinline: true, poster: poster ? fileUrl(poster.file) : null });
+      if (extVideo && poster && !extVideo.poster) extVideo.poster = fileUrl(poster.file);
       const line = h("i");
       const big = h("div", { class: "cut-play", "aria-hidden": "true" }, icons.play());
       cutEl = h("figure", { class: "cut-player", role: "group", "aria-label": "The first cut" }, cutVideo, big, h("div", { class: "cut-line", "aria-hidden": "true" }, line),
-        h("figcaption", {}, h("span", { class: "cap" }, "First cut")));
+        h("figcaption", {}, h("span", { class: "cap" }, chip)));
       const toggle = () => (cutVideo.paused ? cutVideo.play().catch(() => {}) : cutVideo.pause());
       cutEl.addEventListener("click", (e) => { if (!e.target.closest(".cut-line")) toggle(); });
       cutEl.tabIndex = 0;
@@ -94,6 +96,8 @@ export function progressPanel({ stills = false, build = false } = {}) {
       });
       stack.append(cutEl);
     }
+    if (cutVideo.parentElement !== cutEl) cutEl.prepend(cutVideo);
+    if (extVideo) { cutKey = key; return; }
     if (key !== cutKey) {
       // A newer preview from the fixes: swap the source quietly, keeping the place and whether it was playing.
       const at = cutVideo.currentTime, was = !cutVideo.paused && cutKey !== "";
@@ -104,7 +108,7 @@ export function progressPanel({ stills = false, build = false } = {}) {
   };
   const drawStills = (bp) => {
     if (!stack) return;
-    const cut = !!bp && !bp.done && !readOnly && !!snap?.preview && bp.steps.some((x) => x.id === "cut" && x.status === "done");
+    const cut = !readOnly && !!snap?.preview && (current || (!!bp && !bp.done && bp.steps.some((x) => x.id === "cut" && x.status === "done")));
     drawCut(cut);
     const list = snap?.stills || [];
     if (list.length) stack.setAttribute("aria-label", `${list.length} scenes built`);

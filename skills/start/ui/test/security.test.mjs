@@ -75,8 +75,10 @@ test("notifications: banner only for real prompts in chat", async () => {
   await post({ message: "Claude needs your permission to use Bash", notification_type: "permission_prompt" });
   const last = events().pop();
   assert.equal(last.msg, "Claude needs your permission to use Bash");
-  await post({ message: "Pick one", notification_type: "elicitation_dialog" });
-  assert.equal(events().length, before + 2);
+  assert.equal(events().length, before + 1);
+  // Anything that is not a permission prompt is ignored: questions, dialogs, a script's own "banner: true".
+  for (const b of [{ message: "Pick one", notification_type: "elicitation_dialog" }, { message: "x", banner: true }, { message: "x", notification_type: "question" }]) await post(b);
+  assert.equal(events().length, before + 1);
 });
 
 test("wantsBanner", async () => {
@@ -84,7 +86,8 @@ test("wantsBanner", async () => {
   assert.equal(wantsBanner({ notification_type: "permission_prompt" }), true);
   assert.equal(wantsBanner({ notification_type: "idle_prompt" }), false);
   assert.equal(wantsBanner({}), false);
-  assert.equal(wantsBanner({ message: "x", banner: true }), true);
+  assert.equal(wantsBanner({ message: "x", banner: true }), false);
+  assert.equal(wantsBanner({ notification_type: "elicitation_dialog" }), false);
 });
 
 test("POST /api/music-request: same Host/Origin rules, plain text up to 200 characters, written to answers/music-request.json", async () => {
@@ -109,4 +112,21 @@ test("POST /api/music-request: same Host/Origin rules, plain text up to 200 char
   const snap = JSON.parse((await req("/api/project")).body || "{}");
   assert.equal(snap.musicRequest?.id, r.id);
   assert.deepEqual(snap.alternatives.map((x) => x.id), ["a", "b", "c", "d", "f", "g"]);
+});
+
+test("POST /api/question: Host/Origin rules, plain text, one of the options, only while open", async () => {
+  const { askQuestion } = await import("../serve.mjs");
+  askQuestion({ root, project: "Projects/demo", text: "Pick one", options: ["x", "y"], id: "qa" });
+  const post = (b, headers = {}) => req("/api/question", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(b) });
+  assert.equal((await post({ id: "qa", answer: "x" }, { Origin: "http://evil.example" })).code, 403);
+  assert.equal((await post({ id: "nope", answer: "x" })).code, 404);
+  assert.equal((await post({ id: "qa", answer: "" })).code, 400);
+  assert.equal((await post({ id: "qa", answer: "z", option: "z" })).code, 400);
+  assert.equal((await post({ id: "qa", answer: "a".repeat(2001) })).code, 400);
+  assert.equal((await post({ id: "qa", answer: "x", option: "x" })).code, 200);
+  assert.equal((await post({ id: "qa", answer: "again" })).code, 409);
+  const q = JSON.parse(fs.readFileSync(path.join(P, "answers", "questions.json"), "utf8")).find((x) => x.id === "qa");
+  assert.equal(q.status, "answered"); assert.equal(q.answer, "x"); assert.equal(q.option, "x");
+  const snap = JSON.parse((await req("/api/project")).body);
+  assert.ok(snap.questions.some((x) => x.id === "qa" && x.status === "answered"));
 });

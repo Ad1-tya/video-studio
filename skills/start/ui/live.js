@@ -199,11 +199,9 @@ export const ago = (ms) => {
  */
 export function chatWait(events) {
   const e = events[events.length - 1];
-  if (!e) return null;
-  if (e.kind === "notification") return isIdle(e) ? null : e;
-  return (e.kind === "ask" || e.kind === "wait") && e.who === "chat" ? e : null;
+  if (!e || e.kind !== "notification") return null;
+  return /^permission_prompt$/i.test(e.raw?.type || e.raw?.notification_type || "") ? e : null;
 }
-const isIdle = (e) => /idle/i.test(e.raw?.type || e.raw?.notification_type || "") || /waiting for your input/i.test(e.msg);
 
 /** One stream for the page. Calls onSnap(snapshot) and onEvents(allEvents, newOnes). Reconnects by itself. */
 export function connect({ onSnap, onEvents, onStatus }) {

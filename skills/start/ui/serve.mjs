@@ -33,12 +33,9 @@ export const PAGES = ["brief", "brand", "script", "feedback", "final"];
 
 const studioHome = () => process.env.VIDEO_STUDIO_HOME || path.join(os.homedir(), ".video-studio");
 
-/** Notification hook payloads that mean "Claude is blocked on you in chat". */
+/** The only notification that raises the page's banner: a real permission prompt (the hook sends nothing else). */
 export function wantsBanner(b = {}) {
-  const t = String(b.notification_type || b.type || "").toLowerCase();
-  if (b.banner === true) return true;
-  if (!t || /idle/.test(t)) return false;
-  return /permission|elicitation|prompt|question|dialog|input_required/.test(t);
+  return String(b.notification_type || b.type || "").toLowerCase() === "permission_prompt";
 }
 
 /* ------------------------------------------------------------ security */
@@ -294,6 +291,7 @@ function makeSnapshotter(projectDir, root) {
       credits: readText("credits.txt") || readText("music/credits.txt"),
       answers,
       musicRequest: readJson("answers/music-request.json"),
+      questions: (() => { const q = readJson("answers/questions.json"); return Array.isArray(q) ? q : []; })(),
       pending,
       previews,
       // Still frames from render.mjs --stills, one per scene, as they appear (half-written files left out).
@@ -534,10 +532,8 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
       if (p === "/api/notify" && req.method === "POST") {
         let b = {};
         try { b = JSON.parse((await body(req)) || "{}"); } catch {}
-        // {clear:true} lowers the banner. Anything else is a Claude Code Notification hook payload (or any JSON).
-        // The banner is for real prompts in chat (a permission prompt, a question dialog). Idle notifications and
-        // payloads without a type raise nothing: during a background wait the answer belongs on this page.
-        // A script can still raise it on purpose with {message, banner:true}.
+        // {clear:true} lowers the banner. Anything else is a Claude Code Notification hook payload. Only a permission
+        // prompt raises it; everything else (idle, questions, any other type) is ignored.
         if (!b.clear && !wantsBanner(b)) return json(res, { ok: true, ignored: b.notification_type || b.type || "no type" });
         if (b.clear) appendEvent(PROJECT, { step: snap.state?.step || "", kind: "clear", who: "chat", msg: "" });
         else appendEvent(PROJECT, { step: snap.state?.step || "", kind: "notification", who: "chat", msg: b.message || b.msg || b.title || "Claude needs your answer in chat.", type: b.notification_type || b.type || undefined });
@@ -562,6 +558,22 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
         try { b = JSON.parse((await body(req, 1 << 20)) || "{}"); } catch { return json(res, { ok: false, errors: [{ error: "The request wasn't JSON." }] }, 400); }
         const r = textJobs.submit(Array.isArray(b?.edits) ? b.edits : b && b.shot != null ? [b] : []);
         return json(res, r.body, r.code);
+      }
+      if (p === "/api/question" && req.method === "POST") {
+        let b;
+        try { b = JSON.parse((await body(req, 8192)) || "{}"); } catch { return json(res, { ok: false, error: "The request wasn't JSON." }, 400); }
+        const list = readQuestions(PROJECT);
+        const q = list.find((x) => x.id === b?.id);
+        if (!q) return json(res, { ok: false, error: "No such question." }, 404);
+        if (q.status !== "open") return json(res, { ok: false, error: "That question was already answered." }, 409);
+        if (!plain(b.answer, 2000)) return json(res, { ok: false, error: "Use plain words, up to 2000 characters." }, 400);
+        if (b.option != null && !(q.options || []).includes(b.option)) return json(res, { ok: false, error: "That isn't one of the options." }, 400);
+        Object.assign(q, { status: "answered", answer: b.answer.trim(), ...(b.option != null ? { option: b.option } : {}), answered_at: new Date().toISOString() });
+        writeAtomic(questionsFile(PROJECT), JSON.stringify(list, null, 2));
+        appendEvent(PROJECT, { step: "question", kind: "answered", who: "user", msg: "You answered Claude's question" });
+        readEvents();
+        snap = snapper.build(); sig = snapper.signature(); broadcast("snap", snap);
+        return json(res, { ok: true });
       }
       if (p === "/api/music-request" && req.method === "POST") {
         let b;
@@ -648,7 +660,48 @@ export async function serve({ root, project, port = 4321, noOpen = false, hours 
 
 /* ------------------------------------------------------------ wait */
 
-export async function wait({ root, project, page, timeoutMin = 30, fresh = false }) {
+/* ------------------------------------------------------------ questions (Claude asks, the page answers) */
+
+const questionsFile = (projectDir) => path.join(projectDir, "answers", "questions.json");
+const readQuestions = (projectDir) => { try { const x = JSON.parse(fs.readFileSync(questionsFile(projectDir), "utf8")); return Array.isArray(x) ? x : []; } catch { return []; } };
+const plain = (v, max) => typeof v === "string" && v.trim().length > 0 && v.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v);
+
+/**
+ * `studio.mjs ask`: add an open question to answers/questions.json and return it.
+ * Shape: { id, about?: { comment_id?, shot?, t0?, t1? }, text, options?: [..], multi: false, status: "open", ts }.
+ */
+export function askQuestion({ root, project, text, options, multi = false, about, id }) {
+  const PROJECT = path.resolve(root, project);
+  if (!plain(text, 500)) throw new Error("A question needs plain text (up to 500 characters).");
+  const opts = [].concat(options || []).map(String).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+  const list = readQuestions(PROJECT);
+  const q = { id: String(id || `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`), ...(about && Object.keys(about).length ? { about } : {}), text: text.trim(), ...(opts.length ? { options: opts } : {}), multi: !!multi, status: "open", ts: new Date().toISOString() };
+  if (list.some((x) => x.id === q.id)) throw new Error(`There is already a question ${q.id}.`);
+  list.push(q);
+  writeAtomic(questionsFile(PROJECT), JSON.stringify(list, null, 2));
+  appendEvent(PROJECT, { step: "question", kind: "wait", who: "user", msg: "Claude has a question" });
+  return q;
+}
+
+/** `studio.mjs wait question --id <id>`: blocks until the page answered it; prints { id, answer, option? } and exits 0 (2 on timeout). */
+async function waitQuestion({ root, project, id, timeoutMin }) {
+  const PROJECT = path.resolve(root, project);
+  if (!id || id === true) { console.error("usage: studio.mjs wait question --project P --id <id> [--timeout min]"); process.exit(1); }
+  const deadline = Date.now() + timeoutMin * 60 * 1000;
+  while (Date.now() < deadline) {
+    const q = readQuestions(PROJECT).find((x) => x.id === id);
+    if (q?.status === "answered") {
+      process.stdout.write(JSON.stringify({ id: q.id, answer: q.answer, ...(q.option != null ? { option: q.option } : {}) }) + "\n");
+      process.exit(0);
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  console.log(`Question ${id} is not answered yet (the page still shows it). Run the same wait again.`);
+  process.exit(2);
+}
+
+export async function wait({ root, project, page, timeoutMin = 30, fresh = false, id }) {
+  if (page === "question") return waitQuestion({ root, project, id, timeoutMin });
   if (!PAGES.includes(page)) { console.error(`wait: page must be one of ${PAGES.join(", ")}`); process.exit(1); }
   const PROJECT = path.resolve(root, project);
   const ans = path.join(PROJECT, "answers", `${page}.json`);

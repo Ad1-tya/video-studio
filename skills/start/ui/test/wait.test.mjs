@@ -89,3 +89,22 @@ test("music request: wait brand returns it at once (not an approval), once per r
   // Other pages never return it.
   assert.equal((await runWait(root, "script", ["--timeout", "0.02"])).code, 2);
 });
+
+test("questions: ask writes an open question, the endpoint answers it, wait question returns it", async () => {
+  const { askQuestion } = await import("../serve.mjs");
+  const root = tmp();
+  fs.mkdirSync(path.join(root, "Projects/demo"), { recursive: true });
+  const q = askQuestion({ root, project: "Projects/demo", text: "Which opening?", options: ["a", "b"], about: { comment_id: "c1", shot: 2 }, id: "q1" });
+  assert.deepEqual({ ...q, ts: undefined }, { id: "q1", about: { comment_id: "c1", shot: 2 }, text: "Which opening?", options: ["a", "b"], multi: false, status: "open", ts: undefined });
+  assert.throws(() => askQuestion({ root, project: "Projects/demo", text: "again", id: "q1" }), /already/);
+  assert.throws(() => askQuestion({ root, project: "Projects/demo", text: "  " }), /plain text/);
+  // Nobody answered yet: wait question times out with exit 2.
+  assert.equal((await runWait(root, "question", ["--id", "q1", "--timeout", "0.02"])).code, 2);
+  const file = path.join(root, "Projects/demo/answers/questions.json");
+  // The page's answer ends the wait with { id, answer, option? }.
+  const w = runWait(root, "question", ["--id", "q1", "--timeout", "0.2"]);
+  setTimeout(() => { const l = JSON.parse(fs.readFileSync(file, "utf8")); Object.assign(l[0], { status: "answered", answer: "b", option: "b" }); fs.writeFileSync(file, JSON.stringify(l)); }, 700);
+  const r = await w;
+  assert.equal(r.code, 0);
+  assert.deepEqual(JSON.parse(r.out), { id: "q1", answer: "b", option: "b" });
+});

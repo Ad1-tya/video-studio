@@ -46,6 +46,10 @@ export async function mountFeedback(app, data, opts = {}) {
   // The revision made from notes already sent: shown in place (strip over the player, a chip on each note).
   let rev = { active: false, bp: null, sent: [] };
   let localSent = [];
+  // Questions Claude asked (answers/questions.json), shown in the rail under the comment they are about.
+  let questions = [];
+  const drafts = new Map(); // question id -> text typed so far
+  let focusQ = null;
   const pendingText = new Map();
   let textError = "", textErrorAt = 0, applying = false;
   let sel = null; // the moment or range the next comment is about: {t, t2?}
@@ -77,7 +81,8 @@ export async function mountFeedback(app, data, opts = {}) {
   video.addEventListener("loadedmetadata", () => { duration = video.duration || duration; drawAll(); });
   // A file that was still being written when it was opened: try again a few times.
   let retries = 0;
-  video.addEventListener("error", () => { if (retries++ < 4) setTimeout(() => video.load(), 1200); });
+  let transport = null; // the transport row and the timeline: hidden when there is no video to drive
+  video.addEventListener("error", () => { if (retries++ < 4) setTimeout(() => video.load(), 1200); else if (transport) transport.hidden = true; });
 
   /* ---------- timeline */
   const pct = (t) => `${(100 * t) / (duration || 1)}%`;
@@ -367,7 +372,7 @@ export async function mountFeedback(app, data, opts = {}) {
   const updMsg = h("span", {}, "Updating the text");
   const updating = h("div", { class: "text-updating", role: "status", hidden: true }, updMsg, h("div", { class: "progress-bar alive", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Updating the text" }, updFill));
   // While the notes are applied the player's box holds the revision's progress card instead (same card as Build).
-  const revPanel = progressPanel({ stills: true, build: true });
+  const revPanel = progressPanel({ stills: true, build: true, video, current: true, chip: "Current cut" });
   const revBox = h("div", { class: "player rev-card", hidden: true }, h("div", { class: "rev-inner" }, h("h2", { class: "card-title" }, "Applying your notes"), revPanel.el));
   const player = h("div", { class: "player", onclick: () => toggle() }, video, bigPlay, updating);
 
@@ -380,7 +385,7 @@ export async function mountFeedback(app, data, opts = {}) {
   video.volume = Number(volume.value);
   volume.addEventListener("input", () => { video.volume = Number(volume.value); video.muted = video.volume === 0; syncMute(); try { localStorage.setItem("studio-volume", volume.value); } catch {} });
   const fullBtn = h("button", { class: "icon-ctl", type: "button", title: "Full screen (F)", "aria-label": "Full screen" }, icons.full());
-  const goFull = () => (document.fullscreenElement ? document.exitFullscreen() : (player.requestFullscreen?.() ?? video.webkitEnterFullscreen?.()));
+  const goFull = () => (document.fullscreenElement ? document.exitFullscreen() : ((video.closest(".player, .cut-player") || player).requestFullscreen?.() ?? video.webkitEnterFullscreen?.()));
   fullBtn.addEventListener("click", goFull);
   // Shortcuts live behind one key icon: hover or click it to see them, so they're there without crowding the row.
   const keysPop = h("div", { class: "keys-pop", role: "tooltip" },
@@ -459,14 +464,42 @@ export async function mountFeedback(app, data, opts = {}) {
     if (showHistory) return drawHistory();
     if (tab === "claude") return drawReview();
     if (tab === "text") return drawText();
-    const chipEl = (c, sent) => { const x = commentChip(c, { bp: rev.active ? rev.bp : null, sent }); return x ? h("span", { class: `note-chip is-${x.state}`, title: x.title || null }, h("span", { class: "dot", "aria-hidden": "true" }), x.label) : null; };
+    const chipEl = (c, sent) => { if (!sent && rev.active) return h("span", { class: "note-chip is-queued" }, h("span", { class: "dot", "aria-hidden": "true" }), "Next round"); const x = commentChip(c, { bp: rev.active ? rev.bp : null, sent }); return x ? h("span", { class: `note-chip is-${x.state}`, title: x.title || null }, h("span", { class: "dot", "aria-hidden": "true" }), x.label) : null; };
+    const qCard = (q) => {
+      const done = q.status === "answered";
+      const ta = h("textarea", { class: "textarea", rows: 1, placeholder: "Your answer", "aria-label": `Answer: ${q.text}` });
+      ta.value = drafts.get(q.id) || "";
+      ta.addEventListener("input", () => drafts.set(q.id, ta.value));
+      ta.addEventListener("focus", () => (focusQ = q.id)); ta.addEventListener("blur", () => { if (focusQ === q.id) focusQ = null; });
+      const reply = async (answer, option) => {
+        const a = String(answer || "").trim();
+        if (!a) return ta.focus();
+        try {
+          const r = await fetch("/api/question", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: q.id, answer: a, ...(option != null ? { option } : {}) }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.ok) throw new Error(j.error || "Couldn't send that.");
+          Object.assign(q, { status: "answered", answer: a, ...(option != null ? { option } : {}) }); drafts.delete(q.id); drawList();
+        } catch (e) { toast(String(e.message || e)); }
+      };
+      ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); reply(ta.value); } });
+      return h("div", { class: `comment question${done ? " answered" : ""}`, "data-q": q.id }, h("div", { class: "body" },
+        h("div", { class: "top" }, h("div", { class: "when" }, h("span", { class: "time" }, "Claude asks"))),
+        h("div", { class: "text" }, q.text),
+        done ? h("p", { class: "q-answer" }, q.answer)
+          : h("div", { class: "q-reply" },
+            (q.options || []).length ? h("div", { class: "q-options" }, ...q.options.map((o) => h("button", { class: "btn small", type: "button", onclick: () => reply(o, o) }, o))) : null,
+            h("div", { class: "chat-input" }, ta, h("button", { class: "btn small primary", type: "button", onclick: () => reply(ta.value) }, "Reply")))));
+    };
+    const qAbout = (c) => questions.filter((q) => q.about?.comment_id != null && String(q.about.comment_id) === String(c.id));
+    const known = new Set([...comments, ...(rev.sent || [])].map((c) => String(c.id)));
+    const qTop = questions.filter((q) => q.about?.comment_id == null || !known.has(String(q.about.comment_id)));
     const sentCards = rev.active ? (rev.sent || []).map((c, i) => h("div", { class: "comment sent" }, h("div", { class: "body" },
       h("div", { class: "top" }, h("div", { class: "when" }, h("span", { class: "num" }, h("span", { class: "cap" }, String(c.n ?? i + 1))), h("span", { class: "time" }, span(c)),
         c.shot_id != null ? h("span", { class: "beat-tag", title: c.shot || "" }, `Shot ${c.shot_id}`) : null), chipEl(c, true)),
       h("div", { class: "text" }, c.text)))) : [];
     list.replaceChildren(
+      ...qTop.map(qCard),
       ...sentCards,
-      ...(rev.active && comments.length ? [h("p", { class: "hint queued-hint" }, "These go in the next round.")] : []),
       ...(comments.length ? comments.map((c, i) => {
         // Editing happens in place: the same text becomes editable, so nothing moves.
         const text = h("div", { class: "text", spellcheck: "true" }, c.text);
@@ -497,7 +530,8 @@ export async function mountFeedback(app, data, opts = {}) {
         card.addEventListener("click", (e) => { if (activeId !== c.id && !e.target.closest("button, .editing")) focusComment(c.id, false); });
         card.addEventListener("mouseenter", () => setHover(c.id));
         card.addEventListener("mouseleave", () => setHover(null));
-        return card;
+        const qs = qAbout(c);
+        return qs.length ? h("div", { class: "with-questions" }, card, ...qs.map(qCard)) : card;
       }) : rev.active && rev.sent.length ? [] : [h("div", { class: "empty-state" },
         h("div", { class: "empty-icon" }, icons.comment()),
         // On a new version with earlier rounds, say so, and point at where the old notes are.
@@ -617,6 +651,21 @@ export async function mountFeedback(app, data, opts = {}) {
   }
   const updTimer = setInterval(drawUpdating, 1000);
   signal?.addEventListener("abort", () => clearInterval(updTimer));
+  let qKey = "";
+  /** Claude's questions: the list from answers/questions.json. A new open one brings the Comments tab forward. */
+  function setQuestions(list) {
+    const k = JSON.stringify(list || []);
+    if (k === qKey) return;
+    const fresh = (list || []).some((q) => q.status === "open" && !questions.some((x) => x.id === q.id));
+    qKey = k;
+    questions = (list || []).map((q) => ({ ...q }));
+    if (fresh && tab !== "comments") return setTab("comments");
+    if (tab === "comments" && !showHistory) {
+      drawList();
+      if (focusQ) list_focus();
+    }
+  }
+  const list_focus = () => { const ta = list.querySelector(`[data-q="${focusQ}"] textarea`); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } };
   /** The revision under way: { active, snap, events, bp, sent: [comments sent] }. */
   let revKey = "";
   function setRevision(r) {
@@ -626,7 +675,7 @@ export async function mountFeedback(app, data, opts = {}) {
     if (rev.active && r.snap) revPanel.update(r.snap, r.events || []);
     if (rev.active !== !revBox.hidden || (rev.active && !revBox.isConnected)) {
       if (rev.active) { video.pause(); player.replaceWith(revBox); revBox.hidden = false; }
-      else { revBox.hidden = true; revBox.replaceWith(player); }
+      else { revBox.hidden = true; revBox.replaceWith(player); player.insertBefore(video, player.firstChild); }
     }
     if (k === revKey) return;
     revKey = k;
@@ -853,7 +902,7 @@ export async function mountFeedback(app, data, opts = {}) {
       opts.embedded ? h("div", {}) : bar(h("span", { class: "type-label" }, "Feedback"), h("span", { class: "name" }, data.name)),
       h("div", { class: "fb-main" },
         h("section", { class: "stage" }, player,
-          h("div", {},
+          transport = h("div", {},
             h("div", { class: "controls" }, playBtn, time, h("div", { class: "ctl-right" }, opts.quality === "preview" ? h("span", { class: "badge", title: "Fast render for checking. The final video is full quality." }, h("span", { class: "cap" }, "Preview quality")) : null, keysBtn, muteBtn, opts.embedded ? volume : null, fullBtn)),
             tracks)),
         h("aside", { class: "side" },
@@ -879,7 +928,7 @@ export async function mountFeedback(app, data, opts = {}) {
   syncTabs();
   /** Open a tab from outside (the page remembers it across a new preview). Ignored when that tab has nothing. */
   const openTab = (id) => { if (seg && id !== tab && ["comments", "text", "claude"].includes(id) && !seg.el.querySelector(`[data-id="${id}"]`)?.hidden) setTab(id); };
-  return { video, setReview, setText, setRevision, openTab, refresh() { drawAll(); tick(); }, dataVideo: data.video, destroy() { video.pause(); clearInterval(updTimer); revPanel.destroy(); } };
+  return { video, setReview, setText, setRevision, setQuestions, openTab, refresh() { drawAll(); tick(); }, dataVideo: data.video, destroy() { video.pause(); clearInterval(updTimer); revPanel.destroy(); } };
 }
 
 if (document.body.dataset.mode === "feedback") {

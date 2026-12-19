@@ -141,6 +141,7 @@ export function mountFeedbackStep(el, ctx) {
     if (!probe.checked) toast(probe.reason || "Couldn't check the sound");
     syncRevision();
     syncReview();
+    inner?.setQuestions?.(snap.questions || []);
     inner?.openTab?.(wantTab);
   }
   let wasRevising = false;
@@ -152,7 +153,7 @@ export function mountFeedbackStep(el, ctx) {
   };
   open();
   return {
-    update(n) { snap = n.snap; events = n.events || events; open(); syncReview(); syncRevision(); },
+    update(n) { snap = n.snap; events = n.events || events; open(); syncReview(); syncRevision(); inner?.setQuestions?.(snap.questions || []); },
     destroy() { mountAc?.abort(); inner?.destroy?.(); },
   };
 }

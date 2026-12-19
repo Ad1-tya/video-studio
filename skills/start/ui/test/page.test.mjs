@@ -205,7 +205,14 @@ test("the banner: only a real prompt, and any newer event lowers it", () => {
   assert.equal(chatWait([ev("build", "start", "Building")]), null);
   assert.equal(chatWait([norm({ kind: "notification", msg: "Claude is waiting for your input", type: "idle_prompt", ts: iso() })]), null);
   assert.equal(chatWait([]), null);
+  // Not a permission prompt: no banner, even from the chat.
+  assert.equal(chatWait([norm({ kind: "notification", msg: "Pick one", type: "elicitation_dialog", ts: iso() })]), null);
+  assert.equal(chatWait([norm({ kind: "ask", who: "chat", msg: "Which one?", ts: iso() })]), null);
+  assert.equal(chatWait([norm({ kind: "wait", who: "chat", msg: "Waiting", ts: iso() })]), null);
   const src = fs.readFileSync(path.join(UI, "app.js"), "utf8");
+  assert.match(src, /banner-close/);
+  assert.match(src, /e\.key === "Escape" && !banner\.hidden/);
+  assert.match(src, /wait\.t === bannerClosedAt/);
   assert.doesNotMatch(src, /Claude may need you|QUIET_AFTER|nothing moves/i);
 });
 
@@ -343,7 +350,19 @@ test("script chat: requests carry id and ts, are kept in answers/script-requests
 test("build page: the stills box becomes a player for the first cut only once the cut step is done and a preview exists", () => {
   const src = fs.readFileSync(path.join(UI, "page-preview.js"), "utf8");
   assert.match(src, /x\.id === "cut" && x\.status === "done"/);
-  assert.match(src, /!bp\.done && !readOnly && !!snap\?\.preview/);
+  assert.match(src, /!readOnly && !!snap\?\.preview && \(current \|\| \(!!bp && !bp\.done/);
   assert.match(src, /"First cut"/);
   assert.match(fs.readFileSync(path.join(UI, "studio.css"), "utf8"), /\.cut-player video/);
+});
+
+test("feedback during a revision: the current cut plays in the card's box and drives the transport; questions stay in the rail", () => {
+  const fb = fs.readFileSync(path.join(UI, "feedback.js"), "utf8");
+  assert.match(fb, /progressPanel\(\{ stills: true, build: true, video, current: true, chip: "Current cut" \}\)/);
+  assert.match(fb, /Next round/);
+  assert.match(fb, /\/api\/question/);
+  assert.match(fb, /transport\.hidden = true/);
+  assert.doesNotMatch(fb, /These go in the next round/);
+  const app = fs.readFileSync(path.join(UI, "app.js"), "utf8");
+  assert.match(app, /Claude has a question/);
+  assert.match(app, /"● "/);
 });

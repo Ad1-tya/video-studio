@@ -3,7 +3,7 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
- *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill|build-cut> [--serve [--port n]]
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill|build-cut|feedback-question> [--serve [--port n]]
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
  * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
@@ -190,6 +190,18 @@ if (only) {
       write("review.json", review);
       ev("build", "done", "Fixes rendered");
       step("preview", "done");
+    } else if (only === "feedback-question") {
+      // Feedback is open and Claude has two questions: one about a comment, one general.
+      for (let k = 1; k <= 9; k++) still(k);
+      preview("preview-v1.mp4");
+      write("review.json", review);
+      startBuild("first");
+      step("preview", "done");
+      setStage("feedback");
+      ask("feedback");
+      write("answers/questions.json", [
+        { id: "q1", text: "Which of the two openings do you prefer?", options: ["The pile of laptops", "The single cursor"], multi: false, status: "open", ts: ago(30) },
+        { id: "q2", about: { shot: 2, t0: 2.4 }, text: "Should the hold be a full second, or just a beat?", multi: false, status: "answered", answer: "Just a beat", ts: ago(120) }] );
     } else if (only === "feedback-loading") {
       // Feedback is the stage but the preview file is not there yet: the page shows its skeleton.
       for (let k = 1; k <= 9; k++) still(k);
