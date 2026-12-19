@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { validateBoardEdits, createBoardJobs } from "../board-edit-job.mjs";
-import { buildProgress, boardTimeline, stepLabel, reviewRunning, STEP_WEIGHT } from "../live.js";
+import { buildProgress, boardTimeline, stepLabel, reviewRunning, STEP_WEIGHT, STEP_WEIGHT_V3 } from "../live.js";
 
 const project = (state = { stage: "feedback", build: { kind: "first", percent: 100, steps: [{ id: "preview", status: "done" }] } }) => {
   const P = fs.mkdtempSync(path.join(os.tmpdir(), "studio-board-"));
@@ -50,7 +50,7 @@ test("a job: dry run first, then board-edit, shots-to-video and a render of the 
   assert.deepEqual(calls.map((c) => c.name), ["board-edit.mjs", "board-edit.mjs", "shots-to-video.mjs", "render.mjs"]);
   assert.ok(calls[0].argv.includes("--dry-run") && !calls[1].argv.includes("--dry-run"));
   assert.ok(calls.every((c) => Array.isArray(c.argv)));
-  assert.deepEqual(calls[3].argv.slice(-4), ["--quality", "preview", "--scenes", "2,3"].slice(-4));
+  assert.deepEqual(calls[3].argv.slice(-6), ["--quality", "preview", "--scenes", "2,3", "--reason", "board edit"]);
   assert.equal(JSON.parse(calls[1].argv[calls[1].argv.indexOf("--edits") + 1])[0].keyframe, 1);
   assert.deepEqual(events.map((e) => e[0]), ["start", "progress", "progress", "done"]);
   assert.equal(JSON.parse(fs.readFileSync(path.join(P, "board.json"), "utf8")).v, 2);
@@ -98,4 +98,29 @@ test("the storyboard Timeline: each shot with its place, words and time", () => 
     { shot: 1, place: "the workspace", t_s: 0, titles: [{ text: "Plan.", t_s: 0 }, { text: "Build.", t_s: 0 }] },
     { shot: 2, place: "Ground", t_s: 2.5, titles: [] }, { shot: 3, place: "zz", t_s: 4, titles: [] }]);
   assert.deepEqual(boardTimeline(null), []);
+});
+
+test("the one-author build's steps (script, world, scenes, check, preview): labels, weights, the look counts as the review", () => {
+  const ids = ["script", "world", "scenes", "check", "preview"];
+  const mk = (status) => ({ state: { stage: "build", build: { kind: "first", percent: 0, steps: ids.map((id, i) => ({ id, status: status[i] || "pending" })) } } });
+  const bp = buildProgress(mk(["done", "active"]), []);
+  assert.deepEqual(bp.steps.map(stepLabel), ["Script", "World", "Scenes", "Claude's look", "Preview"]);
+  assert.equal(bp.active.id, "world");
+  assert.equal(Math.round(bp.percent), 8); // script's share of 8+22+45+13+12
+  assert.deepEqual(STEP_WEIGHT_V3, { script: 8, world: 22, scenes: 45, check: 13, preview: 12 });
+  assert.equal(reviewRunning(mk(["done", "done", "done", "active"])), true);
+});
+
+test("a re-render by the page's jobs says why and shows that it waits for the render lock", async () => {
+  const P = project(); const events = [];
+  const runner = async (argv, opts) => {
+    if (path.basename(argv[1]) === "render.mjs") { opts.onData("waiting for another render to finish (director)\n"); return { code: 0, out: "" }; }
+    return { code: 0, out: "ok board-edit: 1 edit, re-render 2\n" };
+  };
+  const jobs = createBoardJobs({ projectDir: P, runner, emit: (k, m) => events.push(m) });
+  await jobs.submit([edit]); await jobs.idle();
+  assert.ok(events.includes("Waiting for a render to finish"));
+  const src = fs.readFileSync(new URL("../text-edit.mjs", import.meta.url), "utf8");
+  assert.match(src, /"--reason", "text edit"/);
+  assert.match(src, /Waiting for a render to finish/);
 });

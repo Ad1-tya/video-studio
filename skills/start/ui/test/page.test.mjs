@@ -368,3 +368,9 @@ test("feedback during a revision: the current cut plays in the card's box and dr
   assert.match(app, /Claude has a question/);
   assert.match(app, /"● "/);
 });
+
+test("build page: the author's look sheet shows during world, scenes and check, and the snapshot carries it", () => {
+  const src = fs.readFileSync(path.join(UI, "page-preview.js"), "utf8");
+  assert.match(src, /snap\?\.look && \(live\("world"\) \|\| live\("scenes"\) \|\| live\("check"\)\)\s*\? \{ kind: "Claude's look"/);
+  assert.match(fs.readFileSync(path.join(UI, "serve.mjs"), "utf8"), /out", "look\.jpg"/);
+});

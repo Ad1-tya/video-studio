@@ -71,7 +71,7 @@ test("a job: shots.json written, both commands run as argv arrays, events and th
   await jobs.idle();
   assert.deepEqual(calls.map((c) => c.argv), [
     ["node", path.join(KIT, "remotion", "shots-to-video.mjs"), P],
-    ["node", path.join(KIT, "scripts", "render.mjs"), P, "--quality", "preview", "--scenes", "1,2"],
+    ["node", path.join(KIT, "scripts", "render.mjs"), P, "--quality", "preview", "--scenes", "1,2", "--reason", "text edit"],
   ]);
   // The words never reach a command line, and shots.json was already written when the first command ran.
   assert.ok(calls.every((c) => !c.argv.join(" ").includes("rm -rf") && c.cwd === P));
@@ -115,7 +115,7 @@ test("one job at a time: edits sent while it runs wait, then go out together", a
   const renders = [];
   const jobs = createTextJobs({ projectDir: P, runner: async (argv) => {
     active++; most = Math.max(most, active);
-    if (/render\.mjs$/.test(argv[1])) { renders.push(argv.at(-1)); if (renders.length === 1) await gate; }
+    if (/render\.mjs$/.test(argv[1])) { renders.push(argv[argv.indexOf("--scenes") + 1]); if (renders.length === 1) await gate; }
     active--;
     return { code: 0, out: "" };
   } });

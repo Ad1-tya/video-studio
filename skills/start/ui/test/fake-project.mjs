@@ -3,7 +3,7 @@
  * A pretend run for trying the studio page: plays Claude's side of a whole video into <root>/Projects/demo.
  *
  *   node test/fake-project.mjs <root> [--speed 1]
- *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill|build-cut|feedback-question|build-kit|build-dailies> [--serve [--port n]]
+ *   node test/fake-project.mjs <root> --state <brand-loading|build|build-done|revision|feedback|feedback-revision|feedback-loading|music-searching|music-results|script-requests|brief-prefill|build-cut|feedback-question|build-kit|build-dailies|build-look> [--serve [--port n]]
  *   node studio.mjs serve --root <root> --project Projects/demo
  *
  * Without --state it plays the whole run: files in stages (brand colours, then fonts, then logo; directions one by
@@ -168,6 +168,13 @@ if (only) {
       ev("build", "progress", "Scene 4 of 9 rendered");
       for (let k = 1; k <= 9; k++) scene(k, k <= 4 ? "rendered" : k <= 6 ? "compiled" : k <= 8 ? "writing" : "reading");
       step("scenes", "active", 4, 9);
+    } else if (only === "build-look") {
+      // The one-author build: script, world, scenes, check, preview. The box shows the author's own contact sheet.
+      startBuild("first", ["script", "world", "scenes", "check", "preview"], { world: "World", check: "Claude's look" });
+      Object.assign(WEIGHT, { world: 22, check: 13 });
+      fs.mkdirSync(path.join(P, "out"), { recursive: true });
+      ff("-f", "lavfi", "-i", "testsrc2=s=1600x900:r=1:d=1", "-vf", "hue=h=200", "-frames:v", "1", path.join(P, "out/look.jpg"));
+      step("scenes", "active", 3, 6);
     } else if (only === "build-kit" || only === "build-dailies") {
       // The new first build: storyboard, kit, scenes, dailies, fixes, preview. The box shows the kit sheet, then the dailies.
       const ids = ["script", "board", "kit", "scenes", "dailies", "fixes", "preview"];

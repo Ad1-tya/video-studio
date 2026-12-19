@@ -35,13 +35,13 @@ const writeAtomic = (file, text) => {
 const readText = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
 
 /** The default runner: one child process, argv as given, output kept for the error line. */
-export function spawnRunner(argv, { cwd } = {}) {
+export function spawnRunner(argv, { cwd, onData } = {}) {
   return new Promise((resolve) => {
     let out = "";
     let child;
     try { child = spawn(argv[0], argv.slice(1), { cwd, stdio: ["ignore", "pipe", "pipe"], shell: false }); }
     catch (e) { return resolve({ code: 1, out: String(e.message || e) }); }
-    const keep = (d) => { out = (out + d).slice(-8000); };
+    const keep = (d) => { out = (out + d).slice(-8000); onData?.(String(d)); };
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
     child.on("error", (e) => resolve({ code: 1, out: String(e.message || e) }));
@@ -150,11 +150,12 @@ export function createTextJobs({ projectDir, kit = KIT, runner = spawnRunner, em
       for (const c of changes) log({ ...c, status: "applied" });
       const steps = [
         ["Placing the new words", [node, path.join(kit, "remotion", "shots-to-video.mjs"), projectDir]],
-        [`Rendering ${ids.length === 1 ? `shot ${ids[0]}` : `${ids.length} shots`} again`, [node, path.join(kit, "scripts", "render.mjs"), projectDir, "--quality", "preview", "--scenes", ids.join(",")]],
+        [`Rendering ${ids.length === 1 ? `shot ${ids[0]}` : `${ids.length} shots`} again`, [node, path.join(kit, "scripts", "render.mjs"), projectDir, "--quality", "preview", "--scenes", ids.join(","), "--reason", "text edit"]],
       ];
       for (const [msg, argv] of steps) {
         emit("progress", msg);
-        const r = await runner(argv, { cwd: projectDir });
+        // render.mjs waits for the render lock by itself: say so while it does, and never time out.
+        const r = await runner(argv, { cwd: projectDir, onData: (d) => { if (/waiting for another render/i.test(d)) emit("progress", "Waiting for a render to finish"); } });
         if (!r || r.code !== 0) {
           const lines = String(r?.out || "").trim().split("\n").map((l) => l.trim()).filter(Boolean);
           const why = lines.reverse().find((l) => /^error\b/i.test(l)) || lines[0] || `exit ${r?.code ?? "?"}`;

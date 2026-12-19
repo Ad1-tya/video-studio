@@ -308,6 +308,7 @@ function makeSnapshotter(projectDir, root) {
       })(),
       // The kit sheet and the dailies contact sheet the Build page shows (served by /file like the rest of the project).
       kitSheet: (() => { const f = path.join(projectDir, "out", "kit-sheet.png"); const m = mtime(f); return m ? { file: path.relative(root, f), mtime: m } : null; })(),
+      look: (() => { const f = path.join(projectDir, "out", "look.jpg"); const m = mtime(f); return m ? { file: path.relative(root, f), mtime: m } : null; })(),
       dailies: (() => { const f = path.join(projectDir, "out", "dailies.jpg"); const m = mtime(f); return m ? { file: path.relative(root, f), mtime: m } : null; })(),
       board: readJson("board.json"),
       scriptMtime: mtime(path.join(projectDir, "script.json")),

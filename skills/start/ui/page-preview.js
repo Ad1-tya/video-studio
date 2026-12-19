@@ -127,9 +127,11 @@ export function progressPanel({ stills = false, build = false, video: extVideo =
     if (!stack) return;
     const st = (id) => bp?.steps.find((x) => x.id === id)?.status;
     const live = (id) => st(id) === "active" || st(id) === "done";
-    const cut = !readOnly && !!snap?.preview && (current || (!!bp && !bp.done && (st("cut") === "done" || st("fixes") === "active")));
+    const cut = !readOnly && !!snap?.preview && (current || (!!bp && !bp.done && (st("cut") === "done" || st("fixes") === "active" || st("check") === "active")));
+    // The author's own contact sheet while the world, scenes and check are made; the older flows' sheets when those files exist.
     const pick = !cut && !current && !readOnly && !!bp && !bp.done
-      ? (snap?.dailies && (live("dailies") || live("fixes")) ? { kind: "Dailies", f: snap.dailies } : snap?.kitSheet && live("kit") ? { kind: "Kit", f: snap.kitSheet } : null) : null;
+      ? (snap?.look && (live("world") || live("scenes") || live("check")) ? { kind: "Claude's look", f: snap.look }
+        : snap?.dailies && (live("dailies") || live("fixes")) ? { kind: "Dailies", f: snap.dailies } : snap?.kitSheet && live("kit") ? { kind: "Kit", f: snap.kitSheet } : null) : null;
     drawCut(cut);
     drawSheet(pick);
     const list = snap?.stills || [];

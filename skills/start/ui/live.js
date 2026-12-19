@@ -235,20 +235,19 @@ export async function answer(page, body) {
 
 /* ------------------------------------------------------------ the build's named steps */
 
-// A first build: script, storyboard, kit, scenes, dailies, fixes, preview. Older projects (shots, cut, review) and a
-// revision (shots = "Your notes", cut = "New cut") keep their own ids; their labels still come from state.json.
+// A first build: script, world, scenes, check, preview (one author builds the film). Older projects keep their own ids
+// (shots, cut, review, fixes; board, kit, dailies) and a revision uses shots = "Your notes", cut = "New cut"; their
+// labels still come from state.json, with these as fallbacks.
 export const BUILD_STEPS = [
   { id: "script", label: "Script" },
-  { id: "board", label: "Storyboard" },
-  { id: "kit", label: "Kit" },
+  { id: "world", label: "World" },
   { id: "scenes", label: "Scenes" },
-  { id: "dailies", label: "Dailies" },
-  { id: "fixes", label: "Fixes" },
+  { id: "check", label: "Claude's look" },
   { id: "preview", label: "Preview" },
 ];
-const LEGACY_STEPS = { shots: "Shot list", cut: "First cut", review: "Claude's review" };
+const LEGACY_STEPS = { shots: "Shot list", cut: "First cut", review: "Claude's review", fixes: "Fixes", board: "Storyboard", kit: "Kit", dailies: "Dailies" };
 const labelOf = (id) => BUILD_STEPS.find((s) => s.id === id)?.label || LEGACY_STEPS[id] || String(id || "");
-const REVIEWISH = /review|taste|director-check|critic|dailies|picture-check/i;
+const REVIEWISH = /review|taste|director-check|critic|dailies|picture-check|look/i;
 
 /** A step's words on the page: "Scenes 4 of 9" while the scenes are being made. */
 export function stepLabel(s) {
@@ -289,8 +288,10 @@ function derivedSteps(snap, events) {
 
 /** The director's weights for the overall percent, and how long each step usually takes (seconds) until this
  *  browser has watched a few builds and knows better (learnDuration / expectedSeconds). */
+/** The one-author build's weights; every older id set keeps STEP_WEIGHT below. */
+export const STEP_WEIGHT_V3 = { script: 8, world: 22, scenes: 45, check: 13, preview: 12 };
 export const STEP_WEIGHT = { script: 5, board: 10, kit: 15, scenes: 40, dailies: 8, fixes: 15, preview: 5, shots: 10, cut: 15, review: 10 };
-const STEP_SECONDS = { script: 120, board: 60, kit: 120, dailies: 60, shots: 40, scenes: 420, cut: 90, review: 90, fixes: 180, preview: 45, directions: 60, music: 20, brand: 110, scene: 150 };
+const STEP_SECONDS = { world: 150, check: 100, script: 120, board: 60, kit: 120, dailies: 60, shots: 40, scenes: 420, cut: 90, review: 90, fixes: 180, preview: 45, directions: 60, music: 20, brand: 110, scene: 150 };
 const store = () => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
 const durations = () => { try { return JSON.parse(store()?.getItem("studio-durations") || "{}") || {}; } catch { return {}; } };
 export function expectedSeconds(id) {
@@ -402,12 +403,13 @@ export function buildProgress(snap, events = [], { readOnly = false } = {}) {
 
   // Each step's share of the bar, by the director's weights. The step under way is the active one, else the first
   // that is not done (a build that has only just started still has something moving).
-  const total = steps.reduce((x, s) => x + (STEP_WEIGHT[s.id] ?? 10), 0) || 1;
+  const WT = steps.some((x) => x.id === "world") ? STEP_WEIGHT_V3 : STEP_WEIGHT;
+  const total = steps.reduce((x, s) => x + (WT[s.id] ?? 10), 0) || 1;
   const active = steps.find((s) => s.status === "active") || steps.find((s) => s.status !== "done") || null;
   const scenes = active?.id === "scenes" || steps.some((s) => s.id === "scenes" && s.status !== "done") ? sceneList(snap, events) : [];
   let start = 0, real = 0, boundary = 100, tau = 60;
   for (const s of steps) {
-    const w = (100 * (STEP_WEIGHT[s.id] ?? 10)) / total;
+    const w = (100 * (WT[s.id] ?? 10)) / total;
     if (s.status === "done") real += w;
     else if (s === active) {
       let frac = s.of > 0 ? Math.min(1, (s.n ?? 0) / s.of) : 0;
@@ -453,7 +455,7 @@ export function reviewNotes(snap, events = []) {
 
 /** Is a review running right now? The build's review step is active, or the last review event has no end. */
 export function reviewRunning(snap, events = []) {
-  const step = (snap.state?.build?.steps || []).find((s) => s.id === "dailies" || s.id === "review");
+  const step = (snap.state?.build?.steps || []).find((s) => s.id === "check" || s.id === "dailies" || s.id === "review");
   if (step) return step.status === "active";
   const last = [...events].reverse().find((e) => REVIEWISH.test(e.step) && e.kind !== "note");
   return !!last && (last.kind === "start" || last.kind === "progress");

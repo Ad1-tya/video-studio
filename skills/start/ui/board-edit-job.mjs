@@ -62,10 +62,10 @@ export function createBoardJobs({ projectDir, kit = KIT, runner = spawnRunner, e
       if (!ids.length) { emit("done", "Nothing to render again", { shots: [] }); return; }
       for (const [msg, argv] of [
         ["Placing the changes", [node, path.join(kit, "remotion", "shots-to-video.mjs"), projectDir]],
-        [`Rendering ${ids.length === 1 ? `shot ${ids[0]}` : `${ids.length} shots`} again`, [node, path.join(kit, "scripts", "render.mjs"), projectDir, "--quality", "preview", "--scenes", ids.join(",")]],
+        [`Rendering ${ids.length === 1 ? `shot ${ids[0]}` : `${ids.length} shots`} again`, [node, path.join(kit, "scripts", "render.mjs"), projectDir, "--quality", "preview", "--scenes", ids.join(","), "--reason", "board edit"]],
       ]) {
         emit("progress", msg);
-        const r = await runner(argv, { cwd: projectDir });
+        const r = await runner(argv, { cwd: projectDir, onData: (d) => { if (/waiting for another render/i.test(d)) emit("progress", "Waiting for a render to finish"); } });
         if (!r || r.code !== 0) throw new Error(`${path.basename(argv[1])}: ${why(r)}`);
       }
       emit("done", "Motion updated", { shots: ids });
