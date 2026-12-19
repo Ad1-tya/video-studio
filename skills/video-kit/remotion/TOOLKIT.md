@@ -156,7 +156,7 @@ const win = useCarryOut("window", { x: 1400, y: 620, w: 420, h: 270, r: 10 }, { 
 // incoming shot: starts exactly there, springs to its own place
 const win = useCarryIn("window", { x: 150, y: 290, w: 1620, h: 1060, r: 36 });
 ```
-Draw the element with the same component, colour and radius on both sides (share it in `P/custom/parts.tsx`).
+Draw the element with the same component, colour and radius on both sides: a cast member when it is one (below), else share it in `P/custom/parts.tsx`.
 
 ### Transition wrappers
 Each takes the shot's own entry or exit progress; pass `p` (0..1) to drive it yourself.
@@ -201,6 +201,25 @@ slowPush(s.frame, s.dur, 1, 1.04)                                   // scale for
 
 Also exported: `mix`, `prog`, `clamp01`, `seeded` (stable random), `src` (a file in `P/public/`), `fitText` (the fit
 on its own: `{ px, lines, shrunk, fits }`), `ROLE_MIN`, and from `@kit/lib/motion` the lower-level `useMotion`, `useBeat`.
+
+## The cast: `import X from "../cast/X"`
+
+The site's recurring objects (its device, its cards, its logo lockup) are built once per film as shared components in
+`P/custom/cast/<Name>.tsx`, from the site's own markup and CSS, and listed with their props in `P/cast.json` (the pack
+shows the table). **A scene never draws a cast member again:** it imports the component and drives its props, so the
+object is identical in every shot and both sides of a cut draw it from the same code. A component draws one moment;
+time comes from the scene (pass frames or 0..1 progress), words come from the shot's text fields.
+```tsx
+import Device from "../cast/Device";
+const s = useShot(); const mo = useMo();
+const at = useCarryIn("console", { x: 780, y: 140, w: 360, h: 600 });  // starts on the hand-off rect, settles here
+const turn = 1 - mo.ease(0, 900, "move");                              // the site's swing to face the viewer
+<div style={{ ...rectStyle(at), transform: `scale(${at.w / 360})`, transformOrigin: "0 0" }}>
+  <Device tilt={turn} bob={s.frame} screenOn={mo.span(12, 23)} greeting={useText("greeting")} />
+</div>
+```
+A cast file changes only the cached segments of the scenes that import it. Cast-builders write and check these files
+(`check-cast.mjs`); scene-builders never edit them.
 
 ## The example set: `KIT/remotion/examples/launch/`
 
