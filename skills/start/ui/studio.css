@@ -56,16 +56,16 @@ button, input, textarea, select { font: inherit; color: inherit; }
 ::selection { background: var(--fg); color: var(--bg); }
 [hidden] { display: none !important; }
 
-.type-display { font-size: 2.5rem; line-height: 2.75rem; letter-spacing: -0.015em; font-weight: 400; margin: 0; }
-.type-h3 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; margin: 0; }
-.type-lead { font-size: 1.125rem; line-height: 1.75rem; color: var(--fg-2); margin: 0; max-width: 40rem; }
+.type-display { font-size: 1.75rem; line-height: 2.125rem; letter-spacing: -0.015em; font-weight: 400; margin: 0; }
+.type-h3 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 400; margin: 0; }
+.type-lead { font-size: 1rem; line-height: 1.5rem; color: var(--fg-2); margin: 0; max-width: 40rem; }
 .type-label { font-size: 0.75rem; line-height: 1rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500; color: var(--fg-3); }
 .type-quote { font-family: var(--font-serif); font-style: italic; font-size: 1.375rem; line-height: 2rem; margin: 0; }
 .hint { font-size: 0.9375rem; line-height: 1.375rem; color: var(--fg-3); margin: 0; }
 .mono { font-variant-numeric: tabular-nums; }
 @media (min-width: 64rem) {
-  .type-display { font-size: 3.5rem; line-height: 3.75rem; }
-  .type-h3 { font-size: 1.75rem; line-height: 2.25rem; }
+  .type-display { font-size: 2.125rem; line-height: 2.5rem; }
+  .type-h3 { font-size: 1.375rem; line-height: 1.875rem; }
 }
 
 /* ---------- frame */
@@ -81,9 +81,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 @keyframes wipe { from { clip-path: circle(0 at var(--wipe-x) var(--wipe-y)); } to { clip-path: circle(150vmax at var(--wipe-x) var(--wipe-y)); } }
 .bar .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-2); min-width: 0; }
 .bar .row { min-width: 0; }
-.page { max-width: 64rem; margin: 0 auto; padding: 3.5rem 2rem 9rem; }
+.page { max-width: 64rem; margin: 0 auto; padding: 1.75rem 2rem 9rem; }
 .stack > * + * { margin-top: var(--gap, 1.5rem); }
-.head { display: grid; gap: 0.75rem; margin-bottom: 3rem; }
+.head { display: grid; gap: 0.375rem; margin-bottom: 1.5rem; }
 
 /* ---------- buttons */
 .btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; border: 1px solid var(--border-hover); background: transparent; border-radius: var(--r-sm); padding: 0 1.125rem; cursor: pointer; transition: background 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s; white-space: nowrap; }
@@ -382,7 +382,7 @@ select.input { appearance: none; cursor: pointer; padding-right: 2.5rem; backgro
   .actions { flex-direction: column; align-items: stretch; }
   .actions .grow { max-width: none; }
   .actions .row > .btn { flex: 1; }
-  .page { padding-top: 2rem; }
+  .page { padding-top: 1.25rem; }
   .fb-foot { flex-direction: column; align-items: stretch; }
   .bar .left { display: none; }
 }
