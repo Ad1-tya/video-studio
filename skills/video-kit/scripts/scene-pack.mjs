@@ -2,6 +2,7 @@
 // scene-pack.mjs <project> [--taste file] : everything a scene-builder reads, compiled once.
 //   P/scene-pack.md       the brand's tokens and signature motion, the treatment, the look, the taste rules that apply,
 //                         the toolkit cheat-sheet, the craft digest and the hard rules (the same for every worker)
+//                         and the cast (cast.json: shared components for the film's recurring objects, with props)
 //   P/pack/shot-<id>.md   one shot: its spec, its words, the beats inside it, the cut into it and the cut out of it
 //                         (the hand-off spec both neighbours get, word for word), its file, the example to read
 // Also lists the scenes in state.json (build.scenes) so the page shows one bar per scene.
@@ -14,7 +15,7 @@ import { sizeRule } from './lib/text-rules.mjs';
 
 const HELP = `usage: scene-pack.mjs <project> [--taste file] [--type launch]
   writes <project>/scene-pack.md and <project>/pack/shot-<id>.md from brand.json, treatment.md, look.md, shots.json,
-  script.json, beats.json, the taste file and the kit's cheat-sheet and craft digest. Run it after shots-lint passes
+  script.json, beats.json, cast.json, the taste file and the kit's cheat-sheet and craft digest. Run it after shots-lint passes
   and again whenever shots.json changes. Prints "ok scene-pack: N shots, <lines> lines".`;
 
 /** JSON with one line per top-level key: readable, a fifth of the lines. */
@@ -42,7 +43,7 @@ export function tasteRules(text, type = 'launch', max = 70) {
 }
 
 const HARD = `1. **You never render and never bundle.** No \`render.mjs\`, no \`shots-to-video.mjs\`, no stills, no \`npx remotion\`. Your only check is \`check-scene.mjs\` (about a second). The director renders once when every scene is in.
-2. **One file, yours alone:** \`P/custom/scenes/<scene>.tsx\`. Touch nothing else: not \`shots.json\`, not \`video.json\`, not another scene, no shared files, nothing under the skills folder.
+2. **One file, yours alone:** \`P/custom/scenes/<scene>.tsx\`. Touch nothing else: not \`shots.json\`, not \`video.json\`, not another scene, no shared files, not \`custom/cast/\`, nothing under the skills folder.
 3. **One subject, filling at least 60% of the frame.** Text is sized as "Text sizes" below says for this kind of video.
 4. **You never type words.** Every word on screen is one of your shot's text fields, read with \`useText("<field>")\` and drawn with \`<FitText field="<field>">\`: the user edits them from a list and your scene must take the new words without you. Your file declares each field's limits from your real layout: \`export const text = { <field>: { max_chars, hard_max_chars, max_lines, box_px?, size_px? } }\` (\`max_chars\`: the longest text that still renders exactly as designed; \`hard_max_chars\`: the most the box takes at the role's smallest size; \`max_lines\`: the lines the layout has room for). The check fails on words in your JSX and on a field without limits, and writes the limits into the shot list. Time reveals from the words that are there (\`within_ms\`, \`times={(i, count) => ...}\`), never from a fixed word count.
 5. **No flat coloured card with centred text.** A subject that does something, and at least two layers that move differently.
@@ -53,7 +54,28 @@ const HARD = `1. **You never render and never bundle.** No \`render.mjs\`, no \`
 10. **Moves land on the beats** listed for your shot; the big one on the hit.
 11. **Everything from the brand:** colours, fonts, easing, springs and durations through the toolkit. No hex values, no font names, nothing from the brand's \`dont\` list, no gradients unless the brand uses them, no tagline or helper text.
 12. **No empty frames:** the subject is on screen within 3 frames of the cut.
-13. **Could any brand run this shot?** If yes, rebuild it from this brand's product, shapes and signature motion.`;
+13. **Could any brand run this shot?** If yes, rebuild it from this brand's product, shapes and signature motion.
+14. **The cast is drawn once.** An object listed under "The cast" is always its component (\`import X from "../cast/X"\`), never a copy you draw again: it must look identical in every shot. You never edit a cast file; if it lacks a state you need, say so in your return.`;
+
+/** The cast section of the pack: every built component with its import line and props. */
+export function castSection(members) {
+  if (!members.length) return '';
+  const row = (p, d) => `| \`${p}\` | ${String(d.type).replace(/\|/g, '\\|')} | ${String(d.meaning ?? '').replace(/\|/g, '\\|')}${d.default != null ? ` (default ${JSON.stringify(d.default)})` : ''}${d.role ? ` (role ${d.role}${d.site_value != null ? `, on the site: "${d.site_value}"` : ''})` : ''} |`;
+  return ['## The cast: this film\'s recurring objects, already built', '',
+    'Each is a component that reproduces the site\'s own object. **For any object below, import its component and never draw it again**: place it, scale it, light it, move it and cut on it; its props set its state and run the site\'s own motion. Words go in through its text props from your shot\'s text fields (`title={useText("field")}`), never typed. Its natural size is at scale 1; wrap it in a transform to size it.', '',
+    ...members.flatMap((m) => [`### \`${m.name}\`: ${m.what}`, '', `\`${m.import}\` Natural size ${m.size ? m.size.join(' x ') : '?'} px${m.site_motion?.length ? `; site motion ${m.site_motion.map((x) => `\`${x}\``).join(', ')}` : ''}.`, '',
+      '| prop | type | meaning |', '|---|---|---|', ...Object.entries(m.props ?? {}).map(([p, d]) => row(p, d)), '']),
+  ].join('\n');
+}
+/** The shot file's cast line: the members this shot uses, built or not. */
+export function castLine(shot, members) {
+  const names = [shot.cast ?? []].flat().filter(Boolean);
+  if (!names.length) return '';
+  const by = new Map(members.map((m) => [m.name, m]));
+  const built = names.filter((n) => by.has(n)), missing = names.filter((n) => !by.has(n));
+  return [built.length ? `**Cast in this shot (use them, never redraw them):** ${built.map((n) => `\`${by.get(n).import}\` (${by.get(n).what.replace(/\.$/, '')}${by.get(n).text_props?.length ? `; words through ${by.get(n).text_props.map((t) => `\`${t.prop}\``).join(', ')}` : ''})`).join('; ')}. Their props are in the pack under "The cast".` : '',
+    missing.length ? `**Not built, draw ${missing.length > 1 ? 'these' : 'this'} yourself from the brand's tokens:** ${missing.map((n) => `\`${n}\``).join(', ')} (planned as cast, the component did not make it).` : ''].filter(Boolean).join('\n');
+}
 
 export function buildPack(dir, { taste, type } = {}) {
   const brand = readJson(path.join(dir, 'brand.json'), {});
@@ -70,6 +92,8 @@ export function buildPack(dir, { taste, type } = {}) {
   const cast = new Map();
   for (const s of shotsDoc.shots) for (const id of [s.site_motion ?? s.props?.site_motion ?? []].flat()) cast.set(id, [...(cast.get(id) ?? []), s.id]);
   const motionText = motion.length ? motion.map((m) => `- **\`${m.id}\`** (${m.impact ?? 'medium'}${cast.has(m.id) ? `, in shot ${cast.get(m.id).join(', ')}` : ''}): ${m.what}. Trigger: ${m.trigger ?? '-'}; ${m.duration_ms ?? '?'} ms, ${m.easing ?? 'no easing recorded'}; animates ${(m.properties ?? []).join(', ') || '-'}. Rebuild: ${m.recreate ?? '-'}`).join('\n') : '';
+  const members = readJson(path.join(dir, 'cast.json'), {}).members ?? [];
+  const castText = castSection(members);
   const kind = type ?? shotsDoc.template ?? readJson(path.join(dir, 'brief.json'), {}).type ?? 'launch';
   const tasteText = taste ? tasteRules(read(path.resolve(taste)), kind).replace(/^#{1,6}\s/gm, '### ') : '';
   const ex = path.join(kitDir(), 'remotion', 'examples', 'launch', 'custom', 'scenes');
@@ -79,6 +103,7 @@ export function buildPack(dir, { taste, type } = {}) {
     '## Hard rules (a scene that breaks one is not done)', '', HARD, '',
     `## Text sizes\n\n${sizeRule(kind)} The user's taste file wins where it says otherwise.\n`,
     '## The brand', '', brand.signature_motion ? `**Signature motion:** ${brand.signature_motion}\n` : '', '```json', oneLine(tokens), '```', '',
+    castText,
     motionText ? `## How the site itself moves\n\nThe brand's own motion, read from its site. A shot that is cast with one of these (its shot file says so) rebuilds that motion in code with the brand's real elements, timings and easing. Other shots may borrow the easing and the feel.\n\n${motionText}\n` : '',
     '## The treatment', '', read(path.join(dir, 'treatment.md')) || '(no treatment.md)', '',
     read(path.join(dir, 'look.md')) ? `## The look\n\n${read(path.join(dir, 'look.md'))}\n` : '',
@@ -112,6 +137,7 @@ export function buildPack(dir, { taste, type } = {}) {
       s.text && typeof s.text === 'object' ? (Object.keys(s.text).length ? `**Text fields (the only words on screen; read each with \`useText\` / \`<FitText field>\`, never type them):** ${Object.entries(s.text).map(([f, t]) => `\`${f}\` (${t.role}): "${String(t.value).replace(/\n/g, '\\n')}"${t.edited ? ' **(written by the user: the scene must show it exactly)**' : ''}`).join('; ')}. Declare limits for every one of them in \`export const text\`.` : '**Text fields:** none; this shot has no words.') : words?.titles?.length ? `**On-screen words (exact):** ${words.titles.map((t) => `"${t.text}" at ${a != null ? +(t.t_s - a).toFixed(2) : t.t_s} s into the shot`).join('; ')}` : s.text ? `**On-screen words (exact):** "${s.text}"` : '**On-screen words:** none',
       `**Beats inside this shot** (seconds from its start): ${inside.length ? inside.join(', ') : bpm ? `every ${(60 / bpm).toFixed(2)} s` : 'none listed'}${hits.length ? `. **Hit at ${hits.join(', ')}**: the big move lands there` : ''}`,
       ...[s.site_motion ?? s.props?.site_motion ?? []].flat().map((id) => { const m = motion.find((x) => x.id === id); return m ? `**This shot uses the site's own motion \`${id}\`:** ${m.what}. ${m.duration_ms ?? '?'} ms, ${m.easing ?? 'no easing recorded'}, animates ${(m.properties ?? []).join(', ') || '-'}${m.keyframes ? `; keyframes: \`${m.keyframes}\`` : ''}. Where: ${m.where?.url ?? ''} ${m.where?.selector ?? ''}. **Rebuild it in code** with the real elements (live-drawn UI, real text, the real easing): ${m.recreate ?? ''}${frames(m).length ? ` Frames of it to look at (open at most 3): ${frames(m).map((f) => `\`${f}\``).join(', ')}` : ''}` : ''; }),
+      castLine(s, members),
       s.hero ? '**This is the hero moment of the film.** Make it the best few seconds.' : '', s.signature ? '**This shot carries the signature move.**' : '', '',
       '## The cut into this shot', '',
       prev ? `From shot ${prev.id} (\`${prev.scene}\`${prev.note ? `: ${prev.note}` : ''}). You are the **incoming** side. Your neighbour has this identical spec:` : 'This is the first shot: no cut into it. Open on the subject within 3 frames.',

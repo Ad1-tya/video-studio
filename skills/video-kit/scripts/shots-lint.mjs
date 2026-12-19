@@ -32,6 +32,8 @@ const HELP = `usage: shots-lint.mjs <project | shots.json> [--out shots-lint.jso
   overlaps more than 60% with a video of a different brand, or reuses another brand's hero or signature shot;
   a note when it overlaps more than 60% with this brand's earlier video, unless shots.json says "series": true.
   site motion: a note when brand.json has high-impact "site_motion" and no shot has "site_motion": "<id>"; fails on an id that is not there.
+  the cast: fails on a shot's "cast" name that is neither in cast.json nor in brand.json cast_candidates; a note for a
+  planned member not built yet, and with --built for a listed member its scene file does not import.
   The brand is --brand, else shots.json "brand", else <project>/brand.json slug.`;
 
 export const CARRY_TYPES = ['match-cut', 'object', 'zoom-through', 'morph', 'screen-fill', 'pile-sweep', 'drop-flip', 'team-pop', 'tagline-closeup'];
@@ -200,6 +202,27 @@ export function siteMotion(doc, brand) {
   return { problems, warnings, used: used.length };
 }
 
+/** The cast (shots.json "cast": [names] per shot): a problem for a name that is neither built (cast.json) nor planned
+ *  (brand.json cast_candidates); a note for a planned one that is not built (yet: its scene then draws the object), and
+ *  with `scenes` (name -> source, the built scene files) a note for a listed member a scene does not import. */
+export function castLint(doc, { cast = null, candidates = [], scenes = null } = {}) {
+  const problems = [], warnings = [];
+  const built = new Set((cast?.members ?? []).map((m) => m.name));
+  const planned = new Set((candidates ?? []).map((c) => c.name).filter(Boolean));
+  const unbuilt = new Set();
+  for (const s of doc.shots ?? []) {
+    for (const n of [s.cast ?? []].flat().filter(Boolean)) {
+      if (built.has(n)) {
+        const src = scenes?.[s.scene];
+        if (src != null && !new RegExp(`cast/${n}(?:\\.(?:tsx|ts|jsx|js))?['"]`).test(src)) warnings.push(`shot ${s.id}: lists cast member ${n} and its scene does not import it (import ${n} from "../cast/${n}")`);
+      } else if (planned.has(n)) unbuilt.add(n);
+      else problems.push(`shot ${s.id}: cast member "${n}" is not in cast.json${planned.size ? ' or brand.json cast_candidates' : ''} (${[...new Set([...built, ...planned])].join(', ') || 'none'})`);
+    }
+  }
+  if (unbuilt.size) warnings.push(`cast member${unbuilt.size > 1 ? 's' : ''} ${[...unbuilt].join(', ')} ${unbuilt.size > 1 ? 'are' : 'is'} not built (yet): if ${unbuilt.size > 1 ? 'they are' : 'it is'} still missing when the scenes start, those scenes draw the object themselves`);
+  return { problems, warnings, used: (doc.shots ?? []).filter((s) => [s.cast ?? []].flat().length).length };
+}
+
 /** One token per shot: what it is and how it arrives. */
 export const tokens = (shots) => (shots ?? []).map((s) => `${s.scene}|${s.carry ?? s.in?.carry ?? s.in?.move ?? s.in?.type ?? 'cut'}`);
 const heroOf = (shots) => (shots ?? []).filter((s) => s.hero === true || s.signature === true);
@@ -269,6 +292,17 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   problems.push(...sm.problems);
   warnings.push(...sm.warnings);
   stats.site_motion = sm.used;
+  const dir = path.dirname(file);
+  const castDoc = readJson(path.join(dir, 'cast.json'), null);
+  let scenes = null;
+  if (a.built === true) {
+    scenes = {};
+    for (const s of doc.shots ?? []) for (const e of ['.tsx', '.ts', '.jsx', '.js']) { const f = path.join(dir, 'custom', 'scenes', `${s.scene}${e}`); if (fs.existsSync(f)) { scenes[s.scene] = fs.readFileSync(f, 'utf8'); break; } }
+  }
+  const cl = castLint(doc, { cast: castDoc, candidates: readJson(path.join(dir, 'brand.json'), {}).cast_candidates ?? [], scenes });
+  problems.push(...cl.problems);
+  warnings.push(...cl.warnings);
+  stats.cast = cl.used;
   writeJson(a.out ? path.resolve(a.out) : path.join(path.dirname(file), 'shots-lint.json'), { pass: !problems.length, problems, warnings, stats });
   if (problems.length) throw new Error(`shots-lint: ${problems.length} problem${problems.length > 1 ? 's' : ''}: ${problems.join('; ')}`);
   console.log(`ok shots-lint: ${stats.shots} shots, ${stats.carries} carries, ${stats.custom} custom, length spread ${stats.len_cv ?? '-'}, pass${warnings.length ? ` (${warnings.length} note${warnings.length > 1 ? 's' : ''}: ${warnings.join('; ')})` : ''}`);

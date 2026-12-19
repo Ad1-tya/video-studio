@@ -16,7 +16,8 @@ const HELP = `usage: check-scene.mjs <project> <scene> [--no-mark]
   has a default export. Text is data: words typed into the scene's JSX fail the check (they come from the shot's "text"
   fields through useText / FitText), and the scene's own limits (export const text = { field: { max_chars,
   hard_max_chars, max_lines } }, from its real layout) are written into that shot's text fields in shots.json. Prints "ok check-scene: <scene> compiles (<ms> ms)" or "error: check-scene: <what> (<file>:<line>)".
-  Also warns about hard-coded colours. Never bundles or renders.`;
+  Also warns about hard-coded colours, and about a cast member the shot lists ("cast": [names] in shots.json, built in
+  cast.json) that the scene does not import. Never bundles or renders.`;
 const EXT = ['.tsx', '.ts', '.jsx', '.js'];
 
 /** Words typed into a scene. Uses the engine's detector (remotion/custom-scenes.mjs findLiteralText) when it is there. */
@@ -31,6 +32,16 @@ export async function literalWords(src) {
   for (const m of clean.matchAll(/>\s*([^<>{}=;()]*\p{L}{2,}[^<>{}=;()]*)<\//gu)) out.push({ line: lineOf(m.index), text: m[1].trim(), where: 'jsx' });
   for (const m of clean.matchAll(/\b(text|title|subtitle|label|caption|lines|words)=(["'])([^"']*\p{L}{2,}[^"']*)\2/gu)) out.push({ line: lineOf(m.index), text: m[3], where: `prop:${m[1]}` });
   return out;
+}
+
+/** Cast members the shot lists (shots.json "cast") that are built (in cast.json) and that the scene does not import. */
+export async function castMissing(src, shot, dir) {
+  const want = [shot?.cast ?? []].flat().filter(Boolean);
+  if (!want.length) return [];
+  const built = new Set((readJson(path.join(dir, 'cast.json'), {}).members ?? []).map((m) => m.name));
+  let imported = [];
+  try { imported = (await import(new URL('../remotion/custom-scenes.mjs', import.meta.url).href)).castImports(src); } catch { imported = [...src.matchAll(/cast\/([\w-]+)['"]/g)].map((m) => m[1]); }
+  return want.filter((n) => built.has(n) && !imported.includes(n));
 }
 
 /** The limits a scene declares for its text fields: `export const text = { headline: { max_chars: 22, hard_max_chars: 30, max_lines: 2 } }`.
@@ -129,6 +140,9 @@ if (isMain(import.meta.url)) cli(async (argv) => {
       limited = Object.keys(m.text).length;
     }
   }
+  // the cast: a shot that lists cast members uses their components instead of redrawing those objects
+  const castWarn = shot ? await castMissing(src, shot, dir) : [];
+  if (castWarn.length) r.warnings.push(`the shot lists cast member${castWarn.length > 1 ? 's' : ''} ${castWarn.join(', ')} and the scene does not import ${castWarn.length > 1 ? 'them' : 'it'}: use ${castWarn.map((n) => `import ${n} from "../cast/${n}"`).join('; ')} instead of drawing ${castWarn.length > 1 ? 'them' : 'it'} again`);
   if (!a['no-mark'] && shot) try { buildScene(dir, shot.id, 'compiled'); } catch {}
   console.log(`ok check-scene: ${name} ${r.checked ? 'compiles' : 'has a default export (compile not checked: the engine is not installed yet)'} (${r.ms} ms)${limited ? `, limits for ${limited} text field${limited > 1 ? 's' : ''} written` : ''}${r.warnings.length ? `; warning: ${r.warnings.join('; ')}` : ''}`);
 }, HELP);

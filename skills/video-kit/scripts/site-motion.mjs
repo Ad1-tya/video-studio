@@ -23,7 +23,7 @@ const LIBS = [
   ['Barba', /barba/i], ['SplitType', /split-?type|SplitText|splitting\.js/i], ['Webflow interactions', /data-wf-|webflow\.js/i], ['Motion One', /motion\.dev|@motionone/i],
 ];
 
-async function get(url, deadline, max = 1_500_000) {
+export async function get(url, deadline, max = 1_500_000) {
   const left = deadline - Date.now();
   if (left < 300) return '';
   try {
@@ -35,11 +35,11 @@ async function get(url, deadline, max = 1_500_000) {
 
 const ms = (v) => { const m = /^(-?[\d.]+)(ms|s)$/.exec(String(v).trim()); return m ? Math.round(parseFloat(m[1]) * (m[2] === 's' ? 1000 : 1)) : null; };
 const EASE = /cubic-bezier\([^)]*\)|steps\([^)]*\)|linear\([^)]*\)|ease-in-out|ease-in|ease-out|ease|linear|step-start|step-end/;
-const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+export const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const propsOf = (body) => [...new Set([...body.matchAll(/(?:^|[;{\s])([a-z-]+)\s*:/g)].map((m) => m[1]).filter((p) => !p.startsWith('animation') && !p.startsWith('-')))];
 
 /** Balanced-brace blocks: [{ head, body }] at one nesting level. */
-function blocks(css) {
+export function blocks(css) {
   const out = [];
   let depth = 0, start = 0, headStart = 0;
   for (let i = 0; i < css.length; i++) {
