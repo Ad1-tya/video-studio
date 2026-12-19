@@ -23,14 +23,15 @@ export default function Shot({ props }: SceneProps) {
 2. **`useTokens()`**: every colour and font. No hex values, no font names in a scene.
 3. **`useMo()`**: every easing, spring and duration, from the brand's `motion_tokens`. `const p = mo.spring(B.at(1), "snappy")`, `const y = (1 - mo.ease(12 + mo.stagger(i), "base")) * mo.distance`.
 4. **`useBeats()`**: land moves on `B.at(n)`, the big one on `B.hit ?? B.at(4)`; `B.pulse()` and `B.bob(1.2)` keep a hold alive.
-5. **`<Reveal text by="word|char|line" kind="rise|mask|stamp|fade|blur" at={f} | times={[...]} stagger_ms size color accent out style />`**: all type. `times={words.map((_, i) => B.at(i))}` puts words on beats.
+5. **`<FitText field="headline" box={{ w, h, x, y }} size={120} kind at stagger_ms within_ms />`** and **`useText("field")`** → `{ value, words, role, max_chars, ... }`: every word on screen. Never type words; never `<Reveal text="...">` with a literal. `<FitText>` keeps the designed size while the words fit, shrinks to the role's minimum, wraps to `max_lines`. Declare limits in the file: `export const text = { headline: { max_chars, hard_max_chars, max_lines, box_px, size_px } }`.
+5b. **`<Reveal by="word|char|line" kind="rise|mask|stamp|fade|blur" ...>`** is what `<FitText>` draws with (same entrance props); use it directly only with `useText(...).value`. Old form: `<Reveal text by="word|char|line" kind="rise|mask|stamp|fade|blur" at={f} | times={[...]} stagger_ms size color accent out style />`**: all type. `times={words.map((_, i) => B.at(i))}` puts words on beats.
 6. **`useHandoff(id)`** → `{ in, out }`: the shared element's rect on the cut (`in` = from the previous shot, `out` = to the next), exactly as in `shots.json`.
 7. **`useCarryOut(id, restRect, { lead })`** (outgoing: travels to the rect by the cut) and **`useCarryIn(id, restRect)`** (incoming: starts on the rect, springs to its place); draw with **`<Shared rect color />`**, or your own element placed with `rectStyle(rect)` and drawn exactly as the spec's `draw` says.
 8. **Transition wrappers:** `<Push role="in|out" dir>` with `<Pinned>` for the element that stays put; `<MaskIn from={useHandoff(id).in} shape="rect|circle">`; `<GrowFrom from={rect} color p />`; `<Sheet color land={12} />`; `<Through role="in|out" at={[x, y]} depth>`; `<Camera zoom focus>`.
 9. **`useGuards()`**: `G.type(120, "headline")` never goes under the size floor, `G.subject(size)` never under 45% of the short side, `G.fit(16, 10, G.safe)` is the largest box in the safe area.
 10. **Secondary motion:** `<Drift amp={10} period={150} rotate={3}>`, `<Parallax depth={0.4} pan={[x, 0]}>`, `rock(s.frame, landFrame, { amp, fps })`, `slowPush(s.frame, s.dur, 1, 1.04)`, `<Ticker to at dur_ms />`. Something from this list is in every hold.
 
-**Props:** the shot's `props` plus `text`, `media`, `title`, `subtitle`, `logo`. A time written as `"flipAt_s": 1.6` in `shots.json` arrives as `props.flipAt` in frames. Media: `src("img/x.png")` from `P/public/`. Coordinates are frame pixels (1920x1080 for 16:9).
+**Props:** the shot's `props` plus `media`, `logo` (words are never props: they are text fields). A time written as `"flipAt_s": 1.6` in `shots.json` arrives as `props.flipAt` in frames. Media: `src("img/x.png")` from `P/public/`. Coordinates are frame pixels (1920x1080 for 16:9).
 
 **Which side does what, per `in.move`:**
 | move | outgoing shot | incoming shot |

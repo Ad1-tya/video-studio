@@ -32,7 +32,7 @@ The working rules of motion design, condensed. Numbers are at 30 fps. The brand'
 - Enter and exit along the same line of action as the cut's move. Don't reverse direction between neighbouring shots without a reason.
 
 ## Type
-- Type is an object. Set it large (hero lines 10 to 14% of the frame height, nothing under 6%), on a baseline, with tight tracking on big sizes (-1 to -3%) and line height 0.95 to 1.1.
+- Type is an object. Size it for the kind of video (see "Text sizes"): a line that is the subject of the shot is large (10 to 14% of the frame height), a supporting line or label is as small as still reads on a phone, and not everything is big at once. Set it on a baseline, with tight tracking on big sizes (-1 to -3%) and line height 0.95 to 1.1.
 - Reveal by word for sentences, by character for a name or a single word, by line for two or three short lines. Mask-up (the word rises from behind its own baseline) is the calm default; a stamp (scale 1.15 to 1, 4 frames) is for hits.
 - One emphasis per line: colour, weight or a drawn mark, never all three.
 - Words land on beats when the line is short enough: one word per beat or per half beat. The key word lands on the strongest beat.

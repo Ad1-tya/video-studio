@@ -7,13 +7,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, readJson, writeJson, cli } from './lib/json.mjs';
 import { isMain, studioHome } from './lib/paths.mjs';
+import { textProblems, floorPx, isVoiceLed } from './lib/text-rules.mjs';
 
 /** The designed transitions a cut can be named as (in.move; keep in step with IN_MOVES in remotion/shots-to-video.mjs). */
 export const TRANSITIONS = ['object-carry', 'match-cut', 'push-shared', 'colour-wipe', 'mask-reveal', 'camera-through'];
-const HELP = `usage: shots-lint.mjs <project | shots.json> [--out shots-lint.json] [--brand slug] [--history file]
+const HELP = `usage: shots-lint.mjs <project | shots.json> [--out shots-lint.json] [--brand slug] [--history file] [--built] [--type launch]
   prints "ok shots-lint: ..." or "error: shots-lint: N problems: ..." (exit 1); details in <project>/shots-lint.json
-  rules (also: carries without a kind, hero/device under 45% of the frame, headline type under 6%
-  and statement text under 8% of the frame height):
+  rules (also: carries without a kind, hero/device under 45% of the frame, and text under the smallest size that reads
+  on a phone for its role and the kind of video: --type, else shots.json "template", else brief.json "type"; a launch
+  film sizes text by the design, down to the smallest that reads (headline 65 px, sub 40, caption 37, label 28, ui 24
+  at a 1080-high frame; nothing forces supporting text large), a talking head or other voice-led video needs it big
+  (headline 70, caption 54, sub 49, a statement 86)):
+  text is data: on-screen words live in "text": { field: { value, role } } and nowhere else (not a string, not title,
+  subtitle or props); with --built (the scenes are written) every field also has max_chars, hard_max_chars and max_lines;
   every shot is a custom scene: "scene" is its own id (not a stock piece) and "fallback" names the stock piece drawn only if it fails to compile;
   every cut is designed: from the second shot on, "in.move" names it (${TRANSITIONS.join(', ')}) and the shot's
   "handoff": { id, rect: [x, y, w, h] | "full" } is the element it shares with the shot before, where it sits on the cut
@@ -87,7 +93,7 @@ export function bespokeProblems(shots) {
 
 const RATIO_W = { '16x9': 1920, '9x16': 607.5, '4x5': 864, '1x1': 1080 }; // frame width in px at 1080 frame height
 /** Scale checks from the props the scenes accept (sizes are px at a 1080-high frame; only numbers are checked). */
-export function sizeProblems(shots, ratio = '16x9') {
+export function sizeProblems(shots, ratio = '16x9', type = 'launch') {
   const out = [];
   const W = RATIO_W[ratio] ?? 1920;
   const short = Math.min(W, 1080);
@@ -101,17 +107,20 @@ export function sizeProblems(shots, ratio = '16x9') {
     if (phone && sz != null && sz * 2.05 < 0.45 * 1080) out.push(`shot ${s.id}: the phone is ${Math.round(sz * 2.05)} px tall, under 45% of the frame height (486 px): make it bigger`);
     else if (!phone && ((s.hero && kind !== 'statement') || dev) && sz != null && sz < 0.45 * (dev ? W : short)) out.push(`shot ${s.id}: the ${s.hero ? 'hero subject' : 'device'} is ${sz} px, under 45% of the frame (${Math.round(0.45 * (dev ? W : short))} px): make it bigger`);
     const head = num(p.textSize) ?? num(p.titleSize) ?? num(s.type?.size);
-    if (head != null && head < 0.06 * 1080) out.push(`shot ${s.id}: headline type ${head} px is under 6% of the frame height (65 px)`);
+    const hf = floorPx(type, 'headline');
+    if (head != null && head < hf) out.push(`shot ${s.id}: headline type ${head} px is under the smallest headline for a ${type} video (${hf} px)`);
     if (kind === 'statement') {
-      if (sz != null && sz < 0.08 * 1080) out.push(`shot ${s.id}: statement text ${sz} px is under 8% of the frame height (86 px)`);
-      if (num(p.fill) != null && p.fill < 0.5) out.push(`shot ${s.id}: statement fill ${p.fill} leaves the line small; use 0.6 or more, or a size of 86 px or more`);
+      // a statement is the whole shot in a voice-led video (8% of the height); in a launch film the design decides, down to the headline floor
+      const sf = isVoiceLed(type) ? Math.round(0.08 * 1080) : hf;
+      if (sz != null && sz < sf) out.push(`shot ${s.id}: statement text ${sz} px is under the smallest for a ${type} video (${sf} px)`);
+      if (isVoiceLed(type) && num(p.fill) != null && p.fill < 0.5) out.push(`shot ${s.id}: statement fill ${p.fill} leaves the line small; use 0.6 or more, or a size of 86 px or more`);
     }
   }
   return out;
 }
 
 /** lint(shots) -> { problems: [string], stats } */
-export function lint(doc, { endHit = doc.end_hit_s ?? null } = {}) {
+export function lint(doc, { endHit = doc.end_hit_s ?? null, built = false, type = doc.template ?? doc.type ?? 'launch' } = {}) {
   const shots = doc.shots ?? [];
   const problems = [];
   carryKinds = new Map((doc.carry ?? []).map((d) => [d.id, d.kind]));
@@ -160,7 +169,8 @@ export function lint(doc, { endHit = doc.end_hit_s ?? null } = {}) {
   stats.custom = shots.filter((s) => s.fallback && !STOCK.has(s.scene)).length;
   stats.handoffs = shots.filter(hasHandoff).length;
   problems.push(...bespokeProblems(shots));
-  problems.push(...sizeProblems(shots, doc.ratio));
+  problems.push(...sizeProblems(shots, doc.ratio, type));
+  problems.push(...textProblems(shots, { built, type }));
   const end = [...shots].reverse().find(isEnd);
   if (end) {
     const d = lenOf(end, doc.bpm);
@@ -241,14 +251,15 @@ export function readHistory(file) {
 }
 
 if (isMain(import.meta.url)) cli(async (argv) => {
-  const a = parseArgs(argv);
+  const a = parseArgs(argv, { bool: ['built'] });
   if (!a._[0]) throw new Error('usage: shots-lint.mjs <project | shots.json>');
   const p = path.resolve(a._[0]);
   const file = fs.existsSync(p) && fs.statSync(p).isDirectory() ? path.join(p, 'shots.json') : p;
   if (!fs.existsSync(file)) throw new Error(`no shots.json at ${file}`);
   const doc = readJson(file);
   const beats = readJson(path.join(path.dirname(file), 'beats.json'), {});
-  const { problems, warnings, stats } = lint(doc, { endHit: doc.end_hit_s ?? beats.end_hit_s ?? null });
+  const type = a.type ?? doc.template ?? doc.type ?? readJson(path.join(path.dirname(file), 'brief.json'), {}).type ?? 'launch';
+  const { problems, warnings, stats } = lint(doc, { endHit: doc.end_hit_s ?? beats.end_hit_s ?? null, built: a.built === true, type });
   const brand = a.brand ?? doc.brand ?? readJson(path.join(path.dirname(file), 'brand.json'), {}).slug ?? null;
   const orig = originality(doc, brand, readHistory(a.history ? path.resolve(a.history) : path.join(studioHome(), 'history.jsonl')));
   problems.push(...orig.problems);

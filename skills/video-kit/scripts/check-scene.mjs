@@ -8,12 +8,67 @@ import { createRequire } from 'node:module';
 import { parseArgs, readJson, cli } from './lib/json.mjs';
 import { isMain, projectDir, studioHome, kitDir } from './lib/paths.mjs';
 import { buildScene } from './lib/state.mjs';
+import { withLock } from './lib/events.mjs';
+import { writeJson } from './lib/json.mjs';
 
 const HELP = `usage: check-scene.mjs <project> <scene> [--no-mark]
   compiles <project>/custom/scenes/<scene>.tsx with esbuild (the same settings shots-to-video.mjs uses) and checks it
-  has a default export. Prints "ok check-scene: <scene> compiles (<ms> ms)" or "error: check-scene: <what> (<file>:<line>)".
+  has a default export. Text is data: words typed into the scene's JSX fail the check (they come from the shot's "text"
+  fields through useText / FitText), and the scene's own limits (export const text = { field: { max_chars,
+  hard_max_chars, max_lines } }, from its real layout) are written into that shot's text fields in shots.json. Prints "ok check-scene: <scene> compiles (<ms> ms)" or "error: check-scene: <what> (<file>:<line>)".
   Also warns about hard-coded colours. Never bundles or renders.`;
 const EXT = ['.tsx', '.ts', '.jsx', '.js'];
+
+/** Words typed into a scene. Uses the engine's detector (remotion/custom-scenes.mjs findLiteralText) when it is there. */
+export async function literalWords(src) {
+  try {
+    const m = await import(new URL('../remotion/custom-scenes.mjs', import.meta.url).href);
+    if (typeof m.findLiteralText === 'function') return m.findLiteralText(src).literals ?? [];
+  } catch {}
+  const clean = src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/\/\/.*$/gm, '');
+  const out = [];
+  const lineOf = (i) => clean.slice(0, i).split('\n').length;
+  for (const m of clean.matchAll(/>\s*([^<>{}=;()]*\p{L}{2,}[^<>{}=;()]*)<\//gu)) out.push({ line: lineOf(m.index), text: m[1].trim(), where: 'jsx' });
+  for (const m of clean.matchAll(/\b(text|title|subtitle|label|caption|lines|words)=(["'])([^"']*\p{L}{2,}[^"']*)\2/gu)) out.push({ line: lineOf(m.index), text: m[3], where: `prop:${m[1]}` });
+  return out;
+}
+
+/** The limits a scene declares for its text fields: `export const text = { headline: { max_chars: 22, hard_max_chars: 30, max_lines: 2 } }`.
+ *  Returns the object, null when there is no such export, or throws when it is not a plain literal. */
+export function declaredLimits(src) {
+  const m = /export\s+const\s+text\s*(?::[^=]+)?=\s*\{/.exec(src);
+  if (!m) return null;
+  let i = m.index + m[0].length - 1, depth = 0, end = -1;
+  for (; i < src.length; i++) { if (src[i] === '{') depth++; else if (src[i] === '}' && --depth === 0) { end = i; break; } }
+  if (end < 0) throw new Error('export const text is not closed');
+  const lit = src.slice(m.index + m[0].length - 1, end + 1).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    .replace(/'([^'\\]*)'/g, '"$1"').replace(/([{,]\s*)([A-Za-z_][\w-]*)\s*:/g, '$1"$2":').replace(/,(\s*[}\]])/g, '$1');
+  try { return JSON.parse(lit); } catch { throw new Error('export const text must be a plain object of numbers: { field: { max_chars, hard_max_chars, max_lines } }'); }
+}
+
+const LIMITS = ['max_chars', 'hard_max_chars', 'max_lines'];
+/** Check a scene's text against its shot and return the shot's text fields with the limits filled in.
+ *  -> { problems: [string], text } */
+export function mergeLimits(shot, limits) {
+  const fields = shot?.text && typeof shot.text === 'object' ? shot.text : {};
+  const names = Object.keys(fields);
+  const problems = [];
+  if (!names.length) return { problems, text: null };
+  if (!limits) return { problems: [`the shot has text fields (${names.join(', ')}) and the scene declares no limits: add export const text = { ${names[0]}: { max_chars, hard_max_chars, max_lines } } from your real layout`], text: null };
+  const text = {};
+  for (const n of names) {
+    const l = limits[n];
+    if (!l) { problems.push(`no limits for text field "${n}" in export const text`); continue; }
+    const miss = LIMITS.filter((k) => !(Number.isInteger(l[k]) && l[k] > 0));
+    if (miss.length) { problems.push(`text field "${n}" lacks ${miss.join(', ')}`); continue; }
+    if (l.hard_max_chars < l.max_chars) { problems.push(`text field "${n}": hard_max_chars ${l.hard_max_chars} is under max_chars ${l.max_chars}`); continue; }
+    const len = [...String(fields[n].value ?? '')].length;
+    if (len > l.hard_max_chars) { problems.push(`text field "${n}": the words are ${len} characters and your hard limit is ${l.hard_max_chars}: the layout must hold the words it was given`); continue; }
+    text[n] = { ...fields[n], max_chars: l.max_chars, hard_max_chars: l.hard_max_chars, max_lines: l.max_lines, ...(l.box_px ? { box_px: l.box_px } : {}), ...(typeof l.size_px === 'number' ? { size_px: l.size_px } : {}) };
+  }
+  for (const n of Object.keys(limits)) if (!fields[n]) problems.push(`export const text names "${n}", which is not a text field of this shot (${names.join(', ')})`);
+  return { problems, text: problems.length ? null : text };
+}
 
 /** { ok, error?, warnings: [string], ms, checked } for one scene file. `checked` is false when esbuild is not installed yet. */
 export function checkScene(file) {
@@ -51,9 +106,29 @@ if (isMain(import.meta.url)) cli(async (argv) => {
   if (!file) throw new Error(`check-scene: no custom/scenes/${name}.tsx in ${dir}`);
   const r = checkScene(file);
   if (!r.ok) throw new Error(`check-scene: ${name}: ${r.error}`);
-  if (!a['no-mark']) {
-    const shot = (readJson(path.join(dir, 'shots.json'), {}).shots ?? []).find((s) => s.scene === name);
-    if (shot) try { buildScene(dir, shot.id, 'compiled'); } catch {}
+  // text is data: no words typed into the scene, and the scene's limits go into the shot's text fields
+  const src = fs.readFileSync(file, 'utf8');
+  const words = await literalWords(src);
+  if (words.length) throw new Error(`check-scene: ${name}: words typed into the scene (${words.slice(0, 4).map((w) => `line ${w.line} "${w.text.slice(0, 30)}"`).join(', ')}): read them from the shot's text fields with useText / FitText`);
+  const shotsFile = path.join(dir, 'shots.json');
+  const shot = (readJson(shotsFile, {}).shots ?? []).find((s) => s.scene === name);
+  let limited = 0;
+  if (shot) {
+    let limits;
+    try { limits = declaredLimits(src); } catch (e) { throw new Error(`check-scene: ${name}: ${e.message}`); }
+    const m = mergeLimits(shot, limits);
+    if (m.problems.length) throw new Error(`check-scene: ${name}: ${m.problems.join('; ')}`);
+    if (m.text) {
+      // every worker checks its own scene at the same time: change only this shot's limits, under a lock
+      withLock(shotsFile, () => {
+        const doc = readJson(shotsFile);
+        const s = doc.shots.find((x) => x.scene === name);
+        for (const [n, t] of Object.entries(m.text)) if (s.text?.[n]) Object.assign(s.text[n], { max_chars: t.max_chars, hard_max_chars: t.hard_max_chars, max_lines: t.max_lines, ...(t.box_px ? { box_px: t.box_px } : {}), ...(t.size_px != null ? { size_px: t.size_px } : {}) });
+        writeJson(shotsFile, doc);
+      });
+      limited = Object.keys(m.text).length;
+    }
   }
-  console.log(`ok check-scene: ${name} ${r.checked ? 'compiles' : 'has a default export (compile not checked: the engine is not installed yet)'} (${r.ms} ms)${r.warnings.length ? `; warning: ${r.warnings.join('; ')}` : ''}`);
+  if (!a['no-mark'] && shot) try { buildScene(dir, shot.id, 'compiled'); } catch {}
+  console.log(`ok check-scene: ${name} ${r.checked ? 'compiles' : 'has a default export (compile not checked: the engine is not installed yet)'} (${r.ms} ms)${limited ? `, limits for ${limited} text field${limited > 1 ? 's' : ''} written` : ''}${r.warnings.length ? `; warning: ${r.warnings.join('; ')}` : ''}`);
 }, HELP);

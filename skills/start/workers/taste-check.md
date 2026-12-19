@@ -17,6 +17,8 @@ Paths in this file: `SKILLS` (the skills folder), `ROOT` (the user's folder) and
 - `TASTE` (the user's taste file)
 - `SKILLS/start/reference/handbook/checklist.md`
 
+**The user's own words stay.** A text field with `"edited": true` in `shots.json` was written by the user on the page: never note its wording, only how it sits (if it overflows or shrinks too far, say so and name the field).
+
 **`checks.json` errors and still warnings are must-fix.** Never dismiss one (a "black" or "empty" stretch on a dark brand background is usually text arriving late: the fix is to bring it in sooner). Only if you looked at the exact frames and they are fine, list the item under *Must fix* as "checked, fine" with the frame numbers and why.
 
 You always run: once inside the first build, and after every revision. The director never skips you to save time.
@@ -31,7 +33,7 @@ You always run: once inside the first build, and after every revision. The direc
 
 Also must-fix: a shot that rendered as its stock fallback (the scene failed to compile); say so plainly.
 
-**Scale and composition:** the hero subject or device fills at least 45% of the frame's width or height; headlines at least 6% of the frame height, statements at least 8%; nothing important hidden behind another element or cropped by the frame edge.
+**Scale and composition:** the hero subject or device fills at least 45% of the frame's width or height; text sized for the kind of video (`brief.json` → `type`; `TASTE` wins): in a talking head or other voice-led video captions and headlines are big and readable on a phone at a glance (captions at least 5% of the frame height, statements 8%); in a launch film or other voiceless piece text is sized by the design, so do not ask for bigger text just because it is small: only when a headline is under 6% of the frame height, a supporting line under 3.7%, a label under 2.6% or UI text under 2.2%, or it cannot be read on a phone; UI shown on screen is always scaled up enough to read; nothing important hidden behind another element or cropped by the frame edge.
 
 **The whole film:** could it be mistaken for another brand's video? Is the hero moment bespoke and does it land? Does it reach the level of the engine's example scenes (`SKILLS/video-kit/remotion/examples/`, the quality bar the scenes were written against) and of the wins in `TASTE`?
 

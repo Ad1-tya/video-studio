@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpDir, rm } from './helpers.mjs';
+import { textProblems, floorPx, sizeRule, editedFields, DESIGN_FLOORS } from '../lib/text-rules.mjs';
 import { lint, originality, overlap, tokens, bespokeProblems, siteMotion, TRANSITIONS } from '../shots-lint.mjs';
 
 const script = path.resolve(import.meta.dirname, '..', 'shots-lint.mjs');
@@ -103,8 +104,18 @@ test('shots-lint: a carry without a kind, too many custom scenes and small sizes
   text = lint(small).problems.join('\n');
   assert.match(text, /shot 3: the device is 600 px/);
   assert.match(text, /shot 3: headline type 40 px/);
-  assert.match(text, /shot 5: statement text 60 px/);
+  // a launch film sizes text by the design: a small fill is fine and a statement only has to pass the headline floor
+  assert.match(text, /shot 5: statement text 60 px is under the smallest for a launch video \(65 px\)/);
+  assert.doesNotMatch(text, /statement fill/);
+  small.shots[4] = { ...small.shots[4], props: { size: 70 } };
+  assert.doesNotMatch(lint(small).problems.join('\n'), /shot 5/);
+  // a talking head needs it big
+  small.shots[2] = { ...small.shots[2], props: { textSize: 66 } };
+  text = lint({ ...small, template: 'talking-head' }).problems.join('\n');
+  assert.match(text, /shot 5: statement text 70 px is under the smallest for a talking-head video \(86 px\)/);
   assert.match(text, /shot 1: statement fill 0.4/);
+  assert.match(text, /shot 3: headline type 66 px is under the smallest headline for a talking-head video \(70 px\)/);
+  assert.doesNotMatch(lint({ ...small, template: 'launch' }).problems.join('\n'), /shot 3: headline type/);
   const big = { ...GOOD, shots: GOOD.shots.map((s) => ({ ...s })) };
   big.shots[2] = { ...big.shots[2], props: { device: 'laptop', size: 1500, textSize: 72 } };
   assert.deepEqual(lint(big).problems, []);
@@ -190,4 +201,41 @@ test('shots-lint: notes when the site has high-impact motion and no shot uses it
     const ok = spawnSync(process.execPath, [script, d, '--history', path.join(d, 'none.jsonl')], { encoding: 'utf8' });
     assert.match(ok.stdout, /^ok shots-lint: .*1 note: the site moves/, ok.stdout);
   } finally { rm(d); }
+});
+
+test('text is data: words live in text fields with a role; limits are required once the scenes are built', () => {
+  const withText = (text, extra = {}) => ({ ...GOOD, shots: GOOD.shots.map((s, i) => (i === 1 ? { ...s, text, ...extra } : s)) });
+  assert.deepEqual(lint(withText({ headline: { value: 'Say what you need', role: 'headline' } })).problems, []);
+  assert.deepEqual(lint(withText({})).problems, [], 'a shot without words');
+  let t = lint(withText('Say what you need')).problems.join('\n');
+  assert.match(t, /shot 2: on-screen words outside "text" \(text \(a plain string\)\)/);
+  t = lint(withText({ headline: { value: 'Hi', role: 'headline' } }, { title: 'Old', props: { subtitle: 'Also old', size: 90 } })).problems.join('\n');
+  assert.match(t, /shot 2: on-screen words outside "text" \(title, props\.subtitle\)/);
+  t = lint(withText({ a: { value: 'Hi' }, b: 'Hi', c: { value: 'x', role: 'shout' } })).problems.join('\n');
+  assert.match(t, /text\.a has no role/);
+  assert.match(t, /text\.b needs \{ "value"/);
+  assert.match(t, /text\.c has no role/);
+  // before the scenes exist no limits are asked for; with --built they are
+  const noLimits = withText({ headline: { value: 'Say what you need', role: 'headline' } });
+  assert.match(lint(noLimits, { built: true }).problems.join('\n'), /shot 2: text\.headline lacks its limits \(max_chars, hard_max_chars, max_lines\)/);
+  const ok = withText({ headline: { value: 'Say what you need', role: 'headline', max_chars: 22, hard_max_chars: 30, max_lines: 2, edited: true, original: 'Say it' } });
+  assert.deepEqual(lint(ok, { built: true }).problems, []);
+  assert.match(lint(withText({ h: { value: 'Say what you need', role: 'headline', max_chars: 22, hard_max_chars: 12, max_lines: 1 } })).problems.join('\n'), /hard_max_chars 12 is under max_chars 22[\s\S]*17 characters, over its hard limit of 12/);
+  assert.deepEqual(editedFields(ok.shots), [{ shot: 2, field: 'headline', value: 'Say what you need' }]);
+});
+
+test('text size floors depend on the kind of video and the role', () => {
+  assert.deepEqual([floorPx('launch', 'headline'), floorPx('launch', 'label'), floorPx('launch', 'caption')], [65, 28, 37]);
+  assert.deepEqual([floorPx('talking-head', 'headline'), floorPx('talking-head', 'label'), floorPx('talking-head', 'caption')], [70, 32, 54]);
+  const shots = [{ id: 1, text: { note: { value: 'Open source', role: 'label', size_px: 30 }, cap: { value: 'so we built it', role: 'caption', size_px: 40 } } }];
+  assert.deepEqual(textProblems(shots, { type: 'launch' }), [], 'a launch film may keep labels and captions small');
+  const t = textProblems(shots, { type: 'talking-head' }).join('\n');
+  assert.match(t, /text\.note: 30 px is under the smallest label size for a talking-head video \(32 px/);
+  assert.match(t, /text\.cap: 40 px is under the smallest caption size for a talking-head video \(54 px/);
+  // the launch floors are the engine's own FitText minimums
+  let fit = ''; try { fit = fs.readFileSync(path.resolve(import.meta.dirname, '..', '..', 'remotion', 'src', 'toolkit', 'fit.ts'), 'utf8'); } catch {}
+  const m = /ROLE_MIN[^=]*=\s*(\{[^}]*\})/.exec(fit);
+  if (m) assert.deepEqual(DESIGN_FLOORS, Function(`return (${m[1]})`)());
+  assert.match(sizeRule('launch'), /size text by the design[\s\S]*Do not blow everything up/);
+  assert.match(sizeRule('talking-head'), /captions and headlines are big/);
 });

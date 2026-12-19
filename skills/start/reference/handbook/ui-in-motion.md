@@ -39,7 +39,7 @@ Sources: GitHub brand motion principles (show product UI accurately, minimal abs
 - One subject per shot, filling at least 60% of the frame. A dashboard at 1000 px wide in a 1920 frame reads as tiny: crop it.
 - Crop to the part that matters with the device's `focus` (the screen region to show), instead of shrinking the whole page; a card's `crop` is in pixels of the source image (see `pieces.md`).
 - Device `size` is the frame's **width**; a phone is about 2.05 times as tall as wide, so a phone near 500 px wide already fills the height. Give a device headline its own space (`top`/`textPos`) so the device doesn't cover it.
-- Type big: hero lines 10 to 14% of the frame height, headlines at least 6%.
+- Size type for the kind of video: in a launch film a hero line is 10 to 14% of the frame height when it is the subject and headlines at least 6%, while supporting lines and labels stay as small as still reads on a phone; UI text is scaled up until it reads.
 - Carry the motif across shots with the `draw` overlays (strokes, underlines, strikes drawn over cards and the end card).
 - Nothing near-static for more than 2 s: a slow push over a still screen is still static; add a scroll, a highlight, a cursor-free click, or cut.
 

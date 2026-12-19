@@ -111,6 +111,8 @@ Every word is a field of the shot in `shots.json`:
   "stat":     { "value": "248", "role": "number", "max_chars": 4, "hard_max_chars": 6, "max_lines": 1 }
 }
 ```
+**Where you write the limits:** in your scene file, never in `shots.json` (your neighbours are being written at the same moment): `export const text = { headline: { max_chars: 32, hard_max_chars: 48, max_lines: 3, box_px: [960, 480], size_px: 128 } };` with one entry per field of your shot. `node KIT/scripts/check-scene.mjs P <scene>` checks them (every field has limits, the given words fit the hard limit) and writes them into the shot's `text` fields.
+
 You set the limits from your layout: `max_chars` = the longest text that still renders exactly as designed,
 `hard_max_chars` = the most the box can take at the role's minimum size, `max_lines` = lines the layout has room for.
 `box_px` `[w, h]` and `size_px` (the designed font size at a 1080 frame) are optional: write them and `<FitText>`

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { parseArgs, readJson, cli } from './lib/json.mjs';
 import { isMain, projectDir, kitDir } from './lib/paths.mjs';
 import { buildScenes } from './lib/state.mjs';
+import { sizeRule } from './lib/text-rules.mjs';
 
 const HELP = `usage: scene-pack.mjs <project> [--taste file] [--type launch]
   writes <project>/scene-pack.md and <project>/pack/shot-<id>.md from brand.json, treatment.md, look.md, shots.json,
@@ -42,16 +43,17 @@ export function tasteRules(text, type = 'launch', max = 70) {
 
 const HARD = `1. **You never render and never bundle.** No \`render.mjs\`, no \`shots-to-video.mjs\`, no stills, no \`npx remotion\`. Your only check is \`check-scene.mjs\` (about a second). The director renders once when every scene is in.
 2. **One file, yours alone:** \`P/custom/scenes/<scene>.tsx\`. Touch nothing else: not \`shots.json\`, not \`video.json\`, not another scene, no shared files, nothing under the skills folder.
-3. **One subject, filling at least 60% of the frame.** Big type: hero lines 10 to 14% of the frame height, nothing under 6%.
-4. **No flat coloured card with centred text.** A subject that does something, and at least two layers that move differently.
-5. **No static screenshot.** Where the product or the site is shown, draw it live (real text, real cards, real states, moving as the site moves). A screenshot is allowed only as a moving, cropped subject (a push into the part that matters, in a device or on a tilted plane), never as a flat still, and never where the pack says the site itself moves.
-6. **Nothing near-static for more than 2 s.** Something meaningful changes at least every 2 s; a slow push over a still layout does not count.
-7. **The motif is visible in this shot** and does the job the treatment gives it here.
-8. **The cuts join on the shared element:** on the cut frame it sits exactly on the hand-off rect, drawn exactly as the spec says, on your side as on your neighbour's. Never swap the named move for a plain cut or a cross-fade.
-9. **Moves land on the beats** listed for your shot; the big one on the hit.
-10. **Everything from the brand:** colours, fonts, easing, springs and durations through the toolkit. No hex values, no font names, nothing from the brand's \`dont\` list, no gradients unless the brand uses them, no tagline or helper text.
-11. **No empty frames:** the subject is on screen within 3 frames of the cut.
-12. **Could any brand run this shot?** If yes, rebuild it from this brand's product, shapes and signature motion.`;
+3. **One subject, filling at least 60% of the frame.** Text is sized as "Text sizes" below says for this kind of video.
+4. **You never type words.** Every word on screen is one of your shot's text fields, read with \`useText("<field>")\` and drawn with \`<FitText field="<field>">\`: the user edits them from a list and your scene must take the new words without you. Your file declares each field's limits from your real layout: \`export const text = { <field>: { max_chars, hard_max_chars, max_lines, box_px?, size_px? } }\` (\`max_chars\`: the longest text that still renders exactly as designed; \`hard_max_chars\`: the most the box takes at the role's smallest size; \`max_lines\`: the lines the layout has room for). The check fails on words in your JSX and on a field without limits, and writes the limits into the shot list. Time reveals from the words that are there (\`within_ms\`, \`times={(i, count) => ...}\`), never from a fixed word count.
+5. **No flat coloured card with centred text.** A subject that does something, and at least two layers that move differently.
+6. **No static screenshot.** Where the product or the site is shown, draw it live (real text, real cards, real states, moving as the site moves). A screenshot is allowed only as a moving, cropped subject (a push into the part that matters, in a device or on a tilted plane), never as a flat still, and never where the pack says the site itself moves.
+7. **Nothing near-static for more than 2 s.** Something meaningful changes at least every 2 s; a slow push over a still layout does not count.
+8. **The motif is visible in this shot** and does the job the treatment gives it here.
+9. **The cuts join on the shared element:** on the cut frame it sits exactly on the hand-off rect, drawn exactly as the spec says, on your side as on your neighbour's. Never swap the named move for a plain cut or a cross-fade.
+10. **Moves land on the beats** listed for your shot; the big one on the hit.
+11. **Everything from the brand:** colours, fonts, easing, springs and durations through the toolkit. No hex values, no font names, nothing from the brand's \`dont\` list, no gradients unless the brand uses them, no tagline or helper text.
+12. **No empty frames:** the subject is on screen within 3 frames of the cut.
+13. **Could any brand run this shot?** If yes, rebuild it from this brand's product, shapes and signature motion.`;
 
 export function buildPack(dir, { taste, type } = {}) {
   const brand = readJson(path.join(dir, 'brand.json'), {});
@@ -68,12 +70,14 @@ export function buildPack(dir, { taste, type } = {}) {
   const cast = new Map();
   for (const s of shotsDoc.shots) for (const id of [s.site_motion ?? s.props?.site_motion ?? []].flat()) cast.set(id, [...(cast.get(id) ?? []), s.id]);
   const motionText = motion.length ? motion.map((m) => `- **\`${m.id}\`** (${m.impact ?? 'medium'}${cast.has(m.id) ? `, in shot ${cast.get(m.id).join(', ')}` : ''}): ${m.what}. Trigger: ${m.trigger ?? '-'}; ${m.duration_ms ?? '?'} ms, ${m.easing ?? 'no easing recorded'}; animates ${(m.properties ?? []).join(', ') || '-'}. Rebuild: ${m.recreate ?? '-'}`).join('\n') : '';
-  const tasteText = taste ? tasteRules(read(path.resolve(taste)), type ?? shotsDoc.template ?? 'launch').replace(/^#{1,6}\s/gm, '### ') : '';
+  const kind = type ?? shotsDoc.template ?? readJson(path.join(dir, 'brief.json'), {}).type ?? 'launch';
+  const tasteText = taste ? tasteRules(read(path.resolve(taste)), kind).replace(/^#{1,6}\s/gm, '### ') : '';
   const ex = path.join(kitDir(), 'remotion', 'examples', 'launch', 'custom', 'scenes');
   const pack = [
     '# Scene pack', '',
     'Everything you need to write your scene. Read this file and your shot file; nothing else, except one example scene.', '',
     '## Hard rules (a scene that breaks one is not done)', '', HARD, '',
+    `## Text sizes\n\n${sizeRule(kind)} The user's taste file wins where it says otherwise.\n`,
     '## The brand', '', brand.signature_motion ? `**Signature motion:** ${brand.signature_motion}\n` : '', '```json', oneLine(tokens), '```', '',
     motionText ? `## How the site itself moves\n\nThe brand's own motion, read from its site. A shot that is cast with one of these (its shot file says so) rebuilds that motion in code with the brand's real elements, timings and easing. Other shots may borrow the easing and the feel.\n\n${motionText}\n` : '',
     '## The treatment', '', read(path.join(dir, 'treatment.md')) || '(no treatment.md)', '',
@@ -105,7 +109,7 @@ export function buildPack(dir, { taste, type } = {}) {
       a != null && b != null ? `**Time:** ${a} s to ${b} s of the film = ${Math.round((b - a) * fps)} frames at ${fps} fps (\`dur\`).` : '',
       s.note ? `**What happens:** ${s.note}` : '',
       words?.story ? `**Story:** ${words.story}` : '',
-      words?.titles?.length ? `**On-screen words (exact):** ${words.titles.map((t) => `"${t.text}" at ${a != null ? +(t.t_s - a).toFixed(2) : t.t_s} s into the shot`).join('; ')}` : s.text ? `**On-screen words (exact):** "${s.text}"` : '**On-screen words:** none',
+      s.text && typeof s.text === 'object' ? (Object.keys(s.text).length ? `**Text fields (the only words on screen; read each with \`useText\` / \`<FitText field>\`, never type them):** ${Object.entries(s.text).map(([f, t]) => `\`${f}\` (${t.role}): "${String(t.value).replace(/\n/g, '\\n')}"${t.edited ? ' **(written by the user: the scene must show it exactly)**' : ''}`).join('; ')}. Declare limits for every one of them in \`export const text\`.` : '**Text fields:** none; this shot has no words.') : words?.titles?.length ? `**On-screen words (exact):** ${words.titles.map((t) => `"${t.text}" at ${a != null ? +(t.t_s - a).toFixed(2) : t.t_s} s into the shot`).join('; ')}` : s.text ? `**On-screen words (exact):** "${s.text}"` : '**On-screen words:** none',
       `**Beats inside this shot** (seconds from its start): ${inside.length ? inside.join(', ') : bpm ? `every ${(60 / bpm).toFixed(2)} s` : 'none listed'}${hits.length ? `. **Hit at ${hits.join(', ')}**: the big move lands there` : ''}`,
       ...[s.site_motion ?? s.props?.site_motion ?? []].flat().map((id) => { const m = motion.find((x) => x.id === id); return m ? `**This shot uses the site's own motion \`${id}\`:** ${m.what}. ${m.duration_ms ?? '?'} ms, ${m.easing ?? 'no easing recorded'}, animates ${(m.properties ?? []).join(', ') || '-'}${m.keyframes ? `; keyframes: \`${m.keyframes}\`` : ''}. Where: ${m.where?.url ?? ''} ${m.where?.selector ?? ''}. **Rebuild it in code** with the real elements (live-drawn UI, real text, the real easing): ${m.recreate ?? ''}${frames(m).length ? ` Frames of it to look at (open at most 3): ${frames(m).map((f) => `\`${f}\``).join(', ')}` : ''}` : ''; }),
       s.hero ? '**This is the hero moment of the film.** Make it the best few seconds.' : '', s.signature ? '**This shot carries the signature move.**' : '', '',

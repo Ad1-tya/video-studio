@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpDir, rm } from './helpers.mjs';
 import { tasteRules } from '../scene-pack.mjs';
-import { checkScene } from '../check-scene.mjs';
+import { checkScene, declaredLimits, mergeLimits, literalWords } from '../check-scene.mjs';
 
 const pack = path.resolve(import.meta.dirname, '..', 'scene-pack.mjs');
 const check = path.resolve(import.meta.dirname, '..', 'check-scene.mjs');
@@ -13,7 +13,7 @@ const run = (...a) => spawnSync(process.execPath, a, { encoding: 'utf8' });
 
 const SHOTS = { fps: 30, template: 'launch', shots: [
   { id: 1, scene: 'acme-open', fallback: 'statement', start_s: 0, end_s: 2, text: 'Say it', note: 'The ring rolls in. Then it stops' },
-  { id: 2, scene: 'acme-ring', fallback: 'device', start_s: 2, end_s: 5, in: { move: 'object-carry', ms: 400 }, handoff: { id: 'ring', rect: [760, 340, 400, 400], r: 200, color: 'accent' }, hero: true },
+  { id: 2, scene: 'acme-ring', fallback: 'device', text: { headline: { value: 'Open up', role: 'headline', edited: true }, kicker: { value: 'New', role: 'label' } }, start_s: 2, end_s: 5, in: { move: 'object-carry', ms: 400 }, handoff: { id: 'ring', rect: [760, 340, 400, 400], r: 200, color: 'accent' }, hero: true },
   { id: 3, scene: 'acme-end', fallback: 'end-card', site_motion: 'kf-marquee', start_s: 5, end_s: 8, in: { move: 'colour-wipe' }, handoff: { id: 'ring', rect: 'full' } },
 ] };
 
@@ -40,7 +40,9 @@ test('scene-pack writes one pack and one file per shot, with the same hand-off s
     assert.match(s1, /You are the \*\*outgoing\*\* side/);
     assert.match(s1, /first shot: no cut into it/);
     assert.match(s2, /You are the \*\*incoming\*\* side/);
-    assert.match(s2, /"Open up" at 0\.5 s into the shot/);
+    assert.match(s2, /Text fields \(the only words on screen[^\n]*`headline` \(headline\): "Open up" \*\*\(written by the user[^\n]*`kicker` \(label\): "New"/);
+    assert.match(p, /You never type words/);
+    assert.match(p, /## Text sizes\n\nThis is a launch film with no voice to follow: size text by the design/);
     assert.match(s2, /90 frames at 30 fps/);
     assert.match(s2, /Beats inside this shot.*: 0, 0\.5, 1, 1\.5, 2, 2\.5\. \*\*Hit at 1\*\*/);
     assert.match(s2, /hero moment/);
@@ -79,7 +81,7 @@ test('check-scene: a default export is required, colours are warned about, and t
     let r = run(check, d, 'acme-ring');
     assert.equal(r.status, 1);
     assert.match(r.stdout, /^error: check-scene: acme-ring: no default export/);
-    fs.writeFileSync(f, 'import React from "react";\nexport default function Ring() { return <div style={{ color: "#ff0000" }} />; }\n');
+    fs.writeFileSync(f, 'import React from "react";\nexport const text = { headline: { max_chars: 8, hard_max_chars: 12, max_lines: 1 }, kicker: { max_chars: 4, hard_max_chars: 6, max_lines: 1 } };\nexport default function Ring() { return <div style={{ color: "#ff0000" }} />; }\n');
     r = run(check, d, 'acme-ring');
     assert.match(r.stdout, /^ok check-scene: acme-ring (compiles|has a default export)/);
     assert.match(r.stdout, /warning: hard-coded colours "#ff0000"/);
@@ -87,8 +89,44 @@ test('check-scene: a default export is required, colours are warned about, and t
     assert.deepEqual([sc.status, sc.pct], ['compiled', 90]);
     if (checkScene(f).checked) { // the engine is installed: a syntax error is caught
       fs.writeFileSync(f, 'export default function Ring() { return <div>; }\n');
-      assert.match(run(check, d, 'acme-ring').stdout, /^error: check-scene: acme-ring: .*\(acme-ring\.tsx:1\)/);
+      assert.match(run(check, d, 'acme-ring').stdout, /^error: check-scene: acme-ring: .*\(acme-ring\.tsx:\d\)/);
     }
     assert.match(run(check, d, 'nope').stdout, /^error: check-scene: no custom\/scenes\/nope\.tsx/);
   } finally { rm(d); }
+});
+
+test('check-scene: words typed into a scene fail; the scene\'s declared limits are written into the shot\'s text fields', async () => {
+  const d = tmpDir('checktext');
+  try {
+    fs.mkdirSync(path.join(d, 'custom', 'scenes'), { recursive: true });
+    const shots = { shots: [
+      { id: 1, scene: 'acme-open', fallback: 'statement', text: { headline: { value: 'Say what you need', role: 'headline' }, kicker: { value: 'New', role: 'label', edited: true } } },
+      { id: 2, scene: 'acme-two', fallback: 'statement', text: { line: { value: 'Other', role: 'sub' } } },
+    ] };
+    fs.writeFileSync(path.join(d, 'shots.json'), JSON.stringify(shots));
+    const f = path.join(d, 'custom', 'scenes', 'acme-open.tsx');
+    const head = 'import React from "react";\n';
+    fs.writeFileSync(f, head + 'export default function S() { return <div>Say what you need</div>; }\n');
+    assert.ok((await literalWords(fs.readFileSync(f, 'utf8'))).length >= 1);
+    let r = run(check, d, 'acme-open');
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /^error: check-scene: acme-open: words typed into the scene \(line 2 "Say what you need"\)/);
+    const body = 'export default function S(p: any) { return <div className="row">{p.props.headline}</div>; }\n';
+    fs.writeFileSync(f, head + body);
+    assert.match(run(check, d, 'acme-open').stdout, /^error: check-scene: acme-open: the shot has text fields \(headline, kicker\) and the scene declares no limits/);
+    fs.writeFileSync(f, head + "export const text = { headline: { max_chars: 22, hard_max_chars: 30, max_lines: 2, size_px: 120 } };\n" + body);
+    assert.match(run(check, d, 'acme-open').stdout, /^error: check-scene: acme-open: no limits for text field "kicker"/);
+    fs.writeFileSync(f, head + "export const text = {\n  headline: { max_chars: 22, hard_max_chars: 30, max_lines: 2, size_px: 120 }, // the big line\n  kicker: { max_chars: 8, hard_max_chars: 12, max_lines: 1 },\n};\n" + body);
+    r = run(check, d, 'acme-open');
+    assert.match(r.stdout, /^ok check-scene: acme-open .*limits for 2 text fields written/, r.stdout);
+    const out = JSON.parse(fs.readFileSync(path.join(d, 'shots.json'), 'utf8')).shots;
+    assert.deepEqual(out[0].text.headline, { value: 'Say what you need', role: 'headline', max_chars: 22, hard_max_chars: 30, max_lines: 2, size_px: 120 });
+    assert.deepEqual(out[0].text.kicker, { value: 'New', role: 'label', edited: true, max_chars: 8, hard_max_chars: 12, max_lines: 1 }, 'the user\'s words and the edited mark are kept');
+    assert.deepEqual(out[1], shots.shots[1], 'other shots are untouched');
+  } finally { rm(d); }
+  assert.equal(declaredLimits('export default 1;'), null);
+  assert.throws(() => declaredLimits('export const text = { a: { max_chars: N } };'), /plain object/);
+  const m = mergeLimits({ text: { a: { value: 'A very long line of words', role: 'sub' } } }, { a: { max_chars: 10, hard_max_chars: 12, max_lines: 1 }, b: { max_chars: 1, hard_max_chars: 1, max_lines: 1 } });
+  assert.match(m.problems.join('\n'), /the words are 25 characters and your hard limit is 12/);
+  assert.match(m.problems.join('\n'), /names "b", which is not a text field/);
 });
