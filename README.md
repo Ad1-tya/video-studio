@@ -22,22 +22,67 @@ Or skip the command and say what you want: "make a launch video for my app".
 
 The studio page opens by itself. Every message from Claude during a video ends with its link (`Studio: http://127.0.0.1:…`), and typing `/start` again reopens the video you were working on.
 
-**First run.** `/start` asks once: "To make videos I need to install a few free tools (about 850 MB, no password)". On
-yes it installs them in the background (the video engine, ffmpeg and a headless Chrome, into `~/.video-studio`) and
-carries on with your brief while it works. Nothing else on your machine changes. Extras such as speech
-transcription or downloading reference videos are only offered when a video needs them.
+**First run.** `/start` asks once before installing the tools it needs, and once whether you make videos for a
+company of 4 or more people without a Remotion licence (that picks the engine). On yes it installs in the
+background and carries on with your brief while it works, into `~/.video-studio`: the video engine (Remotion) and
+a headless Chrome for it. For ffmpeg it uses a full ffmpeg already on your machine when it finds one, and
+otherwise installs `ffmpeg-static`. Nothing else on your machine changes. Extras such as speech transcription or
+downloading reference videos are only offered when a video needs them.
 
 ## The studio page
 
-`/start` opens one local page that stays open for the whole video: your brief, the brand, the direction and music,
-the script, a preview with timeline comments, and the final file. Behind it, Claude briefs workers to read,
-search and build, so the page shows progress while you decide. Prefer the terminal? Say so and it asks in chat.
+`/start` opens one local page that stays open for the whole video. You go through it in order:
+
+1. **Brief.** What the video is for, who it is for, the length and the format.
+2. **Brand, direction and music.** One approval. The direction, the music and the brand appear as they are ready,
+   so you can start reading while the rest finishes. If none of the tracks fits, describe the music you want and
+   the studio searches for it.
+3. **Build.** Progress by step and by scene. The script is shown as a story and can be edited while the video
+   builds.
+4. **Feedback.** A preview Claude has already reviewed and fixed once. Leave timeline comments on moments and
+   ranges. The Text tab changes on-screen words without Claude, within the length each text field allows. Notes
+   are applied in place and the new preview swaps in.
+5. **Final.** The finished files.
+
+Prefer the terminal? Say so and Claude asks the same questions in chat.
+
+## What happens behind it
+
+- A director (Claude) briefs workers that run in parallel: they read the site, search for music and build.
+- The site's own motion and its recurring objects are captured and rebuilt as shared components, so scenes reuse
+  them instead of redrawing them.
+- Every shot is a hand-written Remotion scene. Sonnet writes the scenes, Opus directs the shot list, checks each
+  scene and reviews the cut.
+- One review-and-fix round runs before you see the preview.
+- When you send notes, only the scenes that changed are re-rendered.
+- Every stage is timed in `Projects/<video>/logs/timing.jsonl`. Read it with
+  `node skills/video-kit/scripts/timing.mjs <project>`.
+
+## Taste
+
+Your taste file wins over the studio's defaults. It lives in `taste/<name>.md` in your studio folder (or
+`~/.video-studio/taste/`); until you have one, the starter taste in `skills/taste/starter.md` is used.
+`/learn-taste` turns your feedback into rules in that file.
 
 ## Engines
 
 - **Remotion** (default): React motion graphics. Free for individuals, non-profits and companies up to 3 people;
   larger companies need a Remotion licence.
-- **HyperFrames**: HTML and GSAP. Used when Remotion is not available on the machine.
+- **HyperFrames**: HTML and GSAP. Used when you say you are a company of 4 or more without a Remotion licence.
+  It needs Node 22 or newer.
+
+## Requirements
+
+- Claude Code.
+- Node 18 or newer (22 or newer for HyperFrames).
+- macOS, Linux or Windows.
+
+## Honest notes
+
+- In the last measured run, a 30 second video took about 17 minutes from brand approval to the preview. That was
+  before the latest speed work, which has not been timed yet.
+- A run uses a lot of model usage (many workers, with Opus directing). It may not fit inside a small plan's
+  usage window.
 
 ## Other ways to install
 
